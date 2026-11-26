@@ -12,12 +12,12 @@ pub const EQUIP_SLOTS: [&str; 10] = [
 ];
 
 /// Fixed binding of the bottom-left 6 consumable quickbar slots (`1`–`6`).
-/// Slot 1 = HP potion, Slot 2 = MP potion, Slot 6 = Resurrect Coin (`复活币`).
+/// Slot 1 = HP potion, Slot 2 = MP potion, Slot 4 = Magic Flower (`魔力之花`), Slot 6 = Resurrect Coin (`复活币`).
 pub const CONSUMABLE_QUICKBAR_SLOTS: [Option<&str>; 6] = [
     Some("hpPotion"),
     Some("mpPotion"),
     None,
-    None,
+    Some("magicFlower"),
     None,
     Some("resurrectCoin"),
 ];
@@ -1253,6 +1253,7 @@ mod tests {
         let mut p = defaults();
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[0], Some("hpPotion"));
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[1], Some("mpPotion"));
+        assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[3], Some("magicFlower"));
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[5], Some("resurrectCoin"));
 
         assert_eq!(consumable_count(&p, "hpPotion"), 5);

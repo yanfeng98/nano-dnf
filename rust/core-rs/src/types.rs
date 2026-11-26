@@ -221,6 +221,7 @@ pub struct Enemy {
     pub sight_range: f64,
     pub activated: bool,
     pub activation_delay: f64,
+    pub speech_cooldown: f64,
 }
 
 #[derive(Debug, Clone)]
