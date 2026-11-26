@@ -12,10 +12,11 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    draw_loadout_panel, draw_progress_panel, draw_title_test_mode_toggle, hit_test_loadout_panel,
-    hit_test_minimap, hit_test_progress_panel, hit_test_title_test_mode, minimap_window_box,
+    bag_entries_for_tab, draw_loadout_panel, draw_progress_panel, draw_progress_panel_with_state,
+    draw_title_test_mode_toggle, hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel,
+    hit_test_progress_panel_with_state, hit_test_title_test_mode, minimap_window_box,
     radar_button_box, radar_disc_bounds, MapMode, MapRect, PanelAction, ProgressPanelKind,
-    RenderMeta, TITLE_TEST_MODE_RECT,
+    RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::hit_test_consumable_slot;
 pub use region_select::{
@@ -762,6 +763,252 @@ mod tests {
         assert_eq!(
             hit_test_loadout_panel(334.0 + 240.0, 80.0 + 84.0),
             Some(PanelAction::CycleLoadoutSkill(1))
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_bag_tabs_and_rich_tooltip() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        progress_rs::add_item(&mut progress, "material", 3);
+        progress_rs::add_item(&mut progress, "frostCrystal", 2);
+
+        // Verify bag_entries_for_tab filters cleanly by ItemCategory across all 4 tabs
+        assert_eq!(
+            bag_entries_for_tab(&progress, 0),
+            vec![("ironGreatsword", 1)]
+        );
+        assert!(bag_entries_for_tab(&progress, 1)
+            .iter()
+            .any(|&(id, _)| id == "hpPotion"));
+        assert_eq!(bag_entries_for_tab(&progress, 2), vec![("material", 3)]);
+        assert_eq!(bag_entries_for_tab(&progress, 3), vec![("frostCrystal", 2)]);
+
+        // Clicking each of the 4 tabs inside Bag panel (origin 334, 65; tab y = 65 + 136 = 201)
+        for tab_idx in 0..4usize {
+            let tx = 334.0 + 18.0 + tab_idx as f32 * 64.0 + 20.0;
+            let ty = 65.0 + 136.0 + 9.0;
+            assert_eq!(
+                hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, tx, ty,),
+                Some(PanelAction::SelectBagTab(tab_idx))
+            );
+        }
+
+        // Slot 0 in tab 0 (Equipment) hits ironGreatsword; slot 1 is empty -> None
+        assert_eq!(
+            hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, 362.0, 250.0,),
+            Some(PanelAction::InteractSlot(0))
+        );
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                362.0 + 32.0,
+                250.0,
+            ),
+            None
+        );
+
+        // Hovering slot 0 renders a floating rich tooltip card to the right of the inventory window
+        let mut pix_no_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_no_hover, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                false,
+                None,
+            );
+        }
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                false,
+                Some((362.0, 250.0)),
+            );
+        }
+        let mut tooltip_diff = 0usize;
+        for y in 100..260 {
+            for x in 635..800 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_no_hover.data()[i..i + 4] != pix_hover.data()[i..i + 4] {
+                    tooltip_diff += 1;
+                }
+            }
+        }
+        assert!(
+            tooltip_diff > 500,
+            "expected rich floating tooltip card to render on item hover, got {tooltip_diff} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_shop_two_pane_sell_repair_and_confirm() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_gold(&mut progress, 1000);
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        assert!(progress_rs::equip(
+            &mut progress,
+            "ironGreatsword",
+            "swordman",
+            9
+        ));
+        progress_rs::degrade_weapon_durability(&mut progress, 10);
+
+        // Left pane RepairAll button hit-test
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                334.0 + 40.0,
+                80.0 + 340.0,
+            ),
+            Some(PanelAction::RepairAll)
+        );
+        // Right pane origin = (334 + 291 + 6, 80) = (631, 80)
+        // Equipped slot 0 (weapon) at (631 + 12, 80 + 40) = (643, 120)
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                631.0 + 24.0,
+                80.0 + 52.0,
+            ),
+            Some(PanelAction::RepairEquipSlot(0))
+        );
+        // Sell bag slot 0 at (631 + 12, 80 + 136) = (643, 216)
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                631.0 + 24.0,
+                80.0 + 148.0,
+            ),
+            Some(PanelAction::SellBagSlot(0))
+        );
+
+        // Confirm state renders visibly different RepairAll button
+        let mut pix_idle = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_idle, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                false,
+                None,
+            );
+        }
+        let mut pix_confirm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_confirm, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                true,
+                None,
+            );
+        }
+        assert_ne!(
+            pix_idle.data(),
+            pix_confirm.data(),
+            "Shop confirm_repair_all=true should render a distinct confirmation state"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_hud_quest_tracker_renders_active_quest() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let records = records_rs::empty_store();
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let mut state = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderland"),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.transition = 0.0;
+        state.intro_t = None;
+
+        let idle_progress = progress_rs::defaults();
+        let mut active_progress = progress_rs::defaults();
+        assert!(progress_rs::accept(
+            &mut active_progress,
+            "repairMagicCircle"
+        ));
+        progress_rs::add_item(&mut active_progress, "frostCrystal", 2);
+        progress_rs::sync_collect_quests(&mut active_progress);
+
+        let render_with = |prog: &progress_rs::ProgressProfile, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: false,
+                show_help: false,
+                loadout: &loadout,
+                loadout_open: false,
+                progress_panel: ProgressPanelKind::None,
+                progress: prog,
+                records: &records,
+                reward: None,
+                region_open: false,
+                region_selected: "sunderland",
+                hint: None,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: MapMode::Radar,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            render(&mut c, &state, &sprites, &meta);
+            pix
+        };
+
+        let pix_idle = render_with(&idle_progress, &mut fonts);
+        let pix_active = render_with(&active_progress, &mut fonts);
+
+        let mut tracker_diff = 0usize;
+        for y in 145..200 {
+            for x in 585..795 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_idle.data()[i..i + 3] != pix_active.data()[i..i + 3] {
+                    tracker_diff += 1;
+                }
+            }
+        }
+        assert!(
+            tracker_diff > 400,
+            "expected HUD quest tracker strip to render active quest, got {tracker_diff} changed pixels"
         );
     }
 
