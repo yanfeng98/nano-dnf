@@ -1558,6 +1558,15 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
         "throwerElite" => sprites
             .get("throwerReference")
             .map(|sh| (sh, 0u32, 86.0f32)),
+        "kinolBoss" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 0u32, 86.0f32)),
+        "tauVanguard" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 1u32, 164.0f32)),
+        "frostGoblinChampion" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 2u32, 76.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -1917,41 +1926,81 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     } else {
                         1.0
                     };
-                    let rx = 145.0f32;
-                    let ry = 46.0f32;
-                    c.fill_ellipse(fx, fy, rx, ry, Rgba::new(210, 32, 24, (44.0 * fade) as u8));
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        rx,
-                        ry,
-                        Rgba::new(255, 78, 42, ((195.0 + pulse * 50.0) * fade) as u8),
-                        3.0,
-                    );
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        rx * 0.78,
-                        ry * 0.78,
-                        Rgba::new(255, 162, 68, ((155.0 + pulse * 60.0) * fade) as u8),
-                        1.8,
-                    );
-                    // Floating ghostly Kazan flame silhouette at circle center
-                    let hover = ((f.clock * 4.2).sin() * 5.0) as f32;
-                    c.fill_ellipse(
-                        fx,
-                        fy - 42.0 + hover,
-                        18.0,
-                        28.0,
-                        Rgba::new(255, 138, 48, (145.0 * fade) as u8),
-                    );
-                    c.fill_ellipse(
-                        fx,
-                        fy - 46.0 + hover,
-                        10.0,
-                        16.0,
-                        Rgba::new(255, 232, 148, (175.0 * fade) as u8),
-                    );
+                    if let Some(kazan_sh) = sprites.get("sunderlandKazan") {
+                        // Row 0: native .NPK crimson magic circle (`summonarea.img`, 4 x 512x128)
+                        let ci = ((f.clock * 8.0) as u32) % 4;
+                        let cw = 300.0f32;
+                        let ch = 76.0f32;
+                        c.draw_image(
+                            kazan_sh,
+                            ci * 512,
+                            0,
+                            512,
+                            128,
+                            fx - cw * 0.5,
+                            fy - ch * 0.5,
+                            cw,
+                            ch,
+                            false,
+                            (0.88 + pulse * 0.12) * fade,
+                            0.0,
+                        );
+                        // Row 1: native .NPK Kazan ghost apparition (`ghostkhazan1/2.img`, 8 x 128x128)
+                        let gi = ((f.clock * 10.0) as u32) % 8;
+                        let hover = ((f.clock * 4.2).sin() * 4.0) as f32;
+                        let gw = 104.0f32;
+                        let gh = 104.0f32;
+                        c.draw_image(
+                            kazan_sh,
+                            gi * 128,
+                            128,
+                            128,
+                            128,
+                            fx - gw * 0.5,
+                            fy - gh * 0.88 + hover,
+                            gw,
+                            gh,
+                            f.facing < 0,
+                            0.92 * fade,
+                            0.0,
+                        );
+                    } else {
+                        let rx = 145.0f32;
+                        let ry = 46.0f32;
+                        c.fill_ellipse(fx, fy, rx, ry, Rgba::new(210, 32, 24, (44.0 * fade) as u8));
+                        c.stroke_ellipse(
+                            fx,
+                            fy,
+                            rx,
+                            ry,
+                            Rgba::new(255, 78, 42, ((195.0 + pulse * 50.0) * fade) as u8),
+                            3.0,
+                        );
+                        c.stroke_ellipse(
+                            fx,
+                            fy,
+                            rx * 0.78,
+                            ry * 0.78,
+                            Rgba::new(255, 162, 68, ((155.0 + pulse * 60.0) * fade) as u8),
+                            1.8,
+                        );
+                        // Floating ghostly Kazan flame silhouette at circle center
+                        let hover = ((f.clock * 4.2).sin() * 5.0) as f32;
+                        c.fill_ellipse(
+                            fx,
+                            fy - 42.0 + hover,
+                            18.0,
+                            28.0,
+                            Rgba::new(255, 138, 48, (145.0 * fade) as u8),
+                        );
+                        c.fill_ellipse(
+                            fx,
+                            fy - 46.0 + hover,
+                            10.0,
+                            16.0,
+                            Rgba::new(255, 232, 148, (175.0 * fade) as u8),
+                        );
+                    }
                 } else if let Some(rift) = sprites.get("rift") {
                     let size = 501.0f32;
                     let dy = fy - size * 0.25;
@@ -4326,6 +4375,16 @@ const HM_BLUE_WINDOW_HOUSE: [u32; 4] = [401, 936, 295, 237];
 const HM_SIGN_WEST: [u32; 4] = [1152, 936, 141, 179];
 const HM_SIGN_EAST: [u32; 4] = [1293, 936, 141, 233];
 
+// Rects in `assets/westcoast.png` (generated by `assets/import_dnf_westcoast.py`).
+const WC_CUTSCENE: [u32; 4] = [0, 0, 800, 600];
+const WC_FAR: [u32; 4] = [800, 0, 891, 350];
+const WC_MID: [u32; 4] = [800, 350, 564, 192];
+const WC_SIGN: [u32; 4] = [1364, 350, 141, 206];
+const WC_BASILICA: [u32; 4] = [0, 600, 673, 407];
+const WC_MOBJ: [u32; 4] = [673, 600, 443, 230];
+const WC_TILE0: [u32; 4] = [1116, 600, 224, 386];
+const WC_TILE1: [u32; 4] = [1340, 600, 224, 403];
+
 fn draw_hm_piece(
     c: &mut Canvas<'_>,
     sh: &tiny_skia::Pixmap,
@@ -4626,11 +4685,60 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                     }
                     TownZone::WestCoast => {
                         // West Coast (`西海岸`, matches 00005-雷鸣废墟.mp4 @ 5:28–5:35):
-                        // White stone buildings, blue-arched Mage Guild temple, and 3-plaque West Coast signpost.
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 220.0 - cam, 88.0, 1.08, 1.0);
-                        draw_hm_piece(c, hm, HM_SIGN_EAST, 480.0 - cam, 120.0, ART_SCALE, 1.0);
-                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 680.0 - cam, 74.0, 1.12, 1.0);
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1080.0 - cam, 88.0, 1.08, 1.0);
+                        // Native .NPK coastal sky/sea, white stone Mage Guild basilica, harbor buildings,
+                        // and West Coast signpost from `assets/westcoast.png` (falling back to Hendon Myre).
+                        if let Some(wc) = sprites.get("westcoast") {
+                            let far_w = WC_FAR[2] as f32 * ART_SCALE;
+                            let mut fx = -(cam * 0.08).rem_euclid(far_w);
+                            while fx < vw {
+                                draw_hm_piece(c, wc, WC_FAR, fx, 0.0, ART_SCALE, 1.0);
+                                fx += far_w;
+                            }
+                            let mid_w = WC_MID[2] as f32 * ART_SCALE;
+                            let mut mx = -(cam * 0.35).rem_euclid(mid_w);
+                            while mx < vw {
+                                draw_hm_piece(c, wc, WC_MID, mx, 88.0, ART_SCALE, 1.0);
+                                mx += mid_w;
+                            }
+                            let mut ti = 0u32;
+                            let tile_start = (cam / TILE_W).floor().max(0.0) as u32;
+                            let mut tx = tile_start as f32 * TILE_W - cam;
+                            while tx < vw {
+                                let tile_rect = if (tile_start + ti).is_multiple_of(2) {
+                                    WC_TILE0
+                                } else {
+                                    WC_TILE1
+                                };
+                                draw_hm_piece(c, wc, tile_rect, tx, 148.0, ART_SCALE, 1.0);
+                                tx += TILE_W;
+                                ti += 1;
+                            }
+                            draw_hm_piece(c, wc, WC_MOBJ, 60.0 - cam, 152.0, 0.95, 1.0);
+                            draw_hm_piece(c, wc, WC_SIGN, 450.0 - cam, 148.0, ART_SCALE, 1.0);
+                            draw_hm_piece(c, wc, WC_BASILICA, 640.0 - cam, 18.0, 0.92, 1.0);
+                            draw_hm_piece(c, wc, WC_MOBJ, 1260.0 - cam, 152.0, 0.95, 1.0);
+                        } else {
+                            draw_hm_piece(
+                                c,
+                                hm,
+                                HM_BLUE_WINDOW_HOUSE,
+                                220.0 - cam,
+                                88.0,
+                                1.08,
+                                1.0,
+                            );
+                            draw_hm_piece(c, hm, HM_SIGN_EAST, 480.0 - cam, 120.0, ART_SCALE, 1.0);
+                            draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 680.0 - cam, 74.0, 1.12, 1.0);
+                            draw_hm_piece(
+                                c,
+                                hm,
+                                HM_BLUE_WINDOW_HOUSE,
+                                1080.0 - cam,
+                                88.0,
+                                1.08,
+                                1.0,
+                            );
+                        }
                         // Signpost labels for West Coast (`亡者峡谷 / 天帷巨兽 / 西海岸市区`)
                         let sign_x = 550.0 - cam;
                         if sign_x > -120.0 && sign_x < vw + 120.0 {
@@ -4969,20 +5077,51 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
         );
     }
 
-    // Smooth black fade overlay during zone switches
+    // Smooth black fade overlay during zone switches; shows native West Coast
+    // flying-eagle cutscene banner when transitioning into WestCoast.
     if view.zone_fade_alpha > 0.01 {
-        c.fill_rect(
-            0.0,
-            0.0,
-            ARENA_WIDTH as f32,
-            ARENA_HEIGHT as f32,
-            Rgba::new(
-                0,
-                0,
-                0,
-                (255.0 * view.zone_fade_alpha.clamp(0.0, 1.0)) as u8,
-            ),
-        );
+        let fade_a = view.zone_fade_alpha.clamp(0.0, 1.0);
+        if view.zone == TownZone::WestCoast {
+            if let Some(wc) = sprites.get("westcoast") {
+                c.fill_rect(
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    Rgba::new(0, 0, 0, (220.0 * fade_a) as u8),
+                );
+                c.draw_image(
+                    wc,
+                    WC_CUTSCENE[0],
+                    WC_CUTSCENE[1],
+                    WC_CUTSCENE[2],
+                    WC_CUTSCENE[3],
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    false,
+                    fade_a,
+                    0.0,
+                );
+            } else {
+                c.fill_rect(
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    Rgba::new(0, 0, 0, (255.0 * fade_a) as u8),
+                );
+            }
+        } else {
+            c.fill_rect(
+                0.0,
+                0.0,
+                ARENA_WIDTH as f32,
+                ARENA_HEIGHT as f32,
+                Rgba::new(0, 0, 0, (255.0 * fade_a) as u8),
+            );
+        }
     }
 }
 
