@@ -12,11 +12,12 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    bag_entries_for_tab, draw_loadout_panel, draw_progress_panel, draw_progress_panel_with_state,
-    draw_title_test_mode_toggle, hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel,
-    hit_test_progress_panel_with_state, hit_test_title_test_mode, minimap_window_box,
-    radar_button_box, radar_disc_bounds, MapMode, MapRect, PanelAction, ProgressPanelKind,
-    RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, TITLE_TEST_MODE_RECT,
+    bag_entries_for_tab, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_loadout_panel,
+    hit_test_minimap, hit_test_progress_panel, hit_test_progress_panel_with_state,
+    hit_test_title_test_mode, minimap_window_box, radar_button_box, radar_disc_bounds, MapMode,
+    MapRect, PanelAction, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
+    DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::hit_test_consumable_slot;
 pub use region_select::{
@@ -1009,6 +1010,85 @@ mod tests {
         assert!(
             tracker_diff > 400,
             "expected HUD quest tracker strip to render active quest, got {tracker_diff} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_danji_menu_render_and_hit_test() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let progress = progress_rs::defaults();
+
+        // Render DanjiMenu without hover and with hover on first button ("对话")
+        let mut pix_idle = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_idle, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::DanjiMenu,
+                &progress,
+                None,
+            );
+        }
+        let non_zero = pix_idle
+            .data()
+            .chunks_exact(4)
+            .filter(|px| px[3] > 0 && (px[0] > 0 || px[1] > 0 || px[2] > 0))
+            .count();
+        assert!(
+            non_zero > 20_000,
+            "DanjiMenu should render compact DNF popup frame, got {non_zero} pixels"
+        );
+
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::DanjiMenu,
+                &progress,
+                Some((480.0, 262.0)),
+            );
+        }
+        let hover_diff = pix_idle
+            .data()
+            .chunks_exact(4)
+            .zip(pix_hover.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            hover_diff > 500,
+            "Hovering a DanjiMenu button should highlight it, got {hover_diff} diff pixels"
+        );
+
+        // Hit-test all 4 stacked buttons: 对话 / 商店 / 任务 / 关闭
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 262.0),
+            Some(PanelAction::DanjiDialog)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 290.0),
+            Some(PanelAction::DanjiOpenShop)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 318.0),
+            Some(PanelAction::DanjiOpenQuest)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 346.0),
+            Some(PanelAction::Close)
+        );
+        // Outside button bounds returns None
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 220.0),
+            None
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 100.0, 100.0),
+            None
         );
     }
 

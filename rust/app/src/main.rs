@@ -588,6 +588,19 @@ impl AppState {
                     ));
                 }
             }
+            PanelAction::DanjiDialog => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::None;
+                self.active_hint = Some((format!("火罐：「{}」", render_rs::DANJI_GREETING), 3.0));
+            }
+            PanelAction::DanjiOpenShop => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::Shop;
+            }
+            PanelAction::DanjiOpenQuest => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::Quest;
+            }
             PanelAction::SelectLoadoutSlot(slot) => {
                 if slot < 6 {
                     self.loadout_slot = slot;
@@ -841,6 +854,12 @@ impl AppState {
                 };
                 self.audio.sync_bgm_file(bgm);
                 self.town_time += dt;
+                if let Some((_, ref mut ttl)) = self.active_hint {
+                    *ttl -= dt;
+                    if *ttl <= 0.0 {
+                        self.active_hint = None;
+                    }
+                }
                 if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
                     self.town.moving = false;
                     self.town.walk = 0.0;
@@ -1048,6 +1067,9 @@ impl AppState {
                     reward_card_hover: None,
                 };
                 draw_town_hud(&mut canvas, &self.state, &self.sprites, &town_meta);
+                if let Some((ref hint_text, _)) = self.active_hint {
+                    render_rs::draw_hint_bar(&mut canvas, hint_text);
+                }
                 if self.progress_panel != ProgressPanelKind::None {
                     render_rs::draw_progress_panel_with_state(
                         &mut canvas,
@@ -1306,21 +1328,28 @@ impl AppState {
             ScreenMode::Town => match code {
                 KeyCode::Enter | KeyCode::Space => {
                     if !self.loadout_open && self.progress_panel == ProgressPanelKind::None {
-                        match town_interact_action(self.town.zone, self.town.x, self.town.z) {
-                            TownNpcAction::Quest => {
-                                self.progress_panel = ProgressPanelKind::Quest;
-                            }
-                            TownNpcAction::Loadout => {
-                                self.loadout_open = true;
-                            }
-                            TownNpcAction::Shop => {
-                                self.progress_panel = ProgressPanelKind::Shop;
-                            }
-                            TownNpcAction::Bag => {
-                                self.progress_panel = ProgressPanelKind::Bag;
-                            }
-                            TownNpcAction::Region => {
-                                self.mode = ScreenMode::Region;
+                        if self.town.zone == render_rs::TownZone::Plaza
+                            && (self.town.x - 344.0).abs() < 72.0
+                            && (self.town.z - 74.0).abs() < 52.0
+                        {
+                            self.progress_panel = ProgressPanelKind::DanjiMenu;
+                        } else {
+                            match town_interact_action(self.town.zone, self.town.x, self.town.z) {
+                                TownNpcAction::Quest => {
+                                    self.progress_panel = ProgressPanelKind::Quest;
+                                }
+                                TownNpcAction::Loadout => {
+                                    self.loadout_open = true;
+                                }
+                                TownNpcAction::Shop => {
+                                    self.progress_panel = ProgressPanelKind::Shop;
+                                }
+                                TownNpcAction::Bag => {
+                                    self.progress_panel = ProgressPanelKind::Bag;
+                                }
+                                TownNpcAction::Region => {
+                                    self.mode = ScreenMode::Region;
+                                }
                             }
                         }
                     }
