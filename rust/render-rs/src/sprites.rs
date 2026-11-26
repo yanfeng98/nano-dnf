@@ -78,7 +78,7 @@ pub const UI_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("worldmapArad", "assets/worldmap-arad.png"),
 ];
 
-pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 11] = [
+pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 12] = [
     ("minimap", "assets/minimap.png"),
     ("results", "assets/results-reference.png"),
     ("experienceDigits", "assets/experience-digits.png"),
@@ -90,6 +90,7 @@ pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 11] = [
     ("groundLoot", "assets/ground-loot.png"),
     ("monsterGibs", "assets/monster-gibs.png"),
     ("statusVfx", "assets/status-vfx.png"),
+    ("sunderlandVfx", "assets/sunderland-vfx.png"),
 ];
 
 impl SpriteStore {
@@ -336,5 +337,20 @@ mod tests {
             .filter(|(_, _, px)| px[3] > 24)
             .count();
         assert!(wave_opaque > 500, "normalWaveBody frame 0 empty");
+
+        // Verify native .NPK Sunderland VFX sheet (TripleSlash rows 0..2 + Lightning row 3).
+        let vfx = store
+            .get("sunderlandVfx")
+            .expect("sunderland-vfx.png loaded");
+        assert_eq!((vfx.width(), vfx.height()), (1024, 1024));
+        for row in 0..4u32 {
+            let opaque = cell_pixels(vfx, row, 0, 256, 256)
+                .filter(|(_, _, px)| px[3] > 24)
+                .count();
+            assert!(
+                opaque > 500,
+                "sunderlandVfx row {row} col 0 unexpectedly sparse ({opaque} px)"
+            );
+        }
     }
 }

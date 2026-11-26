@@ -929,6 +929,44 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             );
         }
 
+        // Native `.NPK` TripleSlash slash arcs (`sprite_character_swordman_effect_tripleslash.NPK`)
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("tripleSlash") {
+            if let Some(vfx) = sprites.get("sunderlandVfx") {
+                const CELL: u32 = 256;
+                let dur = core_rs::TABLES
+                    .skills
+                    .get("tripleSlash")
+                    .map(|s| s.duration.max(0.001))
+                    .unwrap_or(0.28);
+                let prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                let stage_row: u32 = match p.triple_slash_stage {
+                    1 => 0,
+                    2 => 1,
+                    _ => 2,
+                };
+                let col = ((prog * 4.0) as u32).min(3);
+                let arc_w = 216.0f32;
+                let arc_h = 168.0f32;
+                let cx = px + p.facing as f32 * 26.0;
+                let cy = py - 58.0;
+                let arc_alpha = (1.0 - prog * 0.35).clamp(0.35, 1.0) as f32;
+                c.draw_image_additive(
+                    vfx,
+                    col * CELL,
+                    stage_row * CELL,
+                    CELL,
+                    CELL,
+                    cx - arc_w * 0.5,
+                    cy - arc_h * 0.5,
+                    arc_w,
+                    arc_h,
+                    flip,
+                    arc_alpha,
+                    0.0,
+                );
+            }
+        }
+
         // Note: basic attack slash streaks (`slashlarge1/2/3.img`) are hit effects
         // rendered only via `"hitFlash"` when an attack actually connects with a target.
     } else {
@@ -2450,7 +2488,6 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         "lightningBolt" => {
             let x = effect.x as f32;
             let ground_y = floor_y(effect.z);
-            let top_y = (ground_y - 340.0).max(0.0);
             let flash = alpha;
             c.fill_ellipse(
                 x,
@@ -2459,38 +2496,117 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                 18.0 * (1.2 - 0.3 * flash),
                 Rgba::new(140, 212, 255, (180.0 * flash) as u8),
             );
-            let segs = 7;
-            let mut prev_x = x;
-            let mut prev_y = top_y;
-            for i in 1..=segs {
-                let t = i as f32 / segs as f32;
-                let next_y = top_y + (ground_y - top_y) * t;
-                let zig = if i == segs {
-                    0.0
-                } else if i % 2 == 0 {
-                    12.0
+            if let Some(vfx) = sprites.get("sunderlandVfx") {
+                const CELL: u32 = 256;
+                let age = (1.0 - alpha).clamp(0.0, 0.999);
+                let col = ((age * 4.0) as u32).min(3);
+                let bolt_w = 192.0f32;
+                let bolt_h = 340.0f32;
+                let draw_alpha = (0.35 + 0.65 * flash).clamp(0.0, 1.0);
+                c.draw_image_additive(
+                    vfx,
+                    col * CELL,
+                    3 * CELL,
+                    CELL,
+                    CELL,
+                    x - bolt_w * 0.5,
+                    ground_y - bolt_h + 14.0,
+                    bolt_w,
+                    bolt_h,
+                    false,
+                    draw_alpha,
+                    0.0,
+                );
+            } else {
+                let top_y = (ground_y - 340.0).max(0.0);
+                let segs = 7;
+                let mut prev_x = x;
+                let mut prev_y = top_y;
+                for i in 1..=segs {
+                    let t = i as f32 / segs as f32;
+                    let next_y = top_y + (ground_y - top_y) * t;
+                    let zig = if i == segs {
+                        0.0
+                    } else if i % 2 == 0 {
+                        12.0
+                    } else {
+                        -12.0
+                    };
+                    let next_x = x + zig;
+                    c.draw_line(
+                        prev_x,
+                        prev_y,
+                        next_x,
+                        next_y,
+                        Rgba::new(92, 186, 255, (210.0 * flash) as u8),
+                        12.0 * flash.max(0.35),
+                    );
+                    c.draw_line(
+                        prev_x,
+                        prev_y,
+                        next_x,
+                        next_y,
+                        Rgba::new(240, 250, 255, (245.0 * flash) as u8),
+                        4.5 * flash.max(0.35),
+                    );
+                    prev_x = next_x;
+                    prev_y = next_y;
+                }
+            }
+        }
+        "speechBubble" => {
+            let text = effect.text.trim();
+            if !text.is_empty() {
+                let ex = effect.x as f32;
+                let ey = (effect.y - depth_lift(effect.z)) as f32;
+                let fade = if effect.life < 0.35 {
+                    (effect.life / 0.35).clamp(0.0, 1.0) as f32
                 } else {
-                    -12.0
+                    1.0
                 };
-                let next_x = x + zig;
-                c.draw_line(
-                    prev_x,
-                    prev_y,
-                    next_x,
-                    next_y,
-                    Rgba::new(92, 186, 255, (210.0 * flash) as u8),
-                    12.0 * flash.max(0.35),
+                let font_size = 11.5f32;
+                let text_w = c.fonts.measure_text(text, font_size);
+                let pad_x = 10.0f32;
+                let box_w = (text_w + pad_x * 2.0).max(52.0);
+                let box_h = 22.0f32;
+                let bx = ex - box_w * 0.5;
+                let by = ey - box_h - 10.0;
+
+                // Crisp DNF dark translucent speech bubble with subtle golden border and tail
+                c.fill_round_rect(
+                    bx,
+                    by,
+                    box_w,
+                    box_h,
+                    4.0,
+                    Rgba::new(12, 16, 24, 212).with_alpha(fade),
                 );
-                c.draw_line(
-                    prev_x,
-                    prev_y,
-                    next_x,
-                    next_y,
-                    Rgba::new(240, 250, 255, (245.0 * flash) as u8),
-                    4.5 * flash.max(0.35),
+                c.stroke_round_rect(
+                    bx,
+                    by,
+                    box_w,
+                    box_h,
+                    4.0,
+                    Rgba::new(212, 196, 152, 224).with_alpha(fade),
+                    1.0,
                 );
-                prev_x = next_x;
-                prev_y = next_y;
+                c.fill_polygon(
+                    &[
+                        (ex - 4.5, by + box_h - 0.5),
+                        (ex + 4.5, by + box_h - 0.5),
+                        (ex, by + box_h + 5.5),
+                    ],
+                    Rgba::new(12, 16, 24, 212).with_alpha(fade),
+                );
+                c.fill_text(
+                    text,
+                    ex,
+                    by + box_h * 0.5 + 4.0,
+                    font_size,
+                    Rgba::new(250, 246, 232, 255).with_alpha(fade),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 210).with_alpha(fade)),
+                );
             }
         }
         "damage" => {
@@ -4751,6 +4867,9 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             }
             TownZone::WestCoast if view.player_x <= TOWN_MIN_X + 60.0 => {
                 near_hint = Some("向左前行 → 返回赫顿玛尔市区".to_string());
+            }
+            TownZone::WestCoast if (view.player_x - 540.0).abs() <= 90.0 => {
+                near_hint = Some("亡者峡谷 / 天帷巨兽：暂未开放".to_string());
             }
             _ => {}
         }
