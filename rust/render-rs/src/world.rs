@@ -2224,7 +2224,23 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     let dx = (state.player.x as f32 - 86.0)
                         .clamp(110.0, core_rs::room_width(state) as f32 - 110.0);
                     let dy = floor_y(state.player.z);
-                    if let Some(npc_sh) = sprites.get("npc") {
+                    if let Some(npc_sh) = sprites.get("sunderlandNpcs") {
+                        let col = (((state.time * 4.0) as u32) % 4) * 96;
+                        c.draw_image(
+                            npc_sh,
+                            col,
+                            0,
+                            96,
+                            128,
+                            dx - 48.0,
+                            dy - 122.0,
+                            96.0,
+                            128.0,
+                            false,
+                            1.0,
+                            0.0,
+                        );
+                    } else if let Some(npc_sh) = sprites.get("npc") {
                         let f = KANNA_FRAMES[((state.time * 4.0) as usize) % KANNA_FRAMES.len()];
                         let dw = f[2] as f32 * 0.96;
                         let dh = f[3] as f32 * 0.96;
@@ -3912,6 +3928,7 @@ pub enum TownNpcAction {
 enum NpcAtlas {
     Npc,
     SeriaRoom,
+    SunderlandNpcs,
 }
 
 struct TownNpcDef {
@@ -4079,14 +4096,21 @@ const PLAZA_NPCS: [TownNpcDef; 3] = [
     },
 ];
 
+const SHARAN_FRAMES: [[u32; 4]; 4] = [
+    [0, 128, 96, 128],
+    [96, 128, 96, 128],
+    [192, 128, 96, 128],
+    [288, 128, 96, 128],
+];
+
 const WEST_COAST_NPCS: [TownNpcDef; 1] = [TownNpcDef {
     id: "sharan",
     x: 840.0,
     z: 74.0,
     label: "莎兰",
-    atlas: NpcAtlas::SeriaRoom,
-    frames: &SERIA_REAL_FRAMES,
-    scale: 1.05,
+    atlas: NpcAtlas::SunderlandNpcs,
+    frames: &SHARAN_FRAMES,
+    scale: 1.0,
     overhead_paw_icon: false,
 }];
 
@@ -4523,6 +4547,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
 
     let npc_sheet = sprites.get("npc");
     let seria_sheet = sprites.get("seriaroom");
+    let sunderland_npc_sheet = sprites.get("sunderlandNpcs");
     let mut near_hint: Option<String> = None;
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
@@ -4534,7 +4559,9 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             {
                 let action = match npc.id {
                     "gsd" => "配置技能",
-                    "seria" | "oran" | "firepot" | "fengzhen" => "查看任务",
+                    "seria" | "oran" | "fengzhen" => "查看任务",
+                    "sharan" => "查看/交付主线任务",
+                    "firepot" => "打开商店/罐子/修理",
                     "kanna" => "打开商店",
                     "sinda" => "打开背包/分解",
                     "storage" => "打开仓库/背包",
@@ -4549,6 +4576,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             let sheet_opt = match npc.atlas {
                 NpcAtlas::Npc => npc_sheet,
                 NpcAtlas::SeriaRoom => seria_sheet,
+                NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
             };
             if let Some(nsh) = sheet_opt {
                 let fidx = ((view.time * 6.0) as usize) % npc.frames.len();

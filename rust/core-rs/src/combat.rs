@@ -275,8 +275,9 @@ pub fn loot_for(seed: u32, enemy_id: u32) -> (&'static str, &'static str, u32) {
 }
 
 pub fn drop_loot(state: &mut State, enemy: &Enemy) {
-    let (name, tone, gold) = crate::pvf_truth::pvf_loot_for(state.seed, enemy.id, &enemy.kind)
+    let (name, tone, base_gold) = crate::pvf_truth::pvf_loot_for(state.seed, enemy.id, &enemy.kind)
         .unwrap_or_else(|| loot_for(state.seed, enemy.id));
+    let gold = (f64::from(base_gold) * state.difficulty.gold_mult()).round() as u32;
     state.pickups.push(Pickup {
         kind: "loot".to_string(),
         name: name.to_string(),
@@ -295,6 +296,32 @@ pub fn drop_loot(state: &mut State, enemy: &Enemy) {
         progress: 0.0,
         trail: Vec::new(),
     });
+    // Higher difficulties (Expert/Master/King) grant bonus drop chance via drop_rate_mult()
+    if state.difficulty.drop_rate_mult() > 1.0 && enemy.behavior == "boss" {
+        let bonus_name = if state.stage_id == "sunderland" {
+            "魔力之花"
+        } else {
+            "下级硬化剂"
+        };
+        state.pickups.push(Pickup {
+            kind: "loot".to_string(),
+            name: bonus_name.to_string(),
+            tone: "cyan".to_string(),
+            gold: (45.0 * state.difficulty.gold_mult()).round() as u32,
+            exp: 0,
+            x: enemy.x + 22.0,
+            y: ARENA_GROUND_Y,
+            z: enemy.z,
+            radius: 0.0,
+            value: 0.0,
+            life: LOOT_LIFE,
+            from_x: 0.0,
+            from_y: 0.0,
+            from_z: 0.0,
+            progress: 0.0,
+            trail: Vec::new(),
+        });
+    }
 }
 
 pub fn drop_breakable_loot(state: &mut State, prop: &Prop) {

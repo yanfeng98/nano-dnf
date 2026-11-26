@@ -177,6 +177,9 @@ pub fn apply_skill_hit(
     let mut opts = DamageEnemyOptions::default();
     let hits = skill.hits.unwrap_or(1).max(1);
     let last_hit = hit_index == hits - 1;
+    if skill.id == "tripleSlash" && state.player.triple_slash_stage == 0 {
+        opts.launch = -260.0;
+    }
 
     if let Some(ref grab) = skill.grab {
         if hit_index == 0 {
@@ -811,7 +814,8 @@ pub fn update_player(
 
                     let skill_damage = ((active.damage
                         + f64::from(state.player.level - 1) * active.growth
-                        + state.player.attack_bonus)
+                        + state.player.attack_bonus
+                        + state.player.equip_attack_bonus)
                         * state.player.skill_power
                         * buff_scale(&state.player, "attackPower")
                         + 0.5)

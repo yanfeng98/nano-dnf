@@ -1908,6 +1908,28 @@ pub fn draw_progress_panel(
                 }
             }
 
+            // 4-tab category counts + resurrect coin counter (`装备 / 消耗品 / 材料 / 任务`)
+            let eq_n =
+                progress_rs::items_in_category(progress, progress_rs::ItemCategory::Equipment)
+                    .len();
+            let con_n =
+                progress_rs::items_in_category(progress, progress_rs::ItemCategory::Consumable)
+                    .len();
+            let mat_n =
+                progress_rs::items_in_category(progress, progress_rs::ItemCategory::Material).len();
+            let q_n =
+                progress_rs::items_in_category(progress, progress_rs::ItemCategory::Quest).len();
+            let coins = progress_rs::consumable_count(progress, "resurrectCoin");
+            c.fill_text(
+                &format!("装备({eq_n}) 消耗({con_n}) 材料({mat_n}) 任务({q_n}) · 复活币x{coins}"),
+                ox + 145.0,
+                oy + 153.0,
+                9.0,
+                Rgba::new(196, 212, 232, 235),
+                TextAlign::Center,
+                None,
+            );
+
             // Status / tooltip bar above the grid
             let status_text = hovered_info.unwrap_or_else(|| {
                 if panel == ProgressPanelKind::Bag {
