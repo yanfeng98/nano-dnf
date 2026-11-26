@@ -151,6 +151,7 @@ pub fn create_enemy(
         sight_range,
         activated: !use_ref,
         activation_delay: 0.0,
+        speech_cooldown: 0.0,
     }
 }
 
@@ -944,6 +945,23 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
         }
     }
 
+    if state.enemies[enemy_idx].kind == "throwerElite"
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        const RALLY_LINES: [&str; 3] = ["兄弟们抄家伙啊！", "有人砸场子啦!!", "就要群殴你？怎样？"];
+        let line = RALLY_LINES[(state.enemies[enemy_idx].id as usize) % RALLY_LINES.len()];
+        let e_snap = state.enemies[enemy_idx].clone();
+        crate::combat::push_speech_bubble(state, &e_snap, line);
+        state.enemies[enemy_idx].speech_cooldown = 8.0;
+    } else if state.enemies[enemy_idx].kind == "coward"
+        && state.enemies[enemy_idx].hp < state.enemies[enemy_idx].max_hp
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        let e_snap = state.enemies[enemy_idx].clone();
+        crate::combat::push_speech_bubble(state, &e_snap, "不要死在我之前！");
+        state.enemies[enemy_idx].speech_cooldown = 6.0;
+    }
+
     if state.enemies[enemy_idx].kind == "kinolBoss" && state.enemies[enemy_idx].beam_cooldown <= 0.0
     {
         let px = state.player.x;
@@ -1378,6 +1396,7 @@ pub fn update_enemies(state: &mut State, dt: f64, previous_player_position: Opti
         state.enemies[e_idx].hit_flash_timer = (state.enemies[e_idx].hit_flash_timer - dt).max(0.0);
         state.enemies[e_idx].activation_delay =
             (state.enemies[e_idx].activation_delay - dt).max(0.0);
+        state.enemies[e_idx].speech_cooldown = (state.enemies[e_idx].speech_cooldown - dt).max(0.0);
         state.enemies[e_idx].attack_cooldown = (state.enemies[e_idx].attack_cooldown - dt).max(0.0);
         if state.enemies[e_idx].slam.is_some() {
             state.enemies[e_idx].slam_cooldown = (state.enemies[e_idx].slam_cooldown - dt).max(0.0);

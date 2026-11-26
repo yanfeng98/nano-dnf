@@ -780,6 +780,16 @@ pub struct DamageEnemyOptions {
     pub grabbed: f64,
 }
 
+pub fn push_speech_bubble(state: &mut State, enemy: &Enemy, text: &str) {
+    let mut eff = Effect::new("speechBubble", 2.0);
+    eff.enemy_id = enemy.id;
+    eff.text = text.to_string();
+    eff.x = enemy.x;
+    eff.y = enemy.y - enemy.height - 14.0;
+    eff.z = enemy.z;
+    state.effects.push(eff);
+}
+
 pub fn damage_enemy(
     state: &mut State,
     enemy_idx: usize,
@@ -817,6 +827,16 @@ pub fn damage_enemy(
         let e = &state.enemies[enemy_idx];
         let (ekind, eid, ex, ez) = (e.kind.clone(), e.id, e.x, e.z);
         crate::push_enemy_sound(state, "enemyHurt", &ekind, eid, ex, ez);
+    }
+
+    if applied > 0
+        && state.enemies[enemy_idx].hp > 0.0
+        && state.enemies[enemy_idx].kind == "coward"
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        let e_snap = state.enemies[enemy_idx].clone();
+        push_speech_bubble(state, &e_snap, "不要死在我之前！");
+        state.enemies[enemy_idx].speech_cooldown = 6.0;
     }
 
     state.stats.hits += 1;

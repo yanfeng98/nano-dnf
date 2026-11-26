@@ -1069,4 +1069,87 @@ mod tests {
             "stepping outside kazan circle removes attackPower buff"
         );
     }
+
+    #[test]
+    fn test_coward_and_thrower_elite_speech_bubbles() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            cell: Some(1),
+            ..Default::default()
+        });
+        s.enemies.clear();
+        s.effects.clear();
+
+        // 1. Coward goblin ("胆小哥布林") hit -> speechBubble "不要死在我之前！" with life 2.0
+        let coward = enemy::create_enemy(&mut s, "coward", 420.0, 40.0, Some(8), None);
+        s.enemies.push(coward);
+        let dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            5.0,
+            20.0,
+            380.0,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert!(dealt > 0);
+        let coward_bubbles: Vec<&Effect> = s
+            .effects
+            .iter()
+            .filter(|e| e.kind == "speechBubble")
+            .collect();
+        assert_eq!(coward_bubbles.len(), 1);
+        assert_eq!(coward_bubbles[0].text, "不要死在我之前！");
+        assert!((coward_bubbles[0].life - 2.0).abs() < 1e-6);
+        assert!(coward_bubbles[0].x.is_finite() && coward_bubbles[0].y < ARENA_GROUND_Y);
+
+        // Immediate second hit should not spam another bubble while on cooldown
+        let _ = combat::damage_enemy(
+            &mut s,
+            0,
+            3.0,
+            10.0,
+            380.0,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            s.effects
+                .iter()
+                .filter(|e| e.kind == "speechBubble")
+                .count(),
+            1,
+            "coward speech bubble should respect cooldown"
+        );
+
+        // 2. throwerElite ("十夫长") engaging -> rallying speechBubble from the 3 lines
+        s.enemies.clear();
+        s.effects.clear();
+        let mut elite = enemy::create_enemy(&mut s, "throwerElite", 460.0, 40.0, Some(8), None);
+        elite.activated = true;
+        s.enemies.push(elite);
+        s.player.x = 320.0;
+        s.player.z = 40.0;
+
+        step(&mut s, &Input::default(), None);
+        let elite_bubbles: Vec<&Effect> = s
+            .effects
+            .iter()
+            .filter(|e| e.kind == "speechBubble")
+            .collect();
+        assert_eq!(
+            elite_bubbles.len(),
+            1,
+            "throwerElite should emit a rallying speech bubble on engage"
+        );
+        let valid_lines = ["兄弟们抄家伙啊！", "有人砸场子啦!!", "就要群殴你？怎样？"];
+        assert!(
+            valid_lines.contains(&elite_bubbles[0].text.as_str()),
+            "unexpected throwerElite speech line: {}",
+            elite_bubbles[0].text
+        );
+        assert!(
+            (elite_bubbles[0].life - 2.0).abs() < 1e-6,
+            "speech bubble starts at 2.0s life (got {})",
+            elite_bubbles[0].life
+        );
+    }
 }
