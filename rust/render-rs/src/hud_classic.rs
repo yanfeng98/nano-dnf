@@ -93,6 +93,81 @@ pub fn draw_bottom_hud(
     if !draw_classic_bottom_hud(c, state, sprites, meta) {
         draw_procedural_fallback(c, state);
     }
+    if !meta.title && !meta.attract && !state.victory && !state.defeat {
+        draw_quest_tracker(c, meta);
+    }
+}
+
+/// Compact HUD quest tracker strip showing active quests (e.g. `修补大魔法阵的材料 2/6`).
+pub fn draw_quest_tracker(c: &mut Canvas<'_>, meta: &RenderMeta<'_>) {
+    let active: Vec<(&progress_rs::QuestSpec, &progress_rs::QuestProgress)> = progress_rs::QUESTS
+        .iter()
+        .filter_map(|spec| {
+            let qp = meta.progress.quests.get(spec.id)?;
+            if qp.state == progress_rs::QuestState::Active {
+                Some((spec, qp))
+            } else {
+                None
+            }
+        })
+        .take(3)
+        .collect();
+    if active.is_empty() {
+        return;
+    }
+    let nx = 588.0f32;
+    let ny = 148.0f32;
+    let nw = 204.0f32;
+    let nh = 20.0 + active.len() as f32 * 15.0;
+    c.fill_round_rect(
+        native_x(nx),
+        native_y(ny),
+        native_size(nw),
+        native_size(nh),
+        3.0,
+        Rgba::new(10, 14, 22, 185),
+    );
+    c.stroke_round_rect(
+        native_x(nx),
+        native_y(ny),
+        native_size(nw),
+        native_size(nh),
+        3.0,
+        Rgba::new(196, 164, 92, 200),
+        1.0,
+    );
+    c.fill_text(
+        "任务追踪",
+        native_x(nx + 7.0),
+        native_y(ny + 13.0),
+        native_size(10.0),
+        Rgba::new(245, 218, 140, 255),
+        TextAlign::Left,
+        Some(Rgba::new(0, 0, 0, 220)),
+    );
+    for (idx, (spec, qp)) in active.iter().enumerate() {
+        let line_y = ny + 28.0 + idx as f32 * 15.0;
+        let (label, color) = if qp.done {
+            (
+                format!("[可交] {} {}/{}", spec.title, qp.progress, spec.goal),
+                Rgba::new(124, 240, 142, 255),
+            )
+        } else {
+            (
+                format!("{} {}/{}", spec.title, qp.progress, spec.goal),
+                Rgba::new(230, 238, 250, 245),
+            )
+        };
+        c.fill_text(
+            &label,
+            native_x(nx + 7.0),
+            native_y(line_y),
+            native_size(9.5),
+            color,
+            TextAlign::Left,
+            Some(Rgba::new(0, 0, 0, 220)),
+        );
+    }
 }
 
 fn draw_procedural_fallback(c: &mut Canvas<'_>, state: &State) {

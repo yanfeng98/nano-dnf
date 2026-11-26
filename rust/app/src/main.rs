@@ -18,11 +18,12 @@ use progress_rs::{note_break, note_kill, ProgressProfile};
 use records_rs::{record as record_run, RecordStore, RunInput};
 use render_rs::{
     draw_town_hud, draw_town_view, hit_test_consumable_slot, hit_test_continue,
-    hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel, hit_test_region_select,
-    hit_test_reward_card, render, step_town_motion, town_interact_action, Canvas, ContinueAction,
-    GlyphCache, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction, RenderMeta,
-    SpriteStore, TownMotion, TownNpcAction, TownStepEvent, TownView, DEFAULT_WINDOW_HEIGHT,
-    DEFAULT_WINDOW_WIDTH, RENDER_HEIGHT, RENDER_WIDTH, VIEW_TO_RENDER_SCALE,
+    hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel_with_state,
+    hit_test_region_select, hit_test_reward_card, render, step_town_motion, town_interact_action,
+    Canvas, ContinueAction, GlyphCache, MapMode, PanelAction, ProgressPanelKind,
+    RegionSelectAction, RenderMeta, SpriteStore, TownMotion, TownNpcAction, TownStepEvent,
+    TownView, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, RENDER_HEIGHT, RENDER_WIDTH,
+    VIEW_TO_RENDER_SCALE,
 };
 use reward_rs::{
     create as create_reward, pick as pick_reward, step as step_reward, take_prize, RewardState,
@@ -161,6 +162,8 @@ struct AppState {
     loadout_open: bool,
     loadout_slot: usize,
     progress_panel: ProgressPanelKind,
+    bag_tab: usize,
+    confirm_repair_all: bool,
     map_mode: MapMode,
     region_selected: String,
     region_difficulty: StageDifficulty,
@@ -227,6 +230,8 @@ impl AppState {
             loadout_open: false,
             loadout_slot: 0,
             progress_panel: ProgressPanelKind::None,
+            bag_tab: 0,
+            confirm_repair_all: false,
             map_mode: MapMode::Radar,
             region_selected: DEFAULT_STAGE.to_string(),
             region_difficulty: StageDifficulty::Normal,
@@ -281,9 +286,13 @@ impl AppState {
             return;
         }
         if self.progress_panel != ProgressPanelKind::None {
-            if let Some(action) =
-                hit_test_progress_panel(self.progress_panel, &self.progress, ax, ay)
-            {
+            if let Some(action) = hit_test_progress_panel_with_state(
+                self.progress_panel,
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
                 self.apply_panel_action(action);
             }
             return;
@@ -450,6 +459,7 @@ impl AppState {
         self.show_help = false;
         self.loadout_open = false;
         self.progress_panel = ProgressPanelKind::None;
+        self.confirm_repair_all = false;
         self.map_mode = MapMode::Radar;
         self.seen_hints.clear();
         self.active_hint = None;
@@ -465,6 +475,7 @@ impl AppState {
 
     fn toggle_progress_panel(&mut self, kind: ProgressPanelKind) {
         self.loadout_open = false;
+        self.confirm_repair_all = false;
         self.progress_panel = if self.progress_panel == kind {
             ProgressPanelKind::None
         } else {
@@ -474,6 +485,7 @@ impl AppState {
 
     fn toggle_loadout_panel(&mut self) {
         self.progress_panel = ProgressPanelKind::None;
+        self.confirm_repair_all = false;
         self.loadout_open = !self.loadout_open;
     }
 
@@ -482,28 +494,79 @@ impl AppState {
             PanelAction::Close => {
                 self.loadout_open = false;
                 self.progress_panel = ProgressPanelKind::None;
+                self.confirm_repair_all = false;
             }
             PanelAction::InteractSlot(idx) => {
+                self.confirm_repair_all = false;
                 self.interact_panel_slot(idx);
                 self.sync_equipment_to_player();
             }
-            PanelAction::SalvageFirst => self.salvage_first_equipment(),
+            PanelAction::SalvageFirst => {
+                self.confirm_repair_all = false;
+                self.salvage_first_equipment();
+            }
+            PanelAction::SelectBagTab(tab) => {
+                self.bag_tab = tab.min(3);
+                self.confirm_repair_all = false;
+            }
             PanelAction::RepairAll => {
-                if let Some(cost) = progress_rs::repair_all(&mut self.progress) {
-                    self.sync_equipment_to_player();
-                    self.active_hint = Some((format!("全部装备已修理，花费 {cost} 金币"), 2.2));
-                    self.persist_save();
+                let needed = progress_rs::repair_all_cost(&self.progress);
+                if needed == 0 {
+                    self.confirm_repair_all = false;
+                    self.active_hint = Some(("缺少需要修理的装备".to_string(), 2.0));
+                } else if self.progress.gold < needed {
+                    self.confirm_repair_all = false;
+                    self.active_hint = Some((format!("金币不足，全部修理需要 {needed} 金币"), 2.0));
+                } else if !self.confirm_repair_all {
+                    self.confirm_repair_all = true;
+                    self.active_hint = Some((
+                        format!("再次点击[确认修?]花费 {needed} 金币修理全部装备"),
+                        3.0,
+                    ));
                 } else {
-                    let needed = progress_rs::repair_all_cost(&self.progress);
-                    let msg = if needed == 0 {
-                        "缺少需要修理的装备".to_string()
+                    self.confirm_repair_all = false;
+                    if let Some(cost) = progress_rs::repair_all(&mut self.progress) {
+                        self.sync_equipment_to_player();
+                        self.active_hint = Some((format!("全部装备已修理，花费 {cost} 金币"), 2.2));
+                        self.persist_save();
+                    }
+                }
+            }
+            PanelAction::SellBagSlot(idx) => {
+                self.confirm_repair_all = false;
+                let item_id = self
+                    .progress
+                    .items
+                    .iter()
+                    .filter(|(_, &cnt)| cnt > 0)
+                    .nth(idx)
+                    .map(|(id, _)| id.clone());
+                if let Some(id) = item_id {
+                    let name = progress_rs::item_spec(&id).map(|s| s.name).unwrap_or(&id);
+                    if let Some(gold) = progress_rs::sell_item(&mut self.progress, &id) {
+                        self.active_hint = Some((format!("已出售 {name}，获得 {gold} 金币"), 2.2));
+                        self.persist_save();
+                    }
+                }
+            }
+            PanelAction::RepairEquipSlot(idx) => {
+                self.confirm_repair_all = false;
+                if let Some(&slot) = progress_rs::EQUIP_SLOTS.get(idx) {
+                    let cost = progress_rs::repair_cost_slot(&self.progress, slot);
+                    if cost == 0 {
+                        self.active_hint = Some(("该部位耐久已满，无需修理".to_string(), 1.8));
+                    } else if let Some(paid) = progress_rs::repair_slot(&mut self.progress, slot) {
+                        self.sync_equipment_to_player();
+                        self.active_hint = Some((format!("单件修理完成，花费 {paid} 金币"), 2.2));
+                        self.persist_save();
                     } else {
-                        format!("金币不足，全部修理需要 {needed} 金币")
-                    };
-                    self.active_hint = Some((msg, 2.0));
+                        self.active_hint =
+                            Some((format!("金币不足，单件修理需要 {cost} 金币"), 2.0));
+                    }
                 }
             }
             PanelAction::BuyDanjiPot => {
+                self.confirm_repair_all = false;
                 let pot_seed = self
                     .state
                     .seed
@@ -641,13 +704,9 @@ impl AppState {
     fn interact_panel_slot(&mut self, slot_idx: usize) {
         match self.progress_panel {
             ProgressPanelKind::Bag => {
-                let item_id = self
-                    .progress
-                    .items
-                    .iter()
-                    .filter(|(_, &cnt)| cnt > 0)
-                    .nth(slot_idx)
-                    .map(|(id, _)| id.clone());
+                let item_id = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab)
+                    .get(slot_idx)
+                    .map(|(id, _)| (*id).to_string());
                 let Some(id) = item_id else {
                     return;
                 };
@@ -882,6 +941,7 @@ impl AppState {
 
                     if self.state.victory && !self.recorded_finish {
                         self.recorded_finish = true;
+                        let prev_runs = self.records.runs;
                         let res = record_run(
                             &self.records,
                             &RunInput {
@@ -892,7 +952,20 @@ impl AppState {
                                 updated_at: None,
                             },
                         );
-                        self.records = res.store;
+                        let diff_stage =
+                            format!("{}d{}", self.state.stage_id, self.state.difficulty.as_u8());
+                        let diff_res = record_run(
+                            &res.store,
+                            &RunInput {
+                                stage: Some(&diff_stage),
+                                seed: Some(self.state.seed),
+                                seconds: self.state.time,
+                                level: self.state.player.level,
+                                updated_at: None,
+                            },
+                        );
+                        self.records = diff_res.store;
+                        self.records.runs = prev_runs + 1;
                         progress_rs::record_stage_difficulty_clear(
                             &mut self.progress,
                             &self.state.stage_id,
@@ -976,11 +1049,13 @@ impl AppState {
                 };
                 draw_town_hud(&mut canvas, &self.state, &self.sprites, &town_meta);
                 if self.progress_panel != ProgressPanelKind::None {
-                    render_rs::draw_progress_panel(
+                    render_rs::draw_progress_panel_with_state(
                         &mut canvas,
                         &self.sprites,
                         self.progress_panel,
                         &self.progress,
+                        self.bag_tab,
+                        self.confirm_repair_all,
                         hover_view,
                     );
                 }
@@ -1016,11 +1091,13 @@ impl AppState {
                     self.region_abyss,
                 );
                 if self.progress_panel != ProgressPanelKind::None {
-                    render_rs::draw_progress_panel(
+                    render_rs::draw_progress_panel_with_state(
                         &mut canvas,
                         &self.sprites,
                         self.progress_panel,
                         &self.progress,
+                        self.bag_tab,
+                        self.confirm_repair_all,
                         hover_view,
                     );
                 }
@@ -1081,11 +1158,13 @@ impl AppState {
                     render_rs::draw_title_test_mode_toggle(&mut canvas, self.test_mode, test_hover);
                 }
                 if self.progress_panel != ProgressPanelKind::None {
-                    render_rs::draw_progress_panel(
+                    render_rs::draw_progress_panel_with_state(
                         &mut canvas,
                         &self.sprites,
                         self.progress_panel,
                         &self.progress,
+                        self.bag_tab,
+                        self.confirm_repair_all,
                         hover_view,
                     );
                 }
@@ -1268,6 +1347,7 @@ impl AppState {
                         self.loadout_open = false;
                     } else if self.progress_panel != ProgressPanelKind::None {
                         self.progress_panel = ProgressPanelKind::None;
+                        self.confirm_repair_all = false;
                     } else {
                         self.mode = ScreenMode::Region;
                     }
@@ -1309,6 +1389,7 @@ impl AppState {
                     self.show_help = false;
                     self.loadout_open = false;
                     self.progress_panel = ProgressPanelKind::None;
+                    self.confirm_repair_all = false;
                 }
                 KeyCode::F3 => {
                     let st = self.state.stage_id.clone();
