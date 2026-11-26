@@ -21,6 +21,7 @@ pub enum ProgressPanelKind {
     Quest,
     Equip,
     Shop,
+    DanjiMenu,
 }
 
 /// Top-right dungeon map window presentation mode (ADR 0068 / ADR 0074).
@@ -135,6 +136,9 @@ pub enum PanelAction {
     SalvageFirst,
     RepairAll,
     BuyDanjiPot,
+    DanjiDialog,
+    DanjiOpenShop,
+    DanjiOpenQuest,
     SelectLoadoutSlot(usize),
     AssignLoadoutSkill(usize),
     CycleLoadoutSkill(isize),
@@ -223,9 +227,6 @@ pub fn draw_hud_video(
     sprites: &SpriteStore,
     meta: &RenderMeta<'_>,
 ) {
-    let left = VIEW_LEFT as f32;
-    let bottom = ARENA_HEIGHT as f32;
-
     crate::hud_classic::draw_bottom_hud(c, state, sprites, meta);
 
     // Awakening cut-in illustration (魔狱血刹)
@@ -285,24 +286,30 @@ pub fn draw_hud_video(
 
     // Hint bar
     if let Some(hint_text) = meta.hint {
-        c.fill_round_rect(
-            left + 140.0,
-            bottom - 110.0,
-            VIEW_WIDTH as f32 - 280.0,
-            24.0,
-            6.0,
-            Rgba::new(12, 18, 28, 215),
-        );
-        c.fill_text(
-            hint_text,
-            (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32,
-            bottom - 94.0,
-            12.0,
-            Rgba::new(250, 224, 145, 255),
-            TextAlign::Center,
-            None,
-        );
+        draw_hint_bar(c, hint_text);
     }
+}
+
+pub fn draw_hint_bar(c: &mut Canvas<'_>, hint_text: &str) {
+    let left = VIEW_LEFT as f32;
+    let bottom = ARENA_HEIGHT as f32;
+    c.fill_round_rect(
+        left + 140.0,
+        bottom - 110.0,
+        VIEW_WIDTH as f32 - 280.0,
+        24.0,
+        6.0,
+        Rgba::new(12, 18, 28, 215),
+    );
+    c.fill_text(
+        hint_text,
+        (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32,
+        bottom - 94.0,
+        12.0,
+        Rgba::new(250, 224, 145, 255),
+        TextAlign::Center,
+        None,
+    );
 }
 
 // --- Top-right dual-mode map window (circular radar + fog-free square map) ---
@@ -1541,6 +1548,22 @@ const BAG_TAB_Y: f32 = 136.0;
 const BAG_TAB_H: f32 = 18.0;
 const BAG_TAB_X0: f32 = 18.0;
 const BAG_TAB_W: f32 = 61.0;
+
+// Classic compact DNF NPC popup menu for 火罐 (Danji)
+pub const DANJI_GREETING: &str = "谢谢，选一个吧，幸运正等着你呢！";
+const DANJI_MENU_W: f32 = 240.0;
+const DANJI_MENU_H: f32 = 196.0;
+const DANJI_MENU_BTN_X: f32 = 24.0;
+const DANJI_MENU_BTN_Y0: f32 = 78.0;
+const DANJI_MENU_BTN_W: f32 = 192.0;
+const DANJI_MENU_BTN_H: f32 = 24.0;
+const DANJI_MENU_BTN_PITCH: f32 = 28.0;
+const DANJI_MENU_BUTTONS: [(&str, PanelAction); 4] = [
+    ("对话", PanelAction::DanjiDialog),
+    ("商店", PanelAction::DanjiOpenShop),
+    ("任务", PanelAction::DanjiOpenQuest),
+    ("关闭", PanelAction::Close),
+];
 const BAG_TAB_PITCH: f32 = 64.0;
 
 pub const BAG_TAB_CATEGORIES: [progress_rs::ItemCategory; 4] = [
@@ -1954,6 +1977,17 @@ pub fn hit_test_progress_panel_with_state(
                 let sy = ry + SHOP_SELL_GRID_Y + row as f32 * SHOP_SELL_PITCH;
                 if point_in_rect(ax, ay, sx, sy, SHOP_SELL_CELL, SHOP_SELL_CELL) {
                     return Some(PanelAction::SellBagSlot(idx));
+                }
+            }
+            None
+        }
+        ProgressPanelKind::DanjiMenu => {
+            let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);
+            for (idx, &(_, action)) in DANJI_MENU_BUTTONS.iter().enumerate() {
+                let bx = ox + DANJI_MENU_BTN_X;
+                let by = oy + DANJI_MENU_BTN_Y0 + idx as f32 * DANJI_MENU_BTN_PITCH;
+                if point_in_rect(ax, ay, bx, by, DANJI_MENU_BTN_W, DANJI_MENU_BTN_H) {
+                    return Some(action);
                 }
             }
             None
@@ -2775,6 +2809,96 @@ pub fn draw_progress_panel_with_state(
                 TextAlign::Center,
                 None,
             );
+        }
+        ProgressPanelKind::DanjiMenu => {
+            let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);
+            // Outer dark frame & classic DNF gold-bronze double border
+            c.fill_round_rect(
+                ox,
+                oy,
+                DANJI_MENU_W,
+                DANJI_MENU_H,
+                6.0,
+                Rgba::new(16, 19, 28, 245),
+            );
+            c.stroke_round_rect(
+                ox,
+                oy,
+                DANJI_MENU_W,
+                DANJI_MENU_H,
+                6.0,
+                Rgba::new(210, 176, 100, 240),
+                1.8,
+            );
+            c.stroke_round_rect(
+                ox + 3.0,
+                oy + 3.0,
+                DANJI_MENU_W - 6.0,
+                DANJI_MENU_H - 6.0,
+                4.0,
+                Rgba::new(92, 76, 46, 200),
+                1.0,
+            );
+            // Header strip with NPC title
+            c.fill_round_rect(
+                ox + 8.0,
+                oy + 7.0,
+                DANJI_MENU_W - 16.0,
+                22.0,
+                3.0,
+                Rgba::new(36, 29, 19, 242),
+            );
+            c.fill_text(
+                "火罐",
+                ox + DANJI_MENU_W * 0.5,
+                oy + 22.0,
+                12.0,
+                Rgba::new(255, 224, 138, 255),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, 230)),
+            );
+            // Authentic greeting box
+            c.fill_round_rect(
+                ox + 12.0,
+                oy + 35.0,
+                DANJI_MENU_W - 24.0,
+                34.0,
+                3.0,
+                Rgba::new(10, 13, 20, 235),
+            );
+            c.stroke_round_rect(
+                ox + 12.0,
+                oy + 35.0,
+                DANJI_MENU_W - 24.0,
+                34.0,
+                3.0,
+                Rgba::new(112, 96, 66, 185),
+                1.0,
+            );
+            c.fill_text(
+                DANJI_GREETING,
+                ox + DANJI_MENU_W * 0.5,
+                oy + 56.0,
+                10.5,
+                Rgba::new(238, 228, 200, 255),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, 220)),
+            );
+            // 4 stacked menu buttons: 对话 / 商店 / 任务 / 关闭
+            for (idx, &(label, _)) in DANJI_MENU_BUTTONS.iter().enumerate() {
+                let bx = ox + DANJI_MENU_BTN_X;
+                let by = oy + DANJI_MENU_BTN_Y0 + idx as f32 * DANJI_MENU_BTN_PITCH;
+                let hovered = is_hovered(bx, by, DANJI_MENU_BTN_W, DANJI_MENU_BTN_H);
+                draw_gui_button(
+                    c,
+                    bx,
+                    by,
+                    DANJI_MENU_BTN_W,
+                    DANJI_MENU_BTN_H,
+                    label,
+                    hovered,
+                );
+            }
         }
         ProgressPanelKind::None => {}
     }
