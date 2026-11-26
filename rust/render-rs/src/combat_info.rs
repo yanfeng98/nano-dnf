@@ -30,7 +30,7 @@ pub const RATING_PANEL_LABEL_RIGHT: f32 = VIEW_LEFT as f32 + 708.0;
 pub fn boss_hp_layers(kind: &str) -> &'static [&'static str] {
     match kind {
         "boss" => &["alertRed", "alertOrange", "alertGreen"],
-        "lugaruBoss" | "deepBoss" => &["alertRed", "alertOrange"],
+        "lugaruBoss" | "deepBoss" | "kinolBoss" => &["alertRed", "alertOrange"],
         _ => &["alertRed"],
     }
 }
@@ -164,6 +164,12 @@ pub fn draw_target_panel(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStor
     if let Some(psheet) = sprites.get("portraits") {
         let pkey = if enemy.kind == "deepBoss" || enemy.kind == "lugaruBoss" {
             "lugaruBoss"
+        } else if enemy.kind == "kinolBoss" {
+            "elite"
+        } else if enemy.kind == "frostGoblinChampion" {
+            "goblinBlue"
+        } else if enemy.kind == "tauVanguard" {
+            "brute"
         } else if is_boss {
             "boss"
         } else if enemy.kind == "cursedRed" {

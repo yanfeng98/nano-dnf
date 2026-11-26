@@ -10,14 +10,14 @@ mod save;
 use attract_rs::{create as create_attract, step_session as step_attract, AttractSession};
 use audio::AudioEngine;
 use core_rs::constants::*;
-use core_rs::types::{CreateStateOptions, Input, State};
+use core_rs::types::{CreateStateOptions, Input, StageDifficulty, State};
 use core_rs::{create_state, drain_sounds, step as step_core, TABLES};
 use loadout_rs::Loadout;
 use music_rs::track_for;
-use progress_rs::{note_break, note_clear, note_kill, ProgressProfile};
+use progress_rs::{note_break, note_kill, ProgressProfile};
 use records_rs::{record as record_run, RecordStore, RunInput};
 use render_rs::{
-    draw_region_select, draw_town_hud, draw_town_view, hit_test_consumable_slot, hit_test_continue,
+    draw_town_hud, draw_town_view, hit_test_consumable_slot, hit_test_continue,
     hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel, hit_test_region_select,
     hit_test_reward_card, render, step_town_motion, town_interact_action, Canvas, ContinueAction,
     GlyphCache, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction, RenderMeta,
@@ -163,7 +163,9 @@ struct AppState {
     progress_panel: ProgressPanelKind,
     map_mode: MapMode,
     region_selected: String,
+    region_difficulty: StageDifficulty,
     region_abyss: bool,
+    test_mode: bool,
     town: TownMotion,
     town_time: f64,
     held_keys: HashSet<KeyCode>,
@@ -174,6 +176,8 @@ struct AppState {
     last_barrels: u32,
     last_gold: u32,
     last_loot: u32,
+    last_swings_landed: u32,
+    last_hits_taken: u32,
     cmd_upslash_timer: f64,
     last_tick: Instant,
     accumulator: f64,
@@ -225,7 +229,9 @@ impl AppState {
             progress_panel: ProgressPanelKind::None,
             map_mode: MapMode::Radar,
             region_selected: DEFAULT_STAGE.to_string(),
+            region_difficulty: StageDifficulty::Normal,
             region_abyss: false,
+            test_mode: false,
             town: TownMotion::enter_seria_room(),
             town_time: 0.0,
             held_keys: HashSet::new(),
@@ -236,6 +242,8 @@ impl AppState {
             last_barrels: 0,
             last_gold: 0,
             last_loot: 0,
+            last_swings_landed: 0,
+            last_hits_taken: 0,
             cmd_upslash_timer: 0.0,
             last_tick: Instant::now(),
             accumulator: 0.0,
@@ -282,6 +290,10 @@ impl AppState {
         }
         match self.mode {
             ScreenMode::Title => {
+                if render_rs::hit_test_title_test_mode(ax, ay) {
+                    self.test_mode = !self.test_mode;
+                    return;
+                }
                 self.town = TownMotion::enter_seria_room();
                 self.mode = ScreenMode::Town;
             }
@@ -289,15 +301,50 @@ impl AppState {
                 if let Some(action) = hit_test_region_select(&self.region_selected, ax, ay) {
                     match action {
                         RegionSelectAction::SelectStage(id) => {
-                            if self.region_selected == id {
+                            if !progress_rs::is_stage_unlocked(&self.progress, id, self.test_mode) {
+                                self.active_hint = Some((
+                                    "需先通关前置关卡普通级解锁，或在标题页勾选测试版本"
+                                        .to_string(),
+                                    2.4,
+                                ));
+                            } else if self.region_selected == id {
                                 self.restart_run(id, DEFAULT_SEED);
                             } else {
                                 self.region_selected = id.to_string();
+                                let max_d =
+                                    progress_rs::max_unlocked_difficulty(&self.progress, id);
+                                if self.region_difficulty.as_u8() > max_d {
+                                    self.region_difficulty = StageDifficulty::from_u8(max_d);
+                                }
+                            }
+                        }
+                        RegionSelectAction::PrevDifficulty => {
+                            self.region_difficulty = self.region_difficulty.prev();
+                        }
+                        RegionSelectAction::NextDifficulty => {
+                            let max_d = progress_rs::max_unlocked_difficulty(
+                                &self.progress,
+                                &self.region_selected,
+                            );
+                            let next = self.region_difficulty.next();
+                            if next.as_u8() <= max_d {
+                                self.region_difficulty = next;
+                            } else {
+                                self.active_hint = Some((
+                                    format!(
+                                        "需先通关{}解锁{}",
+                                        self.region_difficulty.label_zh(),
+                                        next.label_zh()
+                                    ),
+                                    2.0,
+                                ));
                             }
                         }
                         RegionSelectAction::EnterDungeon => {
                             let st = self.region_selected.clone();
-                            self.restart_run(&st, DEFAULT_SEED);
+                            if progress_rs::is_stage_unlocked(&self.progress, &st, self.test_mode) {
+                                self.restart_run(&st, DEFAULT_SEED);
+                            }
                         }
                         RegionSelectAction::ReturnTown => {
                             self.mode = ScreenMode::Town;
@@ -364,14 +411,40 @@ impl AppState {
         );
     }
 
+    fn sync_equipment_to_player(&mut self) {
+        let eq = progress_rs::effective_equipment_stats(&self.progress);
+        self.state.player.equip_attack_bonus =
+            f64::from(eq.phys_atk) * 0.25 + f64::from(eq.mag_atk) * 0.12;
+        self.state.player.equip_defense = f64::from(eq.phys_def);
+        self.state.player.equip_speed_mult = f64::from(eq.atk_speed_mult);
+        self.state.player.weapon_kind = eq.weapon_kind.as_str().to_string();
+        let target_max_hp = PLAYER_MAX_HP
+            + f64::from(self.state.player.level.saturating_sub(1)) * 12.0
+            + f64::from(eq.bonus_hp);
+        let target_max_mp = PLAYER_MAX_MP
+            + f64::from(self.state.player.level.saturating_sub(1)) * 8.0
+            + f64::from(eq.bonus_mp);
+        if target_max_hp > self.state.player.max_hp {
+            self.state.player.max_hp = target_max_hp;
+        }
+        if target_max_mp > self.state.player.max_mp {
+            self.state.player.max_mp = target_max_mp;
+        }
+    }
+
     fn restart_run(&mut self, stage_id: &str, seed: u32) {
+        let max_d = progress_rs::max_unlocked_difficulty(&self.progress, stage_id);
+        let diff = StageDifficulty::from_u8(self.region_difficulty.as_u8().min(max_d));
+        self.region_difficulty = diff;
         self.state = create_state(&CreateStateOptions {
             seed: Some(seed),
             stage: Some(stage_id),
+            difficulty: diff,
             reference_profile: true,
             ..Default::default()
         });
         self.state.player.name = Some(self.player_name.clone());
+        self.sync_equipment_to_player();
         self.reward = None;
         self.paused = false;
         self.show_help = false;
@@ -385,6 +458,8 @@ impl AppState {
         self.last_barrels = 0;
         self.last_gold = 0;
         self.last_loot = 0;
+        self.last_swings_landed = 0;
+        self.last_hits_taken = 0;
         self.mode = ScreenMode::Playing;
     }
 
@@ -408,8 +483,48 @@ impl AppState {
                 self.loadout_open = false;
                 self.progress_panel = ProgressPanelKind::None;
             }
-            PanelAction::InteractSlot(idx) => self.interact_panel_slot(idx),
+            PanelAction::InteractSlot(idx) => {
+                self.interact_panel_slot(idx);
+                self.sync_equipment_to_player();
+            }
             PanelAction::SalvageFirst => self.salvage_first_equipment(),
+            PanelAction::RepairAll => {
+                if let Some(cost) = progress_rs::repair_all(&mut self.progress) {
+                    self.sync_equipment_to_player();
+                    self.active_hint = Some((format!("全部装备已修理，花费 {cost} 金币"), 2.2));
+                    self.persist_save();
+                } else {
+                    let needed = progress_rs::repair_all_cost(&self.progress);
+                    let msg = if needed == 0 {
+                        "缺少需要修理的装备".to_string()
+                    } else {
+                        format!("金币不足，全部修理需要 {needed} 金币")
+                    };
+                    self.active_hint = Some((msg, 2.0));
+                }
+            }
+            PanelAction::BuyDanjiPot => {
+                let pot_seed = self
+                    .state
+                    .seed
+                    .wrapping_add(self.progress.gold)
+                    .wrapping_add(self.records.runs);
+                if let Some(item_id) = progress_rs::buy_danji_pot(&mut self.progress, pot_seed) {
+                    let name = progress_rs::item_spec(item_id)
+                        .map(|s| s.name)
+                        .unwrap_or(item_id);
+                    self.active_hint = Some((format!("火罐开出装备：{name}！"), 2.5));
+                    self.persist_save();
+                } else {
+                    self.active_hint = Some((
+                        format!(
+                            "金币不足，购买罐子需要 {} 金币",
+                            progress_rs::DANJI_POT_PRICE
+                        ),
+                        2.0,
+                    ));
+                }
+            }
             PanelAction::SelectLoadoutSlot(slot) => {
                 if slot < 6 {
                     self.loadout_slot = slot;
@@ -560,10 +675,24 @@ impl AppState {
                 let Some(q) = progress_rs::QUESTS.get(slot_idx) else {
                     return;
                 };
-                let changed = progress_rs::accept(&mut self.progress, q.id)
-                    || progress_rs::turn_in(&mut self.progress, q.id).is_some();
-                if changed {
+                if progress_rs::accept(&mut self.progress, q.id) {
+                    progress_rs::sync_collect_quests(&mut self.progress);
+                    self.active_hint = Some((format!("已接受任务：{}", q.title), 2.2));
                     self.persist_save();
+                } else {
+                    let reward = if q.id == "repairMagicCircle" {
+                        progress_rs::turn_in_sharan_quest(&mut self.progress)
+                    } else {
+                        progress_rs::turn_in(&mut self.progress, q.id)
+                    };
+                    if let Some(rw) = reward {
+                        self.state.player.xp = self.state.player.xp.saturating_add(rw.xp);
+                        self.active_hint = Some((
+                            format!("完成[{}]！获得 {} 经验 / {} 金币", q.title, rw.xp, rw.gold),
+                            2.8,
+                        ));
+                        self.persist_save();
+                    }
                 }
             }
             ProgressPanelKind::Equip => {
@@ -601,7 +730,7 @@ impl AppState {
             jump: self.held_keys.contains(&KeyCode::KeyC)
                 || self.held_keys.contains(&KeyCode::Space),
             attack: self.held_keys.contains(&KeyCode::KeyX),
-            skills: [false; 16],
+            skills: [false; 20],
         };
         let slot_codes = [
             KeyCode::KeyA,
@@ -649,6 +778,7 @@ impl AppState {
                     render_rs::TownZone::Alley
                     | render_rs::TownZone::Plaza
                     | render_rs::TownZone::WestBridge => "assets/music/hendonmyre_new.ogg",
+                    render_rs::TownZone::WestCoast => "assets/music/westcoast_new.ogg",
                 };
                 self.audio.sync_bgm_file(bgm);
                 self.town_time += dt;
@@ -686,6 +816,43 @@ impl AppState {
                             let dk = total - prev;
                             self.last_kills_by_type.insert(kind.clone(), total);
                             note_kill(&mut self.progress, kind, dk);
+                            if self.state.stage_id == "sunderland" {
+                                let mat = match kind.as_str() {
+                                    "goblinBlue" | "frostGoblinChampion" => Some("frostCrystal"),
+                                    "throwerElite" => Some("goblinGlue"),
+                                    "cat" => Some("catFluid"),
+                                    _ => None,
+                                };
+                                if let Some(mat_id) = mat {
+                                    progress_rs::add_item(&mut self.progress, mat_id, dk);
+                                    progress_rs::sync_collect_quests(&mut self.progress);
+                                }
+                            }
+                        }
+                    }
+                    if self.state.stats.swings_landed >= self.last_swings_landed + 16 {
+                        self.last_swings_landed = self.state.stats.swings_landed;
+                        if progress_rs::degrade_weapon_durability(&mut self.progress, 1) {
+                            self.sync_equipment_to_player();
+                            self.active_hint = Some((
+                                "武器耐久归 0，属性暂时失效，请找德利拉或火罐修理！".to_string(),
+                                3.0,
+                            ));
+                        }
+                    }
+                    if self.state.stats.hits_taken > self.last_hits_taken {
+                        let dh = self.state.stats.hits_taken - self.last_hits_taken;
+                        self.last_hits_taken = self.state.stats.hits_taken;
+                        if progress_rs::degrade_armor_durability(
+                            &mut self.progress,
+                            self.last_hits_taken as usize,
+                            dh,
+                        ) {
+                            self.sync_equipment_to_player();
+                            self.active_hint = Some((
+                                "防具耐久归 0，属性暂时失效，请找德利拉或火罐修理！".to_string(),
+                                3.0,
+                            ));
                         }
                     }
                     if self.state.stats.barrels > self.last_barrels {
@@ -726,7 +893,11 @@ impl AppState {
                             },
                         );
                         self.records = res.store;
-                        note_clear(&mut self.progress, &self.state.stage_id);
+                        progress_rs::record_stage_difficulty_clear(
+                            &mut self.progress,
+                            &self.state.stage_id,
+                            self.state.difficulty.as_u8(),
+                        );
                         self.reward =
                             create_reward(Some(self.state.seed), Some(&self.state.stage_id));
                         self.persist_save();
@@ -831,10 +1002,16 @@ impl AppState {
                 } else {
                     None
                 };
-                draw_region_select(
+                let max_d =
+                    progress_rs::max_unlocked_difficulty(&self.progress, &self.region_selected);
+                render_rs::draw_region_select_with_difficulty(
                     &mut canvas,
                     &self.sprites,
                     &self.region_selected,
+                    self.region_difficulty,
+                    max_d,
+                    self.test_mode,
+                    Some(&self.progress),
                     region_hover,
                     self.region_abyss,
                 );
@@ -898,6 +1075,11 @@ impl AppState {
                     reward_card_hover,
                 };
                 render(&mut canvas, active_state, &self.sprites, &meta);
+                if self.mode == ScreenMode::Title {
+                    let test_hover = hover_view
+                        .is_some_and(|(ax, ay)| render_rs::hit_test_title_test_mode(ax, ay));
+                    render_rs::draw_title_test_mode_toggle(&mut canvas, self.test_mode, test_hover);
+                }
                 if self.progress_panel != ProgressPanelKind::None {
                     render_rs::draw_progress_panel(
                         &mut canvas,
@@ -992,19 +1174,50 @@ impl AppState {
                 self.mode = ScreenMode::Town;
             }
             ScreenMode::Region => match code {
-                KeyCode::ArrowUp
-                | KeyCode::ArrowDown
-                | KeyCode::ArrowLeft
-                | KeyCode::ArrowRight => {
-                    self.region_selected = if self.region_selected == "mirkwood" {
-                        "mirkwooddeep".to_string()
-                    } else {
-                        "mirkwood".to_string()
-                    };
+                KeyCode::ArrowUp | KeyCode::ArrowDown => {
+                    let unlocked: Vec<&str> = progress_rs::PLAYABLE_STAGES
+                        .iter()
+                        .copied()
+                        .filter(|id| {
+                            progress_rs::is_stage_unlocked(&self.progress, id, self.test_mode)
+                        })
+                        .collect();
+                    if !unlocked.is_empty() {
+                        let cur = unlocked
+                            .iter()
+                            .position(|&s| s == self.region_selected)
+                            .unwrap_or(0);
+                        let next = if code == KeyCode::ArrowDown {
+                            (cur + 1) % unlocked.len()
+                        } else {
+                            (cur + unlocked.len() - 1) % unlocked.len()
+                        };
+                        self.region_selected = unlocked[next].to_string();
+                        let max_d = progress_rs::max_unlocked_difficulty(
+                            &self.progress,
+                            &self.region_selected,
+                        );
+                        if self.region_difficulty.as_u8() > max_d {
+                            self.region_difficulty = StageDifficulty::from_u8(max_d);
+                        }
+                    }
+                }
+                KeyCode::ArrowLeft => {
+                    self.region_difficulty = self.region_difficulty.prev();
+                }
+                KeyCode::ArrowRight => {
+                    let max_d =
+                        progress_rs::max_unlocked_difficulty(&self.progress, &self.region_selected);
+                    let next = self.region_difficulty.next();
+                    if next.as_u8() <= max_d {
+                        self.region_difficulty = next;
+                    }
                 }
                 KeyCode::Enter | KeyCode::Space => {
                     let st = self.region_selected.clone();
-                    self.restart_run(&st, DEFAULT_SEED);
+                    if progress_rs::is_stage_unlocked(&self.progress, &st, self.test_mode) {
+                        self.restart_run(&st, DEFAULT_SEED);
+                    }
                 }
                 KeyCode::Escape => {
                     self.mode = ScreenMode::Town;
@@ -1125,6 +1338,9 @@ impl AppState {
                 KeyCode::KeyI => self.toggle_progress_panel(ProgressPanelKind::Bag),
                 KeyCode::KeyK => self.toggle_progress_panel(ProgressPanelKind::Equip),
                 KeyCode::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
+                KeyCode::KeyU if self.state.post_clear => {
+                    self.toggle_progress_panel(ProgressPanelKind::Shop)
+                }
                 KeyCode::KeyB => self.toggle_loadout_panel(),
                 KeyCode::Backspace => self.salvage_first_equipment(),
                 KeyCode::ArrowLeft if self.loadout_open => self.cycle_loadout_skill(-1),

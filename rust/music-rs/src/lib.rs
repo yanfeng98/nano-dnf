@@ -74,6 +74,9 @@ pub enum TrackId {
     Room,
     Boss,
     BossDeep,
+    Sunderland,
+    SunderlandBoss,
+    WestCoast,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +86,7 @@ pub struct TrackInfo {
     pub label: &'static str,
 }
 
-pub const TRACKS: [TrackInfo; 4] = [
+pub const TRACKS: [TrackInfo; 7] = [
     TrackInfo {
         id: TrackId::Title,
         file: "assets/music/intro.ogg",
@@ -103,6 +106,21 @@ pub const TRACKS: [TrackInfo; 4] = [
         id: TrackId::BossDeep,
         file: "assets/music/forest02.ogg",
         label: "幽暗密林深处 Boss",
+    },
+    TrackInfo {
+        id: TrackId::Sunderland,
+        file: "assets/music/sunderland.ogg",
+        label: "雷鸣废墟",
+    },
+    TrackInfo {
+        id: TrackId::SunderlandBoss,
+        file: "assets/music/sunderland_boss.ogg",
+        label: "雷鸣废墟领主",
+    },
+    TrackInfo {
+        id: TrackId::WestCoast,
+        file: "assets/music/westcoast_new.ogg",
+        label: "西海岸",
     },
 ];
 
@@ -191,13 +209,24 @@ pub fn track_for(
     if is_title {
         return TrackId::Title;
     }
+    let is_sunderland = stage_id == Some("sunderland");
     let Some(boss) = boss_cell else {
-        return TrackId::Room;
+        return if is_sunderland {
+            TrackId::Sunderland
+        } else {
+            TrackId::Room
+        };
     };
     if cell != Some(boss) {
-        return TrackId::Room;
+        return if is_sunderland {
+            TrackId::Sunderland
+        } else {
+            TrackId::Room
+        };
     }
-    if stage_id == Some("mirkwooddeep") {
+    if is_sunderland {
+        TrackId::SunderlandBoss
+    } else if stage_id == Some("mirkwooddeep") {
         TrackId::BossDeep
     } else {
         TrackId::Boss
@@ -211,6 +240,9 @@ pub fn track_info(id: TrackId) -> &'static TrackInfo {
         TrackId::Room => &TRACKS[1],
         TrackId::Boss => &TRACKS[2],
         TrackId::BossDeep => &TRACKS[3],
+        TrackId::Sunderland => &TRACKS[4],
+        TrackId::SunderlandBoss => &TRACKS[5],
+        TrackId::WestCoast => &TRACKS[6],
     }
 }
 
@@ -260,6 +292,18 @@ mod tests {
         assert_eq!(
             track_for(Some(5), Some(5), Some("mirkwooddeep"), false),
             TrackId::BossDeep
+        );
+        assert_eq!(
+            track_for(Some(0), Some(5), Some("sunderland"), false),
+            TrackId::Sunderland
+        );
+        assert_eq!(
+            track_for(Some(5), Some(5), Some("sunderland"), false),
+            TrackId::SunderlandBoss
+        );
+        assert_eq!(
+            track_info(TrackId::WestCoast).file,
+            "assets/music/westcoast_new.ogg"
         );
     }
 }

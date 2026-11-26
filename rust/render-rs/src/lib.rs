@@ -12,12 +12,16 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    draw_loadout_panel, draw_progress_panel, hit_test_loadout_panel, hit_test_minimap,
-    hit_test_progress_panel, minimap_window_box, radar_button_box, radar_disc_bounds, MapMode,
-    MapRect, PanelAction, ProgressPanelKind, RenderMeta,
+    draw_loadout_panel, draw_progress_panel, draw_title_test_mode_toggle, hit_test_loadout_panel,
+    hit_test_minimap, hit_test_progress_panel, hit_test_title_test_mode, minimap_window_box,
+    radar_button_box, radar_disc_bounds, MapMode, MapRect, PanelAction, ProgressPanelKind,
+    RenderMeta, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::hit_test_consumable_slot;
-pub use region_select::{draw_region_select, hit_test_region_select, RegionSelectAction};
+pub use region_select::{
+    difficulty_arrow_rects, draw_region_select, draw_region_select_with_difficulty,
+    hit_test_region_select, RegionSelectAction,
+};
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
@@ -102,7 +106,9 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
     world::draw_rain(c, state, sprites, overlay_open);
 
     // Subtle color grading matching render.js
-    let tint = if state.stage_id == "mirkwooddeep" {
+    let tint = if state.stage_id == "sunderland" {
+        Rgba::new(20, 26, 68, 42)
+    } else if state.stage_id == "mirkwooddeep" {
         Rgba::new(10, 90, 130, 26)
     } else {
         Rgba::new(255, 248, 230, 20)

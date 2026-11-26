@@ -50,11 +50,91 @@ pub struct MapRect {
     pub h: f32,
 }
 
+/// Logical 720x540 rect for the Title screen "测试版本" checkbox (ADR 0075).
+pub const TITLE_TEST_MODE_RECT: MapRect = MapRect {
+    x: (VIEW_LEFT as f32) + 210.0,
+    y: 508.0,
+    w: 290.0,
+    h: 24.0,
+};
+
+pub fn hit_test_title_test_mode(ax: f32, ay: f32) -> bool {
+    (TITLE_TEST_MODE_RECT.x..=TITLE_TEST_MODE_RECT.x + TITLE_TEST_MODE_RECT.w).contains(&ax)
+        && (TITLE_TEST_MODE_RECT.y..=TITLE_TEST_MODE_RECT.y + TITLE_TEST_MODE_RECT.h).contains(&ay)
+}
+
+pub fn draw_title_test_mode_toggle(c: &mut Canvas<'_>, test_mode: bool, hovered: bool) {
+    let r = TITLE_TEST_MODE_RECT;
+    let box_s = 14.0f32;
+    let bx = r.x;
+    let by = r.y + 4.0;
+    c.fill_round_rect(
+        bx,
+        by,
+        box_s,
+        box_s,
+        2.0,
+        if test_mode {
+            Rgba::new(42, 92, 46, 245)
+        } else {
+            Rgba::new(18, 22, 34, 240)
+        },
+    );
+    c.stroke_round_rect(
+        bx,
+        by,
+        box_s,
+        box_s,
+        2.0,
+        if hovered || test_mode {
+            Rgba::new(255, 214, 107, 255)
+        } else {
+            Rgba::new(160, 172, 196, 230)
+        },
+        1.5,
+    );
+    if test_mode {
+        c.draw_line(
+            bx + 3.0,
+            by + 7.5,
+            bx + 6.2,
+            by + 11.0,
+            Rgba::new(146, 255, 146, 255),
+            2.0,
+        );
+        c.draw_line(
+            bx + 6.2,
+            by + 11.0,
+            bx + 11.5,
+            by + 3.5,
+            Rgba::new(146, 255, 146, 255),
+            2.0,
+        );
+    }
+    c.fill_text(
+        "测试版本（解锁全关卡，难度逐级解锁）",
+        bx + box_s + 8.0,
+        r.y + 16.0,
+        13.0,
+        if test_mode {
+            Rgba::new(172, 255, 168, 255)
+        } else if hovered {
+            Rgba::new(255, 236, 178, 255)
+        } else {
+            Rgba::new(196, 206, 224, 235)
+        },
+        TextAlign::Left,
+        Some(Rgba::new(0, 0, 0, 220)),
+    );
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelAction {
     Close,
     InteractSlot(usize),
     SalvageFirst,
+    RepairAll,
+    BuyDanjiPot,
     SelectLoadoutSlot(usize),
     AssignLoadoutSkill(usize),
     CycleLoadoutSkill(isize),
@@ -1621,6 +1701,12 @@ pub fn hit_test_progress_panel(
             if point_in_rect(ax, ay, ox + 138.0, oy + 331.0, 46.0, 22.0) {
                 return Some(PanelAction::Close);
             }
+            if point_in_rect(ax, ay, ox + 24.0, oy + 331.0, 56.0, 22.0) {
+                return Some(PanelAction::RepairAll);
+            }
+            if point_in_rect(ax, ay, ox + 84.0, oy + 331.0, 50.0, 22.0) {
+                return Some(PanelAction::BuyDanjiPot);
+            }
             let items = shop_items();
             for idx in 0..items.len().min(SHOP_GRID_COLS * SHOP_GRID_ROWS) {
                 let col = idx % SHOP_GRID_COLS;
@@ -1715,6 +1801,18 @@ pub fn draw_progress_panel(
                 let hov = is_hovered(x, y, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE);
                 if let Some(id) = item_id {
                     draw_item_icon(c, sprites, id, x + 1.0, y + 1.0, 28.0);
+                    if let Some((cur_d, max_d)) = progress_rs::slot_durability(progress, slot_key) {
+                        if max_d > 0 && cur_d == 0 {
+                            c.stroke_rect(
+                                x,
+                                y,
+                                EQUIP_SLOT_SIZE,
+                                EQUIP_SLOT_SIZE,
+                                Rgba::new(255, 62, 62, 245),
+                                1.8,
+                            );
+                        }
+                    }
                 }
                 if panel == ProgressPanelKind::Equip && idx < 9 {
                     c.fill_text(
@@ -1739,7 +1837,17 @@ pub fn draw_progress_panel(
                     let iname = item_id
                         .and_then(|id| ITEMS.iter().find(|it| it.id == id).map(|it| it.name))
                         .unwrap_or("空");
-                    hovered_info = Some(format!("{label}: {iname}"));
+                    let dur_info = progress_rs::slot_durability(progress, slot_key)
+                        .filter(|&(_, max_d)| max_d > 0)
+                        .map(|(cur_d, max_d)| {
+                            if cur_d == 0 {
+                                format!(" 耐久 0/{max_d}(已损坏)")
+                            } else {
+                                format!(" 耐久 {cur_d}/{max_d}")
+                            }
+                        })
+                        .unwrap_or_default();
+                    hovered_info = Some(format!("{label}: {iname}{dur_info}"));
                 }
             }
 
@@ -1787,7 +1895,15 @@ pub fn draw_progress_panel(
                         1.5,
                     );
                     if let Some(spec) = progress_rs::item_spec(id) {
-                        hovered_info = Some(format!("{} x{cnt} · {}", spec.name, spec.note));
+                        let stat_str = if spec.phys_atk > 0 || spec.phys_def > 0 {
+                            format!(
+                                "[{}] 物攻+{} 物防+{} 耐久{}",
+                                spec.grade, spec.phys_atk, spec.phys_def, spec.max_durability
+                            )
+                        } else {
+                            spec.note.to_string()
+                        };
+                        hovered_info = Some(format!("{} x{cnt} · {}", spec.name, stat_str));
                     }
                 }
             }
@@ -2047,18 +2163,39 @@ pub fn draw_progress_panel(
                     None,
                 );
                 c.fill_text(
-                    "点击图标或按 1-8 购买",
+                    &format!(
+                        "点击购买 · 全部修理需 {}G · 罐子 {}G",
+                        progress_rs::repair_all_cost(progress),
+                        progress_rs::DANJI_POT_PRICE
+                    ),
                     ox + 108.0,
                     oy + 94.0,
-                    9.5,
+                    9.0,
                     Rgba::new(150, 220, 165, 230),
                     TextAlign::Left,
                     None,
                 );
             }
 
-            // Bottom native cutout buttons
-            draw_gui_button(c, ox + 94.0, oy + 331.0, 42.0, 22.0, "商店", false);
+            // Bottom action buttons: 全修 / 罐子 / 关闭 (non-overlapping)
+            draw_gui_button(
+                c,
+                ox + 24.0,
+                oy + 331.0,
+                56.0,
+                22.0,
+                "全修",
+                is_hovered(ox + 24.0, oy + 331.0, 56.0, 22.0),
+            );
+            draw_gui_button(
+                c,
+                ox + 84.0,
+                oy + 331.0,
+                50.0,
+                22.0,
+                "罐子",
+                is_hovered(ox + 84.0, oy + 331.0, 50.0, 22.0),
+            );
             draw_gui_button(
                 c,
                 ox + 138.0,

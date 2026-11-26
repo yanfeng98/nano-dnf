@@ -279,7 +279,7 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 344.0, 74.0),
-        TownNpcAction::Quest
+        TownNpcAction::Shop
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1227.0, 74.0),
@@ -287,6 +287,10 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1627.0, 74.0),
+        TownNpcAction::Quest
+    );
+    assert_eq!(
+        town_interact_action(TownZone::WestCoast, 840.0, 74.0),
         TownNpcAction::Quest
     );
     assert_eq!(

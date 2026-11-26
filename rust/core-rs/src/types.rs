@@ -28,17 +28,17 @@ pub struct Input {
     pub down: bool,
     pub jump: bool,
     pub attack: bool,
-    pub skills: [bool; 16],
+    pub skills: [bool; 20],
 }
 
 impl Input {
-    /// Skill index mapping aligned with `TABLES.skill_order` + `hellbenter` at index 14.
+    /// Skill index mapping aligned with `TABLES.skill_order` + `hellbenter` at index 19.
     pub fn skill_pressed(&self, skill_id: &str) -> bool {
         if skill_id == "hellbenter" {
-            return self.skills[14];
+            return self.skills[19];
         }
         if let Some(idx) = TABLES.skill_order.iter().position(|id| id == skill_id) {
-            if idx < 14 {
+            if idx < 19 {
                 return self.skills[idx];
             }
         }
@@ -47,11 +47,11 @@ impl Input {
 
     pub fn set_skill(&mut self, skill_id: &str, down: bool) {
         if skill_id == "hellbenter" {
-            self.skills[14] = down;
+            self.skills[19] = down;
             return;
         }
         if let Some(idx) = TABLES.skill_order.iter().position(|id| id == skill_id) {
-            if idx < 14 {
+            if idx < 19 {
                 self.skills[idx] = down;
             }
         }
@@ -80,6 +80,10 @@ pub struct Player {
     pub xp: u32,
     pub xp_to_next: u32,
     pub attack_bonus: f64,
+    pub equip_attack_bonus: f64,
+    pub equip_defense: f64,
+    pub equip_speed_mult: f64,
+    pub weapon_kind: String,
     pub mp_regen: f64,
     pub skill_power: f64,
     pub attack_speed: f64,
@@ -93,6 +97,8 @@ pub struct Player {
     pub combo_timer: f64,
     pub attack_buffer: f64,
     pub jump_buffer: f64,
+    pub triple_slash_stage: u8,
+    pub triple_slash_window: f64,
     pub skill_id: Option<String>,
     pub skill_timer: f64,
     pub skill_hit_done: bool,
@@ -561,10 +567,127 @@ pub struct ReferenceProfile {
     pub clear_channel: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StageDifficulty {
+    #[default]
+    Normal,
+    Expert,
+    Master,
+    King,
+}
+
+impl StageDifficulty {
+    pub const ALL: [Self; 4] = [Self::Normal, Self::Expert, Self::Master, Self::King];
+
+    pub fn as_u8(self) -> u8 {
+        match self {
+            Self::Normal => 1,
+            Self::Expert => 2,
+            Self::Master => 3,
+            Self::King => 4,
+        }
+    }
+
+    pub fn from_u8(tier: u8) -> Self {
+        match tier {
+            0 | 1 => Self::Normal,
+            2 => Self::Expert,
+            3 => Self::Master,
+            _ => Self::King,
+        }
+    }
+
+    pub fn label_zh(self) -> &'static str {
+        match self {
+            Self::Normal => "普通级",
+            Self::Expert => "冒险级",
+            Self::Master => "勇士级",
+            Self::King => "王者级",
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        Self::from_u8(self.as_u8().saturating_sub(1).max(1))
+    }
+
+    pub fn next(self) -> Self {
+        Self::from_u8((self.as_u8() + 1).min(4))
+    }
+
+    pub fn hp_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 1.25,
+            Self::Master => 1.55,
+            Self::King => 1.95,
+        }
+    }
+
+    pub fn damage_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 1.20,
+            Self::Master => 1.45,
+            Self::King => 1.75,
+        }
+    }
+
+    pub fn evasion_bonus(self) -> f64 {
+        match self {
+            Self::Normal => 0.0,
+            Self::Expert => 0.05,
+            Self::Master => 0.10,
+            Self::King => 0.16,
+        }
+    }
+
+    pub fn cooldown_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 0.90,
+            Self::Master => 0.80,
+            Self::King => 0.70,
+        }
+    }
+
+    pub fn allow_champions(self) -> bool {
+        self != Self::Normal
+    }
+
+    pub fn xp_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 1.25,
+            Self::Master => 1.55,
+            Self::King => 1.90,
+        }
+    }
+
+    pub fn gold_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 1.25,
+            Self::Master => 1.55,
+            Self::King => 2.00,
+        }
+    }
+
+    pub fn drop_rate_mult(self) -> f64 {
+        match self {
+            Self::Normal => 1.0,
+            Self::Expert => 1.25,
+            Self::Master => 1.50,
+            Self::King => 1.85,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct State {
     pub seed: u32,
     pub stage_id: String,
+    pub difficulty: StageDifficulty,
     pub rng_state: u32,
     pub time: f64,
     pub hit_stop: f64,
@@ -614,6 +737,7 @@ pub struct State {
 pub struct CreateStateOptions<'a> {
     pub seed: Option<u32>,
     pub stage: Option<&'a str>,
+    pub difficulty: StageDifficulty,
     pub cell: Option<usize>,
     pub start_x: Option<f64>,
     pub reference_profile: bool,

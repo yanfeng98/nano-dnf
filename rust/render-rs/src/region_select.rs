@@ -23,6 +23,8 @@ fn native_h(nh: f32) -> f32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegionSelectAction {
     SelectStage(&'static str),
+    PrevDifficulty,
+    NextDifficulty,
     EnterDungeon,
     ReturnTown,
     ToggleAbyss,
@@ -85,13 +87,13 @@ pub const REGION_CARDS: [RegionCardDef; 6] = [
         id: "sunderland",
         name: "雷鸣废墟",
         slot: 3,
-        playable: false,
-        level_text: "推荐等级：Lv.9~12",
+        playable: true,
+        level_text: "推荐等级：Lv.6~9",
         lore: "闪电不断劈落在这片焦黑的废墟之中，疯狂的落雷凯诺召唤着雷电守护着领地。",
         node_x: 286.0,
         node_y: 298.0,
         rect: [338.0, 336.0, 146.0, 64.0],
-        selected_rect: [338.0, 336.0, 146.0, 64.0],
+        selected_rect: [306.0, 314.0, 208.0, 90.0],
     },
     RegionCardDef {
         id: "sunderlandpoison",
@@ -169,6 +171,18 @@ pub fn view_to_native(ax: f32, ay: f32) -> (f32, f32) {
     )
 }
 
+/// Native 800x600 `(left_arrow_rect, right_arrow_rect)` for the selected card's difficulty capsule.
+pub fn difficulty_arrow_rects(selected_rect: [f32; 4]) -> ([f32; 4], [f32; 4]) {
+    let cap_w = 64.0f32;
+    let cap_h = 18.0f32;
+    let cap_x = selected_rect[0] + (selected_rect[2] - cap_w) * 0.5;
+    let cap_y = selected_rect[1] + selected_rect[3] - 7.0;
+    (
+        [cap_x, cap_y - 2.0, cap_w * 0.5, cap_h + 4.0],
+        [cap_x + cap_w * 0.5, cap_y - 2.0, cap_w * 0.5, cap_h + 4.0],
+    )
+}
+
 /// Hit-test the region select screen in logical view coordinates `(ax, ay)`.
 pub fn hit_test_region_select(selected: &str, ax: f32, ay: f32) -> Option<RegionSelectAction> {
     let (nx, ny) = view_to_native(ax, ay);
@@ -183,10 +197,19 @@ pub fn hit_test_region_select(selected: &str, ax: f32, ay: f32) -> Option<Region
         return Some(RegionSelectAction::ToggleAbyss);
     }
 
-    // Check currently selected playable card first (enlarged rect sits on top).
+    // Check difficulty `< >` capsule on currently selected playable card first.
     for card in &REGION_CARDS {
-        if card.playable && card.id == selected && point_in_rect(nx, ny, card.selected_rect) {
-            return Some(RegionSelectAction::SelectStage(card.id));
+        if card.playable && card.id == selected {
+            let (left_r, right_r) = difficulty_arrow_rects(card.selected_rect);
+            if point_in_rect(nx, ny, left_r) {
+                return Some(RegionSelectAction::PrevDifficulty);
+            }
+            if point_in_rect(nx, ny, right_r) {
+                return Some(RegionSelectAction::NextDifficulty);
+            }
+            if point_in_rect(nx, ny, card.selected_rect) {
+                return Some(RegionSelectAction::SelectStage(card.id));
+            }
         }
     }
 
@@ -221,7 +244,41 @@ pub fn draw_region_select(
     hover: Option<RegionSelectAction>,
     abyss_mode: bool,
 ) {
+    draw_region_select_with_difficulty(
+        c,
+        sprites,
+        selected,
+        core_rs::StageDifficulty::Normal,
+        4,
+        true,
+        None,
+        hover,
+        abyss_mode,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_region_select_with_difficulty(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    selected: &str,
+    difficulty: core_rs::StageDifficulty,
+    max_unlocked_difficulty: u8,
+    test_mode: bool,
+    progress: Option<&progress_rs::ProgressProfile>,
+    hover: Option<RegionSelectAction>,
+    abyss_mode: bool,
+) {
     let worldmap = sprites.get("worldmapArad");
+    let stage_open = |card: &RegionCardDef| -> bool {
+        if !card.playable {
+            return false;
+        }
+        match progress {
+            Some(p) => progress_rs::is_stage_unlocked(p, card.id, test_mode),
+            None => true,
+        }
+    };
 
     // 1. Parchment 《阿拉德大陆》 full-screen 800x600 background
     if let Some(wm) = worldmap {
@@ -292,21 +349,81 @@ pub fn draw_region_select(
 
     // 4. Unselected cards first (playable + locked/greyed preview)
     for card in &REGION_CARDS {
-        if card.playable && card.id == selected {
+        if stage_open(card) && card.id == selected {
             continue;
         }
-        let is_hovered = card.playable && hover == Some(RegionSelectAction::SelectStage(card.id));
-        draw_dungeon_card(c, sprites, worldmap, card, false, is_hovered);
+        let open = stage_open(card);
+        let is_hovered = open && hover == Some(RegionSelectAction::SelectStage(card.id));
+        draw_dungeon_card(
+            c,
+            sprites,
+            worldmap,
+            card,
+            false,
+            is_hovered,
+            open,
+            difficulty,
+            max_unlocked_difficulty,
+        );
     }
 
     // 5. Selected card on top with warm golden glow + difficulty `< >` capsule
     if let Some(sel_card) = REGION_CARDS
         .iter()
-        .find(|card| card.playable && card.id == selected)
+        .find(|card| stage_open(card) && card.id == selected)
         .or_else(|| Some(&REGION_CARDS[0]))
     {
-        draw_dungeon_card(c, sprites, worldmap, sel_card, true, false);
+        draw_dungeon_card(
+            c,
+            sprites,
+            worldmap,
+            sel_card,
+            true,
+            false,
+            true,
+            difficulty,
+            max_unlocked_difficulty,
+        );
         draw_tooltip_box(c, sel_card);
+    }
+
+    // 5b. Classic top-right difficulty hint banner (`00005-雷鸣废墟.mp4` @ 0:56)
+    c.fill_round_rect(
+        native_x(470.0),
+        native_y(30.0),
+        native_w(324.0),
+        native_h(44.0),
+        native_w(3.0),
+        Rgba::new(56, 14, 14, 220),
+    );
+    c.stroke_round_rect(
+        native_x(470.0),
+        native_y(30.0),
+        native_w(324.0),
+        native_h(44.0),
+        native_w(3.0),
+        Rgba::new(208, 178, 128, 225),
+        native_w(1.2),
+    );
+    c.fill_text(
+        "难度越高，怪物越强大，躲避的几率也随之上升",
+        native_x(632.0),
+        native_y(50.0),
+        native_w(13.0),
+        Rgba::new(248, 236, 214, 255),
+        TextAlign::Center,
+        Some(Rgba::new(0, 0, 0, 230)),
+    );
+    if test_mode {
+        c.fill_text(
+            "测试版本：已解锁全部开放关卡（难度仍逐级解锁）",
+            native_x(632.0),
+            native_y(68.0),
+            native_w(11.0),
+            Rgba::new(164, 255, 160, 255),
+            TextAlign::Center,
+            Some(Rgba::new(0, 0, 0, 230)),
+        );
     }
 
     // 6. Bottom-right controls: 开启深渊模式, 前往地下城, 返回城镇
@@ -404,6 +521,7 @@ fn draw_sword_node(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_dungeon_card(
     c: &mut Canvas<'_>,
     sprites: &SpriteStore,
@@ -411,6 +529,9 @@ fn draw_dungeon_card(
     card: &RegionCardDef,
     selected: bool,
     hovered: bool,
+    unlocked: bool,
+    difficulty: core_rs::StageDifficulty,
+    max_unlocked_difficulty: u8,
 ) {
     let rect = if selected {
         card.selected_rect
@@ -452,7 +573,7 @@ fn draw_dungeon_card(
     }
 
     // Card art from `assets/region.png` (or `region_locked` greyscale sheet for locked previews)
-    let sheet = if card.playable {
+    let sheet = if unlocked {
         sprites.get("region")
     } else {
         sprites
@@ -475,10 +596,10 @@ fn draw_dungeon_card(
             w,
             h,
             false,
-            if card.playable { 1.0 } else { 0.88 },
+            if unlocked { 1.0 } else { 0.88 },
             0.0,
         );
-        if !card.playable && sprites.region_locked.is_none() {
+        if !unlocked && sprites.region_locked.is_none() {
             c.fill_round_rect(x, y, w, h, native_w(4.0), Rgba::new(40, 36, 32, 145));
         }
     } else {
@@ -488,7 +609,7 @@ fn draw_dungeon_card(
             w,
             h,
             native_w(4.0),
-            if card.playable {
+            if unlocked {
                 Rgba::new(30, 52, 42, 235)
             } else {
                 Rgba::new(52, 50, 46, 215)
@@ -505,12 +626,41 @@ fn draw_dungeon_card(
         );
     }
 
+    // Difficulty tier badge inside the selected card (`普通级 / 冒险级 / 勇士级 / 王者级`)
+    if selected {
+        let diff_col = match difficulty {
+            core_rs::StageDifficulty::Normal => Rgba::new(238, 244, 255, 255),
+            core_rs::StageDifficulty::Expert => Rgba::new(142, 224, 255, 255),
+            core_rs::StageDifficulty::Master => Rgba::new(255, 214, 112, 255),
+            core_rs::StageDifficulty::King => Rgba::new(255, 134, 108, 255),
+        };
+        c.fill_text(
+            difficulty.label_zh(),
+            native_x(rect[0] + 14.0),
+            native_y(rect[1] + rect[3] - 18.0),
+            native_w(18.0),
+            diff_col,
+            TextAlign::Left,
+            Some(Rgba::new(0, 0, 0, 245)),
+        );
+        let tier_info = format!("{}/{}级已解锁", difficulty.as_u8(), max_unlocked_difficulty);
+        c.fill_text(
+            &tier_info,
+            native_x(rect[0] + rect[2] - 10.0),
+            native_y(rect[1] + rect[3] - 18.0),
+            native_w(10.5),
+            Rgba::new(218, 210, 186, 235),
+            TextAlign::Right,
+            Some(Rgba::new(0, 0, 0, 230)),
+        );
+    }
+
     // Ornate dark-gold / bronze border
     let border_col = if selected {
         Rgba::new(252, 232, 162, 255)
     } else if hovered {
         Rgba::new(238, 204, 118, 240)
-    } else if card.playable {
+    } else if unlocked {
         Rgba::new(196, 174, 126, 225)
     } else {
         Rgba::new(98, 92, 82, 215)
@@ -886,13 +1036,13 @@ mod tests {
             .find(|c| c.id == "mirkwood")
             .expect("mirkwood card defined");
         assert_eq!(mirk.slot, 0);
-        // Locked previews map to slots 3, 4, 5, 6
+        // Locked previews map to slots 4, 5, 6 (sunderland slot 3 is now playable)
         let locked_slots: Vec<u32> = REGION_CARDS
             .iter()
             .filter(|c| !c.playable)
             .map(|c| c.slot)
             .collect();
-        assert_eq!(locked_slots, vec![3, 4, 5, 6]);
+        assert_eq!(locked_slots, vec![4, 5, 6]);
     }
 
     #[test]
@@ -911,8 +1061,28 @@ mod tests {
             Some(RegionSelectAction::SelectStage("mirkwooddeep"))
         );
 
-        // Clicking locked sunderland card returns None
+        // Clicking sunderland card while mirkwood is selected selects sunderland
         let (ax, ay) = native_to_view(410.0, 368.0);
+        assert_eq!(
+            hit_test_region_select("mirkwood", ax, ay),
+            Some(RegionSelectAction::SelectStage("sunderland"))
+        );
+
+        // Clicking difficulty `<` and `>` arrows on selected card returns Prev/NextDifficulty
+        let (left_r, right_r) = difficulty_arrow_rects(REGION_CARDS[0].selected_rect);
+        let (lx, ly) = native_to_view(left_r[0] + left_r[2] * 0.5, left_r[1] + left_r[3] * 0.5);
+        assert_eq!(
+            hit_test_region_select("mirkwood", lx, ly),
+            Some(RegionSelectAction::PrevDifficulty)
+        );
+        let (rx, ry) = native_to_view(right_r[0] + right_r[2] * 0.5, right_r[1] + right_r[3] * 0.5);
+        assert_eq!(
+            hit_test_region_select("mirkwood", rx, ry),
+            Some(RegionSelectAction::NextDifficulty)
+        );
+
+        // Clicking locked sunderlandpoison card returns None
+        let (ax, ay) = native_to_view(500.0, 260.0);
         assert_eq!(hit_test_region_select("mirkwood", ax, ay), None);
 
         // Clicking 前往地下城 returns EnterDungeon

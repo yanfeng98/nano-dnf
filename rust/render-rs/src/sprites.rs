@@ -12,8 +12,9 @@ pub struct SpriteStore {
     pub total: usize,
 }
 
-pub const ASSET_ENTRIES: [(&str, &str); 39] = [
+pub const ASSET_ENTRIES: [(&str, &str); 40] = [
     ("slayer", "assets/slayer-reference.png"),
+    ("slayerGreatsword", "assets/slayer-greatsword.png"),
     ("skills", "assets/skills.png"),
     ("skillsDisabled", "assets/skills-disabled.png"),
     ("skillRanks", "assets/skill-ranks.png"),

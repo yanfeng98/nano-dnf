@@ -79,7 +79,7 @@ pub fn gib_bounce_state(t: f64, h0: f64, vx: f64, vy: f64, gravity: f64) -> (f64
 }
 
 pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
-    let deep = state.stage_id == "mirkwooddeep";
+    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
     let sheet_key = if deep { "forestDeep" } else { "forest" };
     let rw = room_width(state) as f32;
     let cam_x = camera_x(state);
@@ -257,7 +257,11 @@ pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteSto
 }
 
 pub fn draw_rain(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, overlay_open: bool) {
-    if state.stage_id == "mirkwooddeep" || state.room.is_none() || state.intro_t.is_some() {
+    if state.stage_id == "mirkwooddeep"
+        || state.stage_id == "sunderland"
+        || state.room.is_none()
+        || state.intro_t.is_some()
+    {
         return;
     }
     if (state.victory && !state.post_clear) || state.defeat || overlay_open {
@@ -361,7 +365,7 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     let Some(cell) = current_cell(state) else {
         return;
     };
-    let deep = state.stage_id == "mirkwooddeep";
+    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
     let sheet_key = if deep { "forestDeep" } else { "forest" };
     let sheet = sprites.get(sheet_key);
     let room_spec = core_rs::TABLES
@@ -531,7 +535,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     }
     let x = prop.x as f32;
     let y = floor_y(prop.z);
-    let deep = state.stage_id == "mirkwooddeep";
+    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
     let sheet_key = if deep { "forestDeep" } else { "forest" };
 
     if prop.piece == "pillar"
@@ -836,6 +840,10 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         sprites
             .raging_slayer
             .as_ref()
+            .or_else(|| sprites.get("slayer"))
+    } else if p.weapon_kind == "greatsword" {
+        sprites
+            .get("slayerGreatsword")
             .or_else(|| sprites.get("slayer"))
     } else {
         sprites.get("slayer")
@@ -1520,10 +1528,10 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
                 "grunt" => (0, 76.0f32),
                 "coward" => (1, 76.0),
                 "caster" | "burningThrower" => (2, 80.0),
-                "brute" => (3, 164.0),
-                "elite" | "throwerElite" => (4, 86.0),
+                "brute" | "tauVanguard" => (3, 164.0),
+                "elite" | "throwerElite" | "kinolBoss" => (4, 86.0),
                 "boss" => (5, 164.0),
-                "goblinBlue" => (6, 76.0),
+                "goblinBlue" | "frostGoblinChampion" => (6, 76.0),
                 "goblinRed" | "cursedRed" => (7, 76.0),
                 "cat" => (8, 74.0),
                 "deepElite" => (9, 75.0),
@@ -1845,7 +1853,68 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 let (prog, fade) = core_rs::combat::field_progress(f);
                 let fx = f.x as f32;
                 let fy = floor_y(f.z);
-                if let Some(rift) = sprites.get("rift") {
+                if f.skill_id == "kinolLightning" {
+                    let pulse = ((f.clock * 14.0).sin() * 0.5 + 0.5) as f32;
+                    let prog = (f.clock / f.span.max(0.01)).clamp(0.0, 1.0) as f32;
+                    let r_x = 34.0 + prog * 18.0;
+                    let r_y = 14.0 + prog * 7.0;
+                    c.fill_ellipse(
+                        fx,
+                        fy,
+                        r_x,
+                        r_y,
+                        Rgba::new(255, 232, 72, (70.0 + pulse * 85.0) as u8),
+                    );
+                    c.fill_ellipse(
+                        fx,
+                        fy,
+                        r_x * 0.58,
+                        r_y * 0.58,
+                        Rgba::new(255, 250, 180, (120.0 + pulse * 95.0) as u8),
+                    );
+                } else if f.skill_id == "kazan" {
+                    let pulse = ((f.clock * 5.0).sin() * 0.5 + 0.5) as f32;
+                    let fade = if f.life - f.clock < 1.0 {
+                        ((f.life - f.clock).max(0.0) as f32).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    let rx = 145.0f32;
+                    let ry = 46.0f32;
+                    c.fill_ellipse(fx, fy, rx, ry, Rgba::new(210, 32, 24, (44.0 * fade) as u8));
+                    c.stroke_ellipse(
+                        fx,
+                        fy,
+                        rx,
+                        ry,
+                        Rgba::new(255, 78, 42, ((195.0 + pulse * 50.0) * fade) as u8),
+                        3.0,
+                    );
+                    c.stroke_ellipse(
+                        fx,
+                        fy,
+                        rx * 0.78,
+                        ry * 0.78,
+                        Rgba::new(255, 162, 68, ((155.0 + pulse * 60.0) * fade) as u8),
+                        1.8,
+                    );
+                    // Floating ghostly Kazan flame silhouette at circle center
+                    let hover = ((f.clock * 4.2).sin() * 5.0) as f32;
+                    c.fill_ellipse(
+                        fx,
+                        fy - 42.0 + hover,
+                        18.0,
+                        28.0,
+                        Rgba::new(255, 138, 48, (145.0 * fade) as u8),
+                    );
+                    c.fill_ellipse(
+                        fx,
+                        fy - 46.0 + hover,
+                        10.0,
+                        16.0,
+                        Rgba::new(255, 232, 148, (175.0 * fade) as u8),
+                    );
+                } else if let Some(rift) = sprites.get("rift") {
                     let size = 501.0f32;
                     let dy = fy - size * 0.25;
                     let max_col = (rift.width() / 384).saturating_sub(1);
@@ -2150,7 +2219,51 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     c.fill_ellipse(sx, sy - 24.0, 22.0, 14.0, Rgba::new(225, 92, 92, 200));
                 }
             }
-            6 => draw_player(c, state, sprites),
+            6 => {
+                if state.post_clear {
+                    let dx = (state.player.x as f32 - 86.0)
+                        .clamp(110.0, core_rs::room_width(state) as f32 - 110.0);
+                    let dy = floor_y(state.player.z);
+                    if let Some(npc_sh) = sprites.get("npc") {
+                        let f = KANNA_FRAMES[((state.time * 4.0) as usize) % KANNA_FRAMES.len()];
+                        let dw = f[2] as f32 * 0.96;
+                        let dh = f[3] as f32 * 0.96;
+                        c.draw_image(
+                            npc_sh,
+                            f[0],
+                            f[1],
+                            f[2],
+                            f[3],
+                            dx - dw * 0.5,
+                            dy - dh,
+                            dw,
+                            dh,
+                            false,
+                            1.0,
+                            0.0,
+                        );
+                    }
+                    c.fill_text(
+                        "德利拉",
+                        dx,
+                        dy - 108.0,
+                        11.0,
+                        Rgba::new(255, 224, 128, 255),
+                        TextAlign::Center,
+                        Some(Rgba::new(0, 0, 0, 235)),
+                    );
+                    c.fill_text(
+                        "[U] 商店 / 全部修理",
+                        dx,
+                        dy - 122.0,
+                        9.5,
+                        Rgba::new(165, 240, 175, 240),
+                        TextAlign::Center,
+                        Some(Rgba::new(0, 0, 0, 230)),
+                    );
+                }
+                draw_player(c, state, sprites);
+            }
             _ => {}
         }
     }
@@ -2318,6 +2431,52 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         1.0
     };
     match effect.kind.as_str() {
+        "lightningBolt" => {
+            let x = effect.x as f32;
+            let ground_y = floor_y(effect.z);
+            let top_y = (ground_y - 340.0).max(0.0);
+            let flash = alpha;
+            c.fill_ellipse(
+                x,
+                ground_y,
+                46.0 * (1.2 - 0.3 * flash),
+                18.0 * (1.2 - 0.3 * flash),
+                Rgba::new(140, 212, 255, (180.0 * flash) as u8),
+            );
+            let segs = 7;
+            let mut prev_x = x;
+            let mut prev_y = top_y;
+            for i in 1..=segs {
+                let t = i as f32 / segs as f32;
+                let next_y = top_y + (ground_y - top_y) * t;
+                let zig = if i == segs {
+                    0.0
+                } else if i % 2 == 0 {
+                    12.0
+                } else {
+                    -12.0
+                };
+                let next_x = x + zig;
+                c.draw_line(
+                    prev_x,
+                    prev_y,
+                    next_x,
+                    next_y,
+                    Rgba::new(92, 186, 255, (210.0 * flash) as u8),
+                    12.0 * flash.max(0.35),
+                );
+                c.draw_line(
+                    prev_x,
+                    prev_y,
+                    next_x,
+                    next_y,
+                    Rgba::new(240, 250, 255, (245.0 * flash) as u8),
+                    4.5 * flash.max(0.35),
+                );
+                prev_x = next_x;
+                prev_y = next_y;
+            }
+        }
         "damage" => {
             let x = effect.x as f32;
             let age = (1.0 - alpha).clamp(0.0, 1.0);
@@ -3375,7 +3534,11 @@ pub enum TownZone {
     Plaza,
     /// `格兰之森西桥` (white stone bridge with red banner: east end returns to Plaza, west end enters Gran Floris Region Select).
     WestBridge,
+    /// `西海岸` (coastal white-temple hub east of Plaza: Sharan quest NPC, West Coast signpost, west end returns to Plaza).
+    WestCoast,
 }
+
+pub const WEST_COAST_WIDTH: f64 = 1600.0;
 
 impl TownZone {
     pub fn width(self) -> f64 {
@@ -3384,27 +3547,28 @@ impl TownZone {
             Self::Alley => ALLEY_WIDTH,
             Self::Plaza => PLAZA_WIDTH,
             Self::WestBridge => WEST_BRIDGE_WIDTH,
+            Self::WestCoast => WEST_COAST_WIDTH,
         }
     }
 
     pub fn min_x(self) -> f64 {
         match self {
             Self::SeriaRoom => 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge => TOWN_MIN_X,
+            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MIN_X,
         }
     }
 
     pub fn max_x(self) -> f64 {
         match self {
             Self::SeriaRoom => SERIA_ROOM_WIDTH - 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge => self.width() - 80.0,
+            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => self.width() - 80.0,
         }
     }
 
     pub fn max_z(self) -> f64 {
         match self {
             Self::SeriaRoom => 112.0,
-            Self::Alley | Self::Plaza | Self::WestBridge => TOWN_MAX_Z,
+            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MAX_Z,
         }
     }
 }
@@ -3684,6 +3848,17 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         show_title: false,
                     },
                 );
+            } else if dx > 0 && m.x >= max_x - 10.0 {
+                queue_zone_switch(
+                    m,
+                    PendingTownSpawn {
+                        zone: TownZone::WestCoast,
+                        x: 150.0,
+                        z: m.z.clamp(20.0, 75.0),
+                        facing: 1,
+                        show_title: true,
+                    },
+                );
             }
         }
         TownZone::WestBridge => {
@@ -3703,6 +3878,20 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                 m.moving = false;
                 m.walk = 0.0;
                 return TownStepEvent::OpenRegion;
+            }
+        }
+        TownZone::WestCoast => {
+            if dx < 0 && m.x <= min_x + 10.0 {
+                queue_zone_switch(
+                    m,
+                    PendingTownSpawn {
+                        zone: TownZone::Plaza,
+                        x: PLAZA_WIDTH - 150.0,
+                        z: m.z.clamp(20.0, 75.0),
+                        facing: -1,
+                        show_title: true,
+                    },
+                );
             }
         }
     }
@@ -3890,12 +4079,24 @@ const PLAZA_NPCS: [TownNpcDef; 3] = [
     },
 ];
 
+const WEST_COAST_NPCS: [TownNpcDef; 1] = [TownNpcDef {
+    id: "sharan",
+    x: 840.0,
+    z: 74.0,
+    label: "莎兰",
+    atlas: NpcAtlas::SeriaRoom,
+    frames: &SERIA_REAL_FRAMES,
+    scale: 1.05,
+    overhead_paw_icon: false,
+}];
+
 fn npcs_for_zone(zone: TownZone) -> &'static [TownNpcDef] {
     match zone {
         TownZone::SeriaRoom => &SERIA_ROOM_NPCS,
         TownZone::Alley => &ALLEY_NPCS,
         TownZone::Plaza => &PLAZA_NPCS,
         TownZone::WestBridge => &[],
+        TownZone::WestCoast => &WEST_COAST_NPCS,
     }
 }
 
@@ -3917,8 +4118,8 @@ pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> Tow
     }
     match best.map(|(_, n)| n.id) {
         Some("gsd") => TownNpcAction::Loadout,
-        Some("seria" | "oran" | "firepot" | "fengzhen") => TownNpcAction::Quest,
-        Some("kanna") => TownNpcAction::Shop,
+        Some("seria" | "oran" | "fengzhen" | "sharan") => TownNpcAction::Quest,
+        Some("kanna" | "firepot") => TownNpcAction::Shop,
         Some("sinda" | "storage") => TownNpcAction::Bag,
         _ => TownNpcAction::Region,
     }
@@ -4161,7 +4362,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 c.fill_rect(0.0, 0.0, vw, 468.0, Rgba::new(52, 42, 88, 255));
             }
         }
-        TownZone::Alley | TownZone::Plaza | TownZone::WestBridge => {
+        TownZone::Alley | TownZone::Plaza | TownZone::WestBridge | TownZone::WestCoast => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // 1. Shared Hendon Myre far sky & mountains (`hmfar01`, 0.08 parallax)
                 let far_w = HM_FAR[2] as f32 * ART_SCALE;
@@ -4282,6 +4483,27 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                         }
                         // Bridge entrance pillar + red crossed-sword banner on the west side (matches V1 @ 49s)
                         draw_hm_piece(c, hm, HM_BANNER, 120.0 - cam, 24.0, ART_SCALE, 1.0);
+                    }
+                    TownZone::WestCoast => {
+                        // West Coast (`西海岸`, matches 00005-雷鸣废墟.mp4 @ 5:28–5:35):
+                        // White stone buildings, blue-arched Mage Guild temple, and 3-plaque West Coast signpost.
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 220.0 - cam, 88.0, 1.08, 1.0);
+                        draw_hm_piece(c, hm, HM_SIGN_EAST, 480.0 - cam, 120.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 680.0 - cam, 74.0, 1.12, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1080.0 - cam, 88.0, 1.08, 1.0);
+                        // Signpost labels for West Coast (`亡者峡谷 / 天帷巨兽 / 西海岸市区`)
+                        let sign_x = 550.0 - cam;
+                        if sign_x > -120.0 && sign_x < vw + 120.0 {
+                            c.fill_text(
+                                "西海岸 · 魔导师公会",
+                                sign_x,
+                                110.0,
+                                11.0,
+                                Rgba::new(248, 238, 200, 245),
+                                TextAlign::Center,
+                                Some(Rgba::new(0, 0, 0, 220)),
+                            );
+                        }
                     }
                     TownZone::SeriaRoom => unreachable!(),
                 }
@@ -4490,11 +4712,17 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             TownZone::Plaza if view.player_x <= TOWN_MIN_X + 60.0 => {
                 near_hint = Some("向左前行 → 前往格兰之森西桥".to_string());
             }
+            TownZone::Plaza if view.player_x >= PLAZA_WIDTH - 140.0 => {
+                near_hint = Some("向右前行 → 前往西海岸（莎兰）".to_string());
+            }
             TownZone::WestBridge if view.player_x >= WEST_BRIDGE_WIDTH - 140.0 => {
                 near_hint = Some("向右前行 → 返回赫顿玛尔市区".to_string());
             }
             TownZone::WestBridge if (view.player_x - TOWN_GATE_X).abs() < 120.0 => {
                 near_hint = Some("向左前行或按 [Space/Enter] 进入格兰之森副本选择".to_string());
+            }
+            TownZone::WestCoast if view.player_x <= TOWN_MIN_X + 60.0 => {
+                near_hint = Some("向左前行 → 返回赫顿玛尔市区".to_string());
             }
             _ => {}
         }
@@ -4536,7 +4764,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 }
             }
         }
-        TownZone::Plaza => {}
+        TownZone::Plaza | TownZone::WestCoast => {}
         TownZone::WestBridge => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // Foreground white stone balustrade spanning the entire WestBridge seamlessly
@@ -4554,9 +4782,32 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
 
     c.restore();
 
-    // Fading `赫顿玛尔 / HendonMyre` entry title (matches V1 @ 12s)
+    // Fading `赫顿玛尔 / HendonMyre` or `西海岸 / West-Coast` entry title
     if view.title_alpha > 0.01 {
-        draw_hendonmyre_entry_title(c, view.title_alpha);
+        if view.zone == TownZone::WestCoast {
+            let a = view.title_alpha.clamp(0.0, 1.0);
+            let cx = (ARENA_WIDTH * 0.5) as f32;
+            c.fill_text(
+                "西海岸",
+                cx,
+                220.0,
+                34.0,
+                Rgba::new(250, 246, 235, (255.0 * a) as u8),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, (220.0 * a) as u8)),
+            );
+            c.fill_text(
+                "West-Coast",
+                cx,
+                244.0,
+                16.0,
+                Rgba::new(225, 234, 248, (240.0 * a) as u8),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, (200.0 * a) as u8)),
+            );
+        } else {
+            draw_hendonmyre_entry_title(c, view.title_alpha);
+        }
     }
 
     if let Some(hint) = near_hint {

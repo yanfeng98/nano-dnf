@@ -27,6 +27,36 @@ pub enum ItemCategory {
     Consumable,
     Material,
     Equipment,
+    Quest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WeaponKind {
+    #[default]
+    None,
+    Katana,
+    Greatsword,
+    ShortSword,
+}
+
+impl WeaponKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Katana => "katana",
+            Self::Greatsword => "greatsword",
+            Self::ShortSword => "shortsword",
+        }
+    }
+
+    pub fn atk_speed_mult(self) -> f32 {
+        match self {
+            Self::Katana => 1.06,
+            Self::Greatsword => 0.90,
+            Self::ShortSword => 1.00,
+            Self::None => 1.00,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +67,12 @@ pub struct ItemSpec {
     pub price: u32,
     pub hp: u32,
     pub mp: u32,
+    pub phys_atk: u32,
+    pub mag_atk: u32,
+    pub phys_def: u32,
+    pub max_durability: u32,
+    pub weapon_kind: WeaponKind,
+    pub grade: &'static str,
     pub slot: Option<&'static str>,
     pub min_level: Option<u32>,
     pub jobs: &'static [&'static str],
@@ -44,7 +80,7 @@ pub struct ItemSpec {
     pub note: &'static str,
 }
 
-pub const ITEMS: [ItemSpec; 10] = [
+pub const ITEMS: [ItemSpec; 17] = [
     ItemSpec {
         id: "hpPotion",
         name: "HP 药水",
@@ -52,6 +88,12 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 30,
         hp: 40,
         mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "普通",
         slot: None,
         min_level: None,
         jobs: &[],
@@ -65,11 +107,36 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 30,
         hp: 0,
         mp: 40,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "普通",
         slot: None,
         min_level: None,
         jobs: &[],
         icon: None,
         note: "回复 40 点法力",
+    },
+    ItemSpec {
+        id: "magicFlower",
+        name: "魔力之花",
+        category: ItemCategory::Consumable,
+        price: 45,
+        hp: 0,
+        mp: 65,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "普通",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "雷鸣废墟掉落，回复 65 点法力",
     },
     ItemSpec {
         id: "resurrectCoin",
@@ -78,6 +145,12 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 500,
         hp: 0,
         mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "稀有",
         slot: None,
         min_level: None,
         jobs: &[],
@@ -91,11 +164,74 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 12,
         hp: 0,
         mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "普通",
         slot: None,
         min_level: None,
         jobs: &[],
         icon: None,
         note: "铁匠分解与商店回收的材料",
+    },
+    ItemSpec {
+        id: "frostCrystal",
+        name: "寒气结晶",
+        category: ItemCategory::Quest,
+        price: 10,
+        hp: 0,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "任务",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "任务材料：从雷鸣废墟冰霜哥布林身上获得",
+    },
+    ItemSpec {
+        id: "goblinGlue",
+        name: "哥布林胶水",
+        category: ItemCategory::Quest,
+        price: 10,
+        hp: 0,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "任务",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "任务材料：从雷鸣废墟十夫长身上获得",
+    },
+    ItemSpec {
+        id: "catFluid",
+        name: "猫妖体液",
+        category: ItemCategory::Quest,
+        price: 10,
+        hp: 0,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "任务",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "任务材料：从雷鸣废墟猫妖身上获得",
     },
     ItemSpec {
         id: "starterBlade",
@@ -104,11 +240,17 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 120,
         hp: 0,
         mp: 0,
+        phys_atk: 24,
+        mag_atk: 18,
+        phys_def: 0,
+        max_durability: 30,
+        weapon_kind: WeaponKind::Katana,
+        grade: "中级",
         slot: Some("weapon"),
         min_level: None,
         jobs: &[],
         icon: None,
-        note: "主线奖励；本片装备加成为 0",
+        note: "鬼剑士太刀，攻速较快",
     },
     ItemSpec {
         id: "rustyBlade",
@@ -117,11 +259,55 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 90,
         hp: 0,
         mp: 0,
+        phys_atk: 18,
+        mag_atk: 22,
+        phys_def: 0,
+        max_durability: 28,
+        weapon_kind: WeaponKind::ShortSword,
+        grade: "下级",
         slot: Some("weapon"),
         min_level: None,
         jobs: &[],
         icon: None,
-        note: "精英掉落；本片装备加成为 0",
+        note: "精英掉落短剑",
+    },
+    ItemSpec {
+        id: "ironGreatsword",
+        name: "精炼的铁剑",
+        category: ItemCategory::Equipment,
+        price: 1600,
+        hp: 0,
+        mp: 0,
+        phys_atk: 60,
+        mag_atk: 44,
+        phys_def: 0,
+        max_durability: 35,
+        weapon_kind: WeaponKind::Greatsword,
+        grade: "最上级",
+        slot: Some("weapon"),
+        min_level: Some(5),
+        jobs: &[],
+        icon: None,
+        note: "鬼剑士巨剑，物攻极高、挥砍略重",
+    },
+    ItemSpec {
+        id: "syaShoulder",
+        name: "破旧的蔚芽护肩",
+        category: ItemCategory::Equipment,
+        price: 400,
+        hp: 0,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 92,
+        max_durability: 30,
+        weapon_kind: WeaponKind::None,
+        grade: "下级",
+        slot: Some("shoulder"),
+        min_level: Some(5),
+        jobs: &[],
+        icon: None,
+        note: "轻甲头肩，物理防御力 +92",
     },
     ItemSpec {
         id: "clothArmor",
@@ -130,11 +316,36 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 80,
         hp: 0,
         mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 36,
+        max_durability: 28,
+        weapon_kind: WeaponKind::None,
+        grade: "下级",
         slot: Some("top"),
         min_level: None,
         jobs: &[],
         icon: None,
-        note: "精英掉落；本片装备加成为 0",
+        note: "轻甲上衣，物理防御力 +36",
+    },
+    ItemSpec {
+        id: "leatherNecklace",
+        name: "破损的牛皮项圈",
+        category: ItemCategory::Equipment,
+        price: 380,
+        hp: 35,
+        mp: 20,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 18,
+        max_durability: 25,
+        weapon_kind: WeaponKind::None,
+        grade: "中级",
+        slot: Some("necklace"),
+        min_level: Some(5),
+        jobs: &[],
+        icon: None,
+        note: "雷鸣废墟翻牌奖励，HP+35 / MP+20",
     },
     ItemSpec {
         id: "ancientStaff",
@@ -143,6 +354,12 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 2100,
         hp: 0,
         mp: 0,
+        phys_atk: 16,
+        mag_atk: 42,
+        phys_def: 0,
+        max_durability: 30,
+        weapon_kind: WeaponKind::None,
+        grade: "中级",
         slot: Some("weapon"),
         min_level: Some(3),
         jobs: &["mage", "at mage", "creator mage"],
@@ -156,6 +373,12 @@ pub const ITEMS: [ItemSpec; 10] = [
         price: 3500,
         hp: 0,
         mp: 0,
+        phys_atk: 54,
+        mag_atk: 30,
+        phys_def: 0,
+        max_durability: 32,
+        weapon_kind: WeaponKind::None,
+        grade: "上级",
         slot: Some("weapon"),
         min_level: Some(5),
         jobs: &["priest"],
@@ -167,13 +390,19 @@ pub const ITEMS: [ItemSpec; 10] = [
         name: "铜戒指",
         category: ItemCategory::Equipment,
         price: 70,
-        hp: 0,
-        mp: 0,
+        hp: 20,
+        mp: 10,
+        phys_atk: 4,
+        mag_atk: 0,
+        phys_def: 8,
+        max_durability: 25,
+        weapon_kind: WeaponKind::None,
+        grade: "下级",
         slot: Some("ring"),
         min_level: None,
         jobs: &[],
         icon: None,
-        note: "精英掉落；本片装备加成为 0",
+        note: "精英掉落戒指，HP+20 / 物攻+4",
     },
 ];
 
@@ -182,11 +411,13 @@ pub enum QuestKind {
     Clear,
     Kill,
     Break,
+    Collect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuestReward {
     pub gold: u32,
+    pub xp: u32,
     pub item: Option<&'static str>,
 }
 
@@ -202,7 +433,7 @@ pub struct QuestSpec {
     pub reward: QuestReward,
 }
 
-pub const QUESTS: [QuestSpec; 3] = [
+pub const QUESTS: [QuestSpec; 4] = [
     QuestSpec {
         id: "main",
         title: "通关幽暗密林深处",
@@ -213,6 +444,7 @@ pub const QUESTS: [QuestSpec; 3] = [
         goal: 1,
         reward: QuestReward {
             gold: 500,
+            xp: 400,
             item: Some("starterBlade"),
         },
     },
@@ -226,6 +458,7 @@ pub const QUESTS: [QuestSpec; 3] = [
         goal: 10,
         reward: QuestReward {
             gold: 200,
+            xp: 180,
             item: Some("hpPotion"),
         },
     },
@@ -239,7 +472,22 @@ pub const QUESTS: [QuestSpec; 3] = [
         goal: 5,
         reward: QuestReward {
             gold: 200,
+            xp: 150,
             item: Some("mpPotion"),
+        },
+    },
+    QuestSpec {
+        id: "repairMagicCircle",
+        title: "修补大魔法阵的材料",
+        npc: "sharan",
+        kind: QuestKind::Collect,
+        stage: Some("sunderland"),
+        target: None,
+        goal: 6,
+        reward: QuestReward {
+            gold: 500,
+            xp: 775,
+            item: Some("ironGreatsword"),
         },
     },
 ];
@@ -259,6 +507,19 @@ pub struct QuestProgress {
     pub done: bool,
 }
 
+pub const STAGE_UNLOCK_CHAIN: [&str; 8] = [
+    "mirkwood",
+    "mirkwooddeep",
+    "sunderland",
+    "mirkwoodfrost",
+    "sunderlandpoison",
+    "grakkarak",
+    "grakkarakburning",
+    "sunderlanddark",
+];
+
+pub const PLAYABLE_STAGES: [&str; 3] = ["mirkwood", "mirkwooddeep", "sunderland"];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgressProfile {
     pub version: u32,
@@ -267,6 +528,25 @@ pub struct ProgressProfile {
     pub equipment: IndexMap<String, Option<String>>,
     pub quests: IndexMap<String, QuestProgress>,
     pub cleared: Vec<String>,
+    /// Highest cleared difficulty tier per stage (`1 = 普通级`, `2 = 冒险级`, `3 = 勇士级`, `4 = 王者级`).
+    #[serde(default)]
+    pub stage_difficulties: IndexMap<String, u8>,
+    /// Current durability per equipped slot (`"weapon"`, `"top"`, `"shoulder"`, ...).
+    /// Missing entries default to the equipped item's `max_durability` for legacy save compatibility.
+    #[serde(default)]
+    pub durability: IndexMap<String, u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EquipmentCombatStats {
+    pub phys_atk: u32,
+    pub mag_atk: u32,
+    pub phys_def: u32,
+    pub bonus_hp: u32,
+    pub bonus_mp: u32,
+    pub atk_speed_mult: f32,
+    pub weapon_kind: WeaponKind,
+    pub broken_slots: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -320,6 +600,8 @@ pub fn defaults() -> ProgressProfile {
         equipment,
         quests,
         cleared: Vec::new(),
+        stage_difficulties: IndexMap::new(),
+        durability: IndexMap::new(),
     }
 }
 
@@ -387,6 +669,40 @@ pub fn normalize(raw: Option<&serde_json::Value>) -> ProgressProfile {
             .iter()
             .filter_map(|v| v.as_str().map(ToString::to_string))
             .collect();
+    }
+    if let Some(raw_diffs) = obj.get("stage_difficulties").and_then(|v| v.as_object()) {
+        for (stage_id, val) in raw_diffs {
+            if let Some(tier) = val.as_u64() {
+                let clamped = (tier as u8).clamp(1, 4);
+                out.stage_difficulties.insert(stage_id.clone(), clamped);
+            }
+        }
+    }
+    // Migrate legacy `cleared` entries so previously cleared stages start with Normal (1) cleared.
+    for stage_id in &out.cleared {
+        let entry = out.stage_difficulties.entry(stage_id.clone()).or_insert(0);
+        if *entry < 1 {
+            *entry = 1;
+        }
+    }
+    if let Some(raw_dur) = obj.get("durability").and_then(|v| v.as_object()) {
+        for slot in EQUIP_SLOTS {
+            if let Some(d) = raw_dur.get(slot).and_then(|v| v.as_u64()) {
+                out.durability.insert(slot.to_string(), d as u32);
+            }
+        }
+    }
+    // Fill missing durability entries for equipped items to their max_durability (ADR 0076).
+    for slot in EQUIP_SLOTS {
+        if let Some(Some(item_id)) = out.equipment.get(slot) {
+            if let Some(spec) = item_spec(item_id) {
+                let entry = out
+                    .durability
+                    .entry(slot.to_string())
+                    .or_insert(spec.max_durability);
+                *entry = (*entry).min(spec.max_durability);
+            }
+        }
     }
     out.version = VERSION;
     out
@@ -496,6 +812,9 @@ pub fn equip(profile: &mut ProgressProfile, id: &str, job: &str, level: u32) -> 
     profile
         .equipment
         .insert(slot.to_string(), Some(id.to_string()));
+    profile
+        .durability
+        .insert(slot.to_string(), spec.max_durability);
     if let Some(old_id) = old {
         add_item(profile, &old_id, 1);
     }
@@ -573,8 +892,28 @@ pub fn note_break(profile: &mut ProgressProfile, count: u32) {
 }
 
 pub fn note_clear(profile: &mut ProgressProfile, stage_id: &str) {
-    if !stage_id.is_empty() && !profile.cleared.iter().any(|s| s == stage_id) {
-        profile.cleared.push(stage_id.to_string());
+    record_stage_difficulty_clear(profile, stage_id, 1);
+}
+
+/// Record clearing `stage_id` at `difficulty_tier` (`1=普通级..=4=王者级`).
+/// Clearing Normal (1) unlocks both Expert (2) on this stage and Normal (1) on the next stage.
+pub fn record_stage_difficulty_clear(
+    profile: &mut ProgressProfile,
+    stage_id: &str,
+    difficulty_tier: u8,
+) {
+    if !stage_id.is_empty() {
+        if !profile.cleared.iter().any(|s| s == stage_id) {
+            profile.cleared.push(stage_id.to_string());
+        }
+        let tier = difficulty_tier.clamp(1, 4);
+        let entry = profile
+            .stage_difficulties
+            .entry(stage_id.to_string())
+            .or_insert(0);
+        if tier > *entry {
+            *entry = tier;
+        }
     }
     for spec in QUESTS {
         if spec.kind != QuestKind::Clear {
@@ -592,6 +931,271 @@ pub fn note_clear(profile: &mut ProgressProfile, stage_id: &str) {
             }
         }
     }
+}
+
+pub fn max_cleared_difficulty(profile: &ProgressProfile, stage_id: &str) -> u8 {
+    let from_map = profile
+        .stage_difficulties
+        .get(stage_id)
+        .copied()
+        .unwrap_or(0);
+    if from_map > 0 {
+        from_map.min(4)
+    } else if profile.cleared.iter().any(|s| s == stage_id) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Highest unlocked difficulty tier (`1..=4`) for `stage_id`.
+/// Even in `test_mode`, difficulties still unlock tier-by-tier via actual clears (ADR 0075).
+pub fn max_unlocked_difficulty(profile: &ProgressProfile, stage_id: &str) -> u8 {
+    (max_cleared_difficulty(profile, stage_id) + 1).clamp(1, 4)
+}
+
+pub fn is_difficulty_unlocked(profile: &ProgressProfile, stage_id: &str, tier: u8) -> bool {
+    let t = tier.clamp(1, 4);
+    t <= max_unlocked_difficulty(profile, stage_id)
+}
+
+/// Whether `stage_id` can be entered.
+/// In `test_mode`, all playable stages are unlocked immediately; otherwise each stage unlocks
+/// once the previous stage in `STAGE_UNLOCK_CHAIN` has at least Normal cleared.
+pub fn is_stage_unlocked(profile: &ProgressProfile, stage_id: &str, test_mode: bool) -> bool {
+    if !PLAYABLE_STAGES.contains(&stage_id) {
+        return false;
+    }
+    if test_mode {
+        return true;
+    }
+    let Some(idx) = STAGE_UNLOCK_CHAIN.iter().position(|&s| s == stage_id) else {
+        return false;
+    };
+    if idx == 0 {
+        return true;
+    }
+    max_cleared_difficulty(profile, STAGE_UNLOCK_CHAIN[idx - 1]) >= 1
+}
+
+/// Current and max durability for an equipped slot.
+pub fn slot_durability(profile: &ProgressProfile, slot: &str) -> Option<(u32, u32)> {
+    let item_id = profile.equipment.get(slot)?.as_deref()?;
+    let spec = item_spec(item_id)?;
+    let cur = profile
+        .durability
+        .get(slot)
+        .copied()
+        .unwrap_or(spec.max_durability)
+        .min(spec.max_durability);
+    Some((cur, spec.max_durability))
+}
+
+/// Aggregate active combat stats across all equipped slots whose durability > 0 (ADR 0076).
+/// Items at 0 durability contribute 0 stats and increment `broken_slots`, but are never destroyed.
+pub fn effective_equipment_stats(profile: &ProgressProfile) -> EquipmentCombatStats {
+    let mut out = EquipmentCombatStats {
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        bonus_hp: 0,
+        bonus_mp: 0,
+        atk_speed_mult: 1.0,
+        weapon_kind: WeaponKind::Katana,
+        broken_slots: 0,
+    };
+    for slot in EQUIP_SLOTS {
+        let Some(Some(item_id)) = profile.equipment.get(slot) else {
+            continue;
+        };
+        let Some(spec) = item_spec(item_id) else {
+            continue;
+        };
+        if slot == "weapon" && spec.weapon_kind != WeaponKind::None {
+            out.weapon_kind = spec.weapon_kind;
+            out.atk_speed_mult = spec.weapon_kind.atk_speed_mult();
+        }
+        let cur_dur = profile
+            .durability
+            .get(slot)
+            .copied()
+            .unwrap_or(spec.max_durability);
+        if spec.max_durability > 0 && cur_dur == 0 {
+            out.broken_slots += 1;
+            continue;
+        }
+        out.phys_atk += spec.phys_atk;
+        out.mag_atk += spec.mag_atk;
+        out.phys_def += spec.phys_def;
+        out.bonus_hp += spec.hp;
+        out.bonus_mp += spec.mp;
+    }
+    out
+}
+
+/// Degrade weapon durability by `amount`. Returns `true` if the weapon is now broken (0 durability).
+pub fn degrade_weapon_durability(profile: &mut ProgressProfile, amount: u32) -> bool {
+    let Some((cur, _max)) = slot_durability(profile, "weapon") else {
+        return false;
+    };
+    let next = cur.saturating_sub(amount.max(1));
+    profile.durability.insert("weapon".to_string(), next);
+    next == 0
+}
+
+/// Degrade one equipped armor piece chosen deterministically by `rng_idx`.
+pub fn degrade_armor_durability(
+    profile: &mut ProgressProfile,
+    rng_idx: usize,
+    amount: u32,
+) -> bool {
+    const ARMOR_SLOTS: [&str; 5] = ["shoulder", "top", "bottom", "belt", "shoes"];
+    let equipped: Vec<&str> = ARMOR_SLOTS
+        .iter()
+        .copied()
+        .filter(|s| slot_durability(profile, s).is_some())
+        .collect();
+    if equipped.is_empty() {
+        return false;
+    }
+    let slot = equipped[rng_idx % equipped.len()];
+    let Some((cur, _)) = slot_durability(profile, slot) else {
+        return false;
+    };
+    let next = cur.saturating_sub(amount.max(1));
+    profile.durability.insert(slot.to_string(), next);
+    next == 0
+}
+
+pub fn repair_cost_slot(profile: &ProgressProfile, slot: &str) -> u32 {
+    let Some((cur, max)) = slot_durability(profile, slot) else {
+        return 0;
+    };
+    if cur >= max || max == 0 {
+        return 0;
+    }
+    let item_id = match profile.equipment.get(slot).and_then(|v| v.as_deref()) {
+        Some(id) => id,
+        None => return 0,
+    };
+    let price = item_spec(item_id).map(|s| s.price).unwrap_or(100);
+    let lost = max - cur;
+    ((price.max(40) * lost) / (max * 4)).max(lost * 3)
+}
+
+pub fn repair_all_cost(profile: &ProgressProfile) -> u32 {
+    EQUIP_SLOTS
+        .iter()
+        .map(|slot| repair_cost_slot(profile, slot))
+        .sum()
+}
+
+pub fn repair_slot(profile: &mut ProgressProfile, slot: &str) -> Option<u32> {
+    let cost = repair_cost_slot(profile, slot);
+    if cost == 0 || profile.gold < cost {
+        return None;
+    }
+    let (_, max) = slot_durability(profile, slot)?;
+    profile.gold -= cost;
+    profile.durability.insert(slot.to_string(), max);
+    Some(cost)
+}
+
+pub fn repair_all(profile: &mut ProgressProfile) -> Option<u32> {
+    let cost = repair_all_cost(profile);
+    if cost == 0 || profile.gold < cost {
+        return None;
+    }
+    profile.gold -= cost;
+    for slot in EQUIP_SLOTS {
+        if let Some((_, max)) = slot_durability(profile, slot) {
+            profile.durability.insert(slot.to_string(), max);
+        }
+    }
+    Some(cost)
+}
+
+pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
+    let spec = item_spec(id)?;
+    let count = profile.items.get(id).copied().unwrap_or(0);
+    if count == 0 {
+        return None;
+    }
+    let sell_price = (spec.price / 2).max(1);
+    if count <= 1 {
+        profile.items.shift_remove(id);
+    } else {
+        profile.items.insert(id.to_string(), count - 1);
+    }
+    add_gold(profile, i64::from(sell_price));
+    Some(sell_price)
+}
+
+/// Danji (`火罐`) random equipment pot: costs 600 gold, awards one Lv.5–9 equipment item.
+pub const DANJI_POT_PRICE: u32 = 600;
+const DANJI_POT_POOL: [&str; 3] = ["ironGreatsword", "syaShoulder", "leatherNecklace"];
+
+pub fn buy_danji_pot(profile: &mut ProgressProfile, seed: u32) -> Option<&'static str> {
+    if profile.gold < DANJI_POT_PRICE {
+        return None;
+    }
+    profile.gold -= DANJI_POT_PRICE;
+    let item_id = DANJI_POT_POOL[(seed as usize) % DANJI_POT_POOL.len()];
+    add_item(profile, item_id, 1);
+    Some(item_id)
+}
+
+/// Items currently in the player's bag belonging to a given 4-tab inventory category.
+pub fn items_in_category(
+    profile: &ProgressProfile,
+    category: ItemCategory,
+) -> Vec<(&'static ItemSpec, u32)> {
+    ITEMS
+        .iter()
+        .filter(|spec| spec.category == category)
+        .filter_map(|spec| {
+            let cnt = profile.items.get(spec.id).copied().unwrap_or(0);
+            if cnt > 0 {
+                Some((spec, cnt))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Sync Sharan's 《修补大魔法阵的材料》 collect-quest progress from current quest-tab item stacks.
+pub fn sync_collect_quests(profile: &mut ProgressProfile) {
+    let frost = profile
+        .items
+        .get("frostCrystal")
+        .copied()
+        .unwrap_or(0)
+        .min(2);
+    let glue = profile.items.get("goblinGlue").copied().unwrap_or(0).min(2);
+    let fluid = profile.items.get("catFluid").copied().unwrap_or(0).min(2);
+    let total = frost + glue + fluid;
+    if let Some(q) = profile.quests.get_mut("repairMagicCircle") {
+        if q.state == QuestState::Active {
+            q.progress = total;
+            q.done = frost >= 2 && glue >= 2 && fluid >= 2;
+        }
+    }
+}
+
+/// Consume quest materials when turning in `repairMagicCircle` at Sharan.
+pub fn turn_in_sharan_quest(profile: &mut ProgressProfile) -> Option<QuestReward> {
+    sync_collect_quests(profile);
+    let reward = turn_in(profile, "repairMagicCircle")?;
+    for mat in ["frostCrystal", "goblinGlue", "catFluid"] {
+        let cur = profile.items.get(mat).copied().unwrap_or(0);
+        if cur <= 2 {
+            profile.items.shift_remove(mat);
+        } else {
+            profile.items.insert(mat.to_string(), cur - 2);
+        }
+    }
+    Some(reward)
 }
 
 pub fn turn_in(profile: &mut ProgressProfile, id: &str) -> Option<QuestReward> {
@@ -691,5 +1295,89 @@ mod tests {
         );
         assert!(consume_resurrect_coin(&mut p));
         assert_eq!(consumable_count(&p, "resurrectCoin"), 2);
+    }
+
+    #[test]
+    fn test_stage_difficulty_unlock_chain_and_test_mode() {
+        let mut p = defaults();
+        assert!(is_stage_unlocked(&p, "mirkwood", false));
+        assert!(!is_stage_unlocked(&p, "mirkwooddeep", false));
+        assert!(!is_stage_unlocked(&p, "sunderland", false));
+        assert_eq!(max_unlocked_difficulty(&p, "mirkwood"), 1);
+
+        // Test mode unlocks all playable stages, but difficulty still unlocks tier-by-tier.
+        assert!(is_stage_unlocked(&p, "mirkwooddeep", true));
+        assert!(is_stage_unlocked(&p, "sunderland", true));
+        assert_eq!(max_unlocked_difficulty(&p, "sunderland"), 1);
+        assert!(!is_difficulty_unlocked(&p, "sunderland", 2));
+
+        // Clearing mirkwood Normal (1) unlocks mirkwood Expert (2) AND mirkwooddeep Normal (1).
+        record_stage_difficulty_clear(&mut p, "mirkwood", 1);
+        assert_eq!(max_unlocked_difficulty(&p, "mirkwood"), 2);
+        assert!(is_stage_unlocked(&p, "mirkwooddeep", false));
+        assert!(!is_stage_unlocked(&p, "sunderland", false));
+
+        record_stage_difficulty_clear(&mut p, "mirkwood", 2);
+        assert_eq!(max_unlocked_difficulty(&p, "mirkwood"), 3);
+        record_stage_difficulty_clear(&mut p, "mirkwood", 3);
+        assert_eq!(max_unlocked_difficulty(&p, "mirkwood"), 4);
+
+        // Legacy save migration: `cleared: ["mirkwood"]` maps to Normal (1) cleared -> Expert (2) unlocked.
+        let legacy = serde_json::json!({ "cleared": ["mirkwood"] });
+        let migrated = normalize(Some(&legacy));
+        assert_eq!(max_cleared_difficulty(&migrated, "mirkwood"), 1);
+        assert_eq!(max_unlocked_difficulty(&migrated, "mirkwood"), 2);
+        assert!(is_stage_unlocked(&migrated, "mirkwooddeep", false));
+    }
+
+    #[test]
+    fn test_equipment_real_stats_durability_repair_shop_and_sharan_quest() {
+        let mut p = defaults();
+        add_gold(&mut p, 2000);
+        add_item(&mut p, "ironGreatsword", 1);
+        add_item(&mut p, "syaShoulder", 1);
+        assert!(equip(&mut p, "ironGreatsword", "swordman", 9));
+        assert!(equip(&mut p, "syaShoulder", "swordman", 9));
+
+        let stats = effective_equipment_stats(&p);
+        assert_eq!(stats.phys_atk, 60);
+        assert_eq!(stats.phys_def, 92);
+        assert_eq!(stats.weapon_kind, WeaponKind::Greatsword);
+        assert_eq!(stats.broken_slots, 0);
+
+        // Degrade weapon durability to 0 -> stats disable, item is NOT destroyed!
+        assert!(degrade_weapon_durability(&mut p, 999));
+        assert_eq!(
+            p.equipment.get("weapon").and_then(|v| v.as_deref()),
+            Some("ironGreatsword")
+        );
+        let broken = effective_equipment_stats(&p);
+        assert_eq!(broken.phys_atk, 0, "0-durability weapon grants 0 atk");
+        assert_eq!(broken.phys_def, 92, "undamaged armor still grants def");
+        assert_eq!(broken.broken_slots, 1);
+
+        // Repair all restores full durability and deducts gold
+        let cost = repair_all_cost(&p);
+        assert!(cost > 0);
+        assert_eq!(repair_all(&mut p), Some(cost));
+        assert_eq!(effective_equipment_stats(&p).phys_atk, 60);
+        assert_eq!(repair_all_cost(&p), 0);
+
+        // Danji random pot & selling
+        let pot_item = buy_danji_pot(&mut p, 1).expect("danji pot");
+        assert!(p.items.get(pot_item).copied().unwrap_or(0) >= 1);
+        assert!(sell_item(&mut p, pot_item).is_some());
+
+        // Sharan quest 《修补大魔法阵的材料》 full collect -> turn in loop
+        assert!(accept(&mut p, "repairMagicCircle"));
+        add_item(&mut p, "frostCrystal", 2);
+        add_item(&mut p, "goblinGlue", 2);
+        add_item(&mut p, "catFluid", 2);
+        assert_eq!(items_in_category(&p, ItemCategory::Quest).len(), 3);
+        sync_collect_quests(&mut p);
+        assert!(p.quests["repairMagicCircle"].done);
+        let rw = turn_in_sharan_quest(&mut p).expect("sharan reward");
+        assert_eq!(rw.xp, 775);
+        assert_eq!(items_in_category(&p, ItemCategory::Quest).len(), 0);
     }
 }

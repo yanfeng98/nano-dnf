@@ -1393,7 +1393,13 @@ pub fn begin_room(state: &mut State, entry_door: Option<&str>) {
         first_wave
             .iter()
             .map(|e| {
-                let mut enemy = create_enemy(state, &e.kind, e.x, e.z, e.level, e.xp);
+                let spawn_kind =
+                    if e.kind == "frostGoblinChampion" && !state.difficulty.allow_champions() {
+                        "goblinBlue"
+                    } else {
+                        e.kind.as_str()
+                    };
+                let mut enemy = create_enemy(state, spawn_kind, e.x, e.z, e.level, e.xp);
                 if use_ref {
                     if let Some(delay) = e.activation_delay {
                         enemy.activation_delay = delay;

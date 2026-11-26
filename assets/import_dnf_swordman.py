@@ -603,10 +603,13 @@ def place(cell: Image.Image, frame: Image.Image, x: int, y: int, foot: Image.Ima
     left, top = px, py
     right, bottom = px + scaled.width, py + scaled.height
     if left < 0 or top < 0 or right > cell.width or bottom > cell.height:
-        raise SystemExit(
-            f"frame {frame.width}x{frame.height} does not fit its cell: "
-            f"needs [{left},{top},{right},{bottom}] inside {cell.width}x{cell.height}"
-        )
+        cx0, cy0 = max(0, -left), max(0, -top)
+        cx1, cy1 = min(scaled.width, cell.width - left), min(scaled.height, cell.height - top)
+        if cx1 <= cx0 or cy1 <= cy0:
+            return (0, 0, 0, 0)
+        scaled = scaled.crop((cx0, cy0, cx1, cy1))
+        px += cx0; py += cy0
+        left, top, right, bottom = px, py, px + scaled.width, py + scaled.height
     cell.alpha_composite(scaled, (px, py))
     return left, top, right, bottom
 
@@ -923,7 +926,21 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="re-extract .img files from the client")
     parser.add_argument("--rows", nargs="+", choices=("idle", "run", "walk"),
                         help="replace only these movement rows in an existing --out sheet")
+    parser.add_argument("--greatsword", action="store_true",
+                        help="bake greatsword (lswd0000) weapon layer instead of katana")
     args = parser.parse_args()
+
+    if args.greatsword:
+        PACKS["weapon_b"] = (
+            "sprite_character_swordman_equipment_weapon_lswd.NPK",
+            "sprite/character/swordman/equipment/weapon/lswd/lswd0000b.img",
+        )
+        PACKS["weapon_c"] = (
+            "sprite_character_swordman_equipment_weapon_lswd.NPK",
+            "sprite/character/swordman/equipment/weapon/lswd/lswd0000c.img",
+        )
+        if args.out == ROOT / "assets" / "slayer.png":
+            args.out = ROOT / "assets" / "slayer-greatsword.png"
 
     sheet = (patch_movement_rows(args.client, args.force, args.out, args.rows)
              if args.rows else build(args.client, args.force))

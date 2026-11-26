@@ -46,12 +46,26 @@ pub fn create_enemy(
     let sight_range = pvf_mon
         .map(|m| m.sight_world())
         .unwrap_or_else(|| native_ground_x(300.0));
-    let attack_cooldown_max = if use_ref && spec.behavior != "boss" {
+    let diff = state.difficulty;
+    let attack_cooldown_max = (if use_ref && spec.behavior != "boss" {
         pvf_mon
             .map(|m| m.attack_delay_secs())
             .unwrap_or(spec.attack_cooldown)
     } else {
         spec.attack_cooldown
+    }) * diff.cooldown_mult();
+    let scaled_max_hp = (spec.max_hp * diff.hp_mult()).round().max(1.0);
+    let scaled_damage = (spec.damage * diff.damage_mult()).round().max(1.0);
+    let base_xp = xp.unwrap_or(spec.xp);
+    let scaled_xp = (f64::from(base_xp) * diff.xp_mult()).round().max(1.0) as u32;
+    let is_tough = spec.behavior == "boss"
+        || spec.champion.is_some()
+        || kind.contains("Elite")
+        || kind.contains("elite");
+    let scaled_evasion = if is_tough {
+        (spec.evasion + diff.evasion_bonus()).min(0.65)
+    } else {
+        spec.evasion
     };
 
     Enemy {
@@ -70,15 +84,15 @@ pub fn create_enemy(
         height: spec.height,
         facing: -1,
         on_ground: true,
-        hp: spec.max_hp,
-        max_hp: spec.max_hp,
-        damage: spec.damage,
-        xp: xp.unwrap_or(spec.xp),
+        hp: scaled_max_hp,
+        max_hp: scaled_max_hp,
+        damage: scaled_damage,
+        xp: scaled_xp,
         behavior: spec.behavior.clone(),
         death_style: spec.death_style.clone(),
         bar_color: spec.bar_color.clone(),
         champion: spec.champion.clone(),
-        evasion: spec.evasion,
+        evasion: scaled_evasion,
         speed: spec.speed,
         attack_range: spec.attack_range,
         keep_range: spec.keep_range,
@@ -88,7 +102,7 @@ pub fn create_enemy(
         base_attack_duration: spec.attack_duration,
         attack_cooldown_max,
         base_speed: spec.speed,
-        base_damage: spec.damage,
+        base_damage: scaled_damage,
         base_attack_cooldown_max: attack_cooldown_max,
         attack_cooldown: 0.5,
         step_timer: f64::from(state.next_enemy_id % 5) * 0.07,
@@ -928,6 +942,28 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
             state.enemies[enemy_idx].vz = 0.0;
             return;
         }
+    }
+
+    if state.enemies[enemy_idx].kind == "kinolBoss" && state.enemies[enemy_idx].beam_cooldown <= 0.0
+    {
+        let px = state.player.x;
+        let pz = state.player.z;
+        let dmg = (state.enemies[enemy_idx].damage * 1.35).round().max(1.0) as u32;
+        state.fields.push(Field {
+            skill_id: "kinolLightning".to_string(),
+            from: 0.0,
+            x: px,
+            y: ARENA_GROUND_Y,
+            z: pz,
+            facing: state.enemies[enemy_idx].facing,
+            clock: 0.0,
+            span: 0.85,
+            life: 1.05,
+            tick_at: 0.85,
+            ticks: 0,
+            tier: dmg,
+        });
+        state.enemies[enemy_idx].beam_cooldown = 2.8 * state.difficulty.cooldown_mult();
     }
 
     let row_gap = state.player.z - state.enemies[enemy_idx].z;

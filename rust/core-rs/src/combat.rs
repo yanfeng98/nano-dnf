@@ -1043,7 +1043,36 @@ pub fn spawn_field(state: &mut State, skill_id: &str, progress: f64) {
 }
 
 pub fn update_field_ticks(state: &mut State, fields: &mut [Field]) {
+    let mut inside_kazan = false;
     for field in fields.iter_mut() {
+        if field.skill_id == "kinolLightning" {
+            if field.ticks == 0 && field.clock >= field.tick_at {
+                field.ticks = 1;
+                let mut fx = Effect::new("lightningBolt", 0.36);
+                fx.x = field.x;
+                fx.y = ARENA_GROUND_Y;
+                fx.z = field.z;
+                fx.radius = 52.0;
+                state.effects.push(fx);
+                crate::push_sound(state, "bossSlam", field.x, field.z);
+                if !state.player.dead
+                    && (state.player.x - field.x).abs() <= 52.0
+                    && (state.player.z - field.z).abs() <= 38.0
+                {
+                    let dmg = f64::from(field.tier.max(1));
+                    damage_player(state, dmg, field.x);
+                }
+            }
+            continue;
+        }
+        if field.skill_id == "kazan" {
+            let dx = (state.player.x - field.x).abs();
+            let dz = (state.player.z - field.z).abs();
+            if dx <= 145.0 && dz <= 54.0 {
+                inside_kazan = true;
+            }
+            continue;
+        }
         let Some(spec) = TABLES.skills.get(&field.skill_id) else {
             continue;
         };
@@ -1089,6 +1118,11 @@ pub fn update_field_ticks(state: &mut State, fields: &mut [Field]) {
                 damage_enemy(state, e_idx, amount, 0.0, field.x, &opts);
             }
         }
+    }
+    if inside_kazan {
+        state.player.buffs.insert("kazan".to_string(), 5.0);
+    } else if state.player.buffs.contains_key("kazan") {
+        state.player.buffs.shift_remove("kazan");
     }
 }
 
@@ -1164,7 +1198,13 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
     if state.player.dead || state.player.invuln > 0.0 || run_cleared(state) {
         return 0;
     }
-    let applied_f = (amount + 0.5).floor();
+    let def = state.player.equip_defense.max(0.0);
+    let mitigated = if def > 0.0 {
+        (amount * (100.0 / (100.0 + def))).max(1.0)
+    } else {
+        amount
+    };
+    let applied_f = (mitigated + 0.5).floor();
     if !applied_f.is_finite() || applied_f <= 0.0 {
         return 0;
     }

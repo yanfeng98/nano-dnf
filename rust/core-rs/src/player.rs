@@ -71,7 +71,12 @@ pub fn attack_speed_of(player: &Player) -> f64 {
     if !speed.is_finite() || speed <= 0.0 {
         return PLAYER_ATTACK_SPEED;
     }
-    let base = speed.clamp(MIN_ATTACK_SPEED, MAX_ATTACK_SPEED);
+    let eq_spd = if player.equip_speed_mult.is_finite() && player.equip_speed_mult > 0.0 {
+        player.equip_speed_mult
+    } else {
+        1.0
+    };
+    let base = (speed * eq_spd).clamp(MIN_ATTACK_SPEED, MAX_ATTACK_SPEED);
     (base * buff_scale(player, "attackSpeed")).min(MAX_ATTACK_SPEED)
 }
 
@@ -433,7 +438,48 @@ pub fn update_player(
             .get(hellbenter_move)
             .is_some_and(|s| state.player.mp >= s.mp);
 
-    let cast_skill: Option<String> = if wants_air_dive {
+    if state.player.triple_slash_window > 0.0 {
+        state.player.triple_slash_window = (state.player.triple_slash_window - dt).max(0.0);
+        if state.player.triple_slash_window <= 0.0 && state.player.triple_slash_stage > 0 {
+            state.player.triple_slash_stage = 0;
+            if let Some(ts) = TABLES.skills.get("tripleSlash") {
+                state
+                    .player
+                    .skill_cooldowns
+                    .insert("tripleSlash".to_string(), ts.cooldown);
+            }
+        }
+    }
+
+    // Backstep (`后跳`): triggered by quickbar slot OR classic `↓ + C`, cancels normal attack recovery!
+    let wants_backstep = (input.skill_pressed("backstep") || (input.down && input.jump))
+        && state.player.on_ground
+        && state.player.skill_timer <= 0.0
+        && state
+            .player
+            .skill_cooldowns
+            .get("backstep")
+            .copied()
+            .unwrap_or(0.0)
+            <= 0.0;
+
+    // Triple Slash (`三段斩`) manual chain follow-up (hits 2 and 3, allowing turn between hits)
+    let wants_triple_followup = state.player.triple_slash_stage > 0
+        && state.player.triple_slash_stage < 3
+        && state.player.triple_slash_window > 0.0
+        && state.player.skill_timer <= 0.14
+        && input.skill_pressed("tripleSlash");
+
+    let cast_skill: Option<String> = if wants_backstep {
+        Some("backstep".to_string())
+    } else if wants_triple_followup {
+        if input.left {
+            state.player.facing = -1;
+        } else if input.right {
+            state.player.facing = 1;
+        }
+        Some("tripleSlash".to_string())
+    } else if wants_air_dive {
         Some("silverFall".to_string())
     } else if wants_hellbenter {
         Some(hellbenter_move.to_string())
@@ -466,13 +512,13 @@ pub fn update_player(
             let stance_coming_down = skill_spec.buff.as_ref().is_some_and(|b| {
                 b.toggle && state.player.buffs.get(&b.id).copied().unwrap_or(0.0) > 0.0
             });
-            if !stance_coming_down {
+            if !stance_coming_down && !wants_triple_followup {
                 state.player.mp -= skill_spec.mp;
             }
             state.player.skill_id = Some(sid.clone());
             state.skill_buffer = None;
             crate::push_skill_sound(state, sid, state.player.x, state.player.z);
-            if skill_spec.buff.is_none() {
+            if skill_spec.buff.is_none() && sid != "backstep" {
                 state.swing_seq += 1;
                 state.stats.swings += 1;
             }
@@ -487,10 +533,35 @@ pub fn update_player(
                 .as_ref()
                 .map(|c| c.entrance)
                 .unwrap_or(0.0);
-            state
-                .player
-                .skill_cooldowns
-                .insert(sid.clone(), skill_spec.cooldown);
+            if sid == "tripleSlash" {
+                let next_stage = if wants_triple_followup {
+                    state.player.triple_slash_stage + 1
+                } else {
+                    1
+                };
+                state.player.triple_slash_stage = next_stage;
+                if next_stage >= 3 {
+                    state.player.triple_slash_window = 0.0;
+                    state.player.triple_slash_stage = 0;
+                    state
+                        .player
+                        .skill_cooldowns
+                        .insert(sid.clone(), skill_spec.cooldown);
+                } else {
+                    state.player.triple_slash_window = 0.65;
+                    state.player.skill_cooldowns.insert(sid.clone(), 0.0);
+                }
+            } else {
+                state
+                    .player
+                    .skill_cooldowns
+                    .insert(sid.clone(), skill_spec.cooldown);
+            }
+            if sid == "backstep" {
+                state.player.vx = -f64::from(state.player.facing) * 260.0;
+                state.player.vy = -210.0;
+                state.player.on_ground = false;
+            }
             if skill_spec.invuln > 0.0 {
                 state.player.invuln = state.player.invuln.max(skill_spec.invuln);
                 state.player.solid_invuln = state.player.solid_invuln.max(skill_spec.invuln);
@@ -550,7 +621,7 @@ pub fn update_player(
             swing_props(state, boxed, None, None, None);
             let stage = state.player.combo_index;
             let base_dmg = ATTACK_STAGE_DAMAGES.get(stage).copied().unwrap_or(8.0);
-            let damage = ((base_dmg + state.player.attack_bonus)
+            let damage = ((base_dmg + state.player.attack_bonus + state.player.equip_attack_bonus)
                 * buff_scale(&state.player, "attackPower")
                 + 0.5)
                 .floor();
@@ -608,6 +679,28 @@ pub fn update_player(
                     let linv = active.leap_invuln.unwrap_or(0.3);
                     state.player.invuln = state.player.invuln.max(linv);
                     state.player.solid_invuln = state.player.solid_invuln.max(linv);
+                }
+
+                if active.id == "kazan" && !state.player.field_spawned && skill_elapsed >= 0.12 {
+                    state.player.field_spawned = true;
+                    state.fields.retain(|f| f.skill_id != "kazan");
+                    state.fields.push(Field {
+                        skill_id: "kazan".to_string(),
+                        from: 0.0,
+                        x: state.player.x,
+                        y: ARENA_GROUND_Y,
+                        z: state.player.z,
+                        facing: state.player.facing,
+                        clock: 0.0,
+                        span: 20.0,
+                        life: 20.0,
+                        tick_at: 0.0,
+                        ticks: 0,
+                        tier: 1,
+                    });
+                    state.player.buffs.insert("kazan".to_string(), 0.25);
+                    state.player.buff_icon_id = Some("kazan".to_string());
+                    state.player.buff_icon_timer = 1.5;
                 }
 
                 if let Some(ref field) = active.field {

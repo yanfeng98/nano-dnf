@@ -203,6 +203,10 @@ pub fn create_player(x: f64) -> Player {
         xp: 0,
         xp_to_next: PROG_BASE_XP_TO_NEXT,
         attack_bonus: 0.0,
+        equip_attack_bonus: 0.0,
+        equip_defense: 0.0,
+        equip_speed_mult: 1.0,
+        weapon_kind: "katana".to_string(),
         mp_regen: PLAYER_MP_REGEN_PER_SECOND,
         skill_power: 1.0,
         attack_speed: PLAYER_ATTACK_SPEED,
@@ -216,6 +220,8 @@ pub fn create_player(x: f64) -> Player {
         combo_timer: 0.0,
         attack_buffer: 0.0,
         jump_buffer: 0.0,
+        triple_slash_stage: 0,
+        triple_slash_window: 0.0,
         skill_id: None,
         skill_timer: 0.0,
         skill_hit_done: false,
@@ -269,6 +275,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         if let Some((lvl, xp, next_xp, cbase, crat, cchan)) = match stage_id.as_str() {
             "mirkwood" => Some((3, 1776, 2098, 1760, 528, 88)),
             "mirkwooddeep" => Some((6, 1103, 7726, 4680, 1404, 234)),
+            "sunderland" => Some((9, 2400, 12800, 6200, 1860, 310)),
             _ => None,
         } {
             player.name = Some("阿努纳奇".to_string());
@@ -282,6 +289,14 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
                     player.skill_ranks.insert("ghostSlash".to_string(), 3);
                     player.skill_ranks.insert("upSlash".to_string(), 1);
                     player.skill_ranks.insert("normalWave".to_string(), 1);
+                }
+                "sunderland" => {
+                    player.skill_ranks.insert("upSlash".to_string(), 3);
+                    player.skill_ranks.insert("ghostSlash".to_string(), 2);
+                    player.skill_ranks.insert("normalWave".to_string(), 1);
+                    player.skill_ranks.insert("backstep".to_string(), 1);
+                    player.skill_ranks.insert("tripleSlash".to_string(), 2);
+                    player.skill_ranks.insert("kazan".to_string(), 1);
                 }
                 _ => {}
             }
@@ -305,6 +320,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
     let mut state = State {
         seed,
         stage_id,
+        difficulty: options.difficulty,
         rng_state: seed,
         time: 0.0,
         hit_stop: 0.0,
@@ -832,5 +848,225 @@ mod tests {
             .effects
             .iter()
             .any(|e| e.kind == "heal" && e.text.contains("复活")));
+    }
+
+    #[test]
+    fn test_stage_difficulty_scales_enemy_stats_monotonically() {
+        let mut s_norm = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let mut s_exp = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            difficulty: StageDifficulty::Expert,
+            ..Default::default()
+        });
+        let mut s_king = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            difficulty: StageDifficulty::King,
+            ..Default::default()
+        });
+        let e_norm = enemy::create_enemy(&mut s_norm, "boss", 400.0, 0.0, None, None);
+        let e_exp = enemy::create_enemy(&mut s_exp, "boss", 400.0, 0.0, None, None);
+        let e_king = enemy::create_enemy(&mut s_king, "boss", 400.0, 0.0, None, None);
+
+        assert!(e_exp.max_hp > e_norm.max_hp);
+        assert!(e_king.max_hp > e_exp.max_hp);
+        assert!(e_exp.damage > e_norm.damage);
+        assert!(e_king.damage > e_exp.damage);
+        assert!(e_exp.evasion > e_norm.evasion);
+        assert!(e_king.evasion > e_exp.evasion);
+        assert!(e_exp.attack_cooldown_max < e_norm.attack_cooldown_max);
+        assert!(e_king.attack_cooldown_max < e_exp.attack_cooldown_max);
+        assert!(e_king.xp > e_exp.xp && e_exp.xp > e_norm.xp);
+    }
+
+    #[test]
+    fn test_sunderland_6_room_layout_champion_gating_and_kinol_lightning() {
+        let s_norm = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(3),
+            ..Default::default()
+        });
+        let dun = s_norm.dungeon.as_ref().expect("sunderland dungeon");
+        assert_eq!(dun.cells.len(), 6, "sunderland must have 6 linear rooms");
+        assert!(
+            !s_norm
+                .enemies
+                .iter()
+                .any(|e| e.kind == "frostGoblinChampion"),
+            "Normal difficulty downgrades frostGoblinChampion to regular goblinBlue"
+        );
+
+        let s_exp = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Expert,
+            cell: Some(3),
+            ..Default::default()
+        });
+        assert!(
+            s_exp
+                .enemies
+                .iter()
+                .any(|e| e.kind == "frostGoblinChampion" && e.champion.is_some()),
+            "Expert difficulty spawns champion frostGoblinChampion"
+        );
+
+        let mut s_boss = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Expert,
+            cell: Some(5),
+            ..Default::default()
+        });
+        assert!(s_boss.enemies.iter().any(|e| e.kind == "kinolBoss"));
+        assert!(s_boss.enemies.iter().any(|e| e.kind == "tauVanguard"));
+        for e in &mut s_boss.enemies {
+            e.activated = true;
+            e.beam_cooldown = 0.0;
+        }
+        // Step ~1.2s to trigger Kinol lightning telegraph + bolt strike
+        let mut saw_field = false;
+        let mut saw_bolt = false;
+        for _ in 0..80 {
+            step(&mut s_boss, &Input::default(), None);
+            if s_boss.fields.iter().any(|f| f.skill_id == "kinolLightning") {
+                saw_field = true;
+            }
+            if s_boss.effects.iter().any(|fx| fx.kind == "lightningBolt") {
+                saw_bolt = true;
+            }
+        }
+        assert!(
+            saw_field,
+            "kinolBoss must summon kinolLightning telegraph field"
+        );
+        assert!(
+            saw_bolt,
+            "kinolLightning field must trigger lightningBolt strike"
+        );
+    }
+
+    #[test]
+    fn test_backstep_cancels_attack_and_supports_down_jump() {
+        let mut s = create_state(&CreateStateOptions::default());
+        s.player.x = 300.0;
+        s.player.facing = 1;
+        // Start a normal attack
+        let atk = Input {
+            attack: true,
+            ..Default::default()
+        };
+        step(&mut s, &atk, None);
+        assert!(s.player.attack_timer > 0.0);
+
+        // Cancel normal attack mid-swing with ↓ + C (down + jump)
+        let bs = Input {
+            down: true,
+            jump: true,
+            ..Default::default()
+        };
+        step(&mut s, &bs, None);
+        assert_eq!(s.player.skill_id.as_deref(), Some("backstep"));
+        assert_eq!(s.player.attack_timer, 0.0, "backstep cancels normal attack");
+        assert!(
+            s.player.invuln > 0.0,
+            "backstep grants brief invulnerability"
+        );
+        assert!(
+            s.player.vx < 0.0,
+            "backstep moves backward along front/back axis"
+        );
+        let start_x = s.player.x;
+        for _ in 0..8 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert!(
+            s.player.x < start_x,
+            "player displaced backward during backstep"
+        );
+    }
+
+    #[test]
+    fn test_triple_slash_chains_three_hits_with_turn_between_hits() {
+        let mut s = create_state(&CreateStateOptions::default());
+        s.player.x = 300.0;
+        s.player.facing = 1;
+        let mut inp = Input::default();
+        inp.set_skill("tripleSlash", true);
+        step(&mut s, &inp, None);
+        assert_eq!(s.player.skill_id.as_deref(), Some("tripleSlash"));
+        assert_eq!(s.player.triple_slash_stage, 1);
+
+        // Advance to chain window near end of hit 1
+        for _ in 0..16 {
+            step(&mut s, &Input::default(), None);
+        }
+        // Reverse direction (left) + press tripleSlash for hit 2
+        let mut inp2 = Input {
+            left: true,
+            ..Default::default()
+        };
+        inp2.set_skill("tripleSlash", true);
+        step(&mut s, &inp2, None);
+        assert_eq!(
+            s.player.facing, -1,
+            "tripleSlash allows turning between hits"
+        );
+        assert_eq!(s.player.triple_slash_stage, 2);
+
+        // Advance to chain window near end of hit 2 -> press for hit 3
+        for _ in 0..16 {
+            step(&mut s, &Input::default(), None);
+        }
+        let mut inp3 = Input {
+            right: true,
+            ..Default::default()
+        };
+        inp3.set_skill("tripleSlash", true);
+        step(&mut s, &inp3, None);
+        assert_eq!(s.player.facing, 1);
+        assert_eq!(s.player.triple_slash_stage, 0, "hit 3 finishes the chain");
+        assert!(
+            s.player
+                .skill_cooldowns
+                .get("tripleSlash")
+                .copied()
+                .unwrap_or(0.0)
+                > 1.0,
+            "full cooldown begins after 3rd hit"
+        );
+    }
+
+    #[test]
+    fn test_kazan_ground_circle_buffs_inside_and_clears_outside() {
+        let mut s = create_state(&CreateStateOptions::default());
+        s.player.x = 300.0;
+        let mut inp = Input::default();
+        inp.set_skill("kazan", true);
+        step(&mut s, &inp, None);
+        assert_eq!(s.player.skill_id.as_deref(), Some("kazan"));
+        for _ in 0..12 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert!(
+            s.fields.iter().any(|f| f.skill_id == "kazan"),
+            "kazan spawns ground-anchored circle field"
+        );
+        assert!(
+            player::buff_scale(&s.player, "attackPower") > 1.2,
+            "standing inside kazan circle boosts attackPower"
+        );
+
+        // Move far outside the Kazan circle radius (145)
+        s.player.x = 620.0;
+        for _ in 0..20 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert!(
+            (player::buff_scale(&s.player, "attackPower") - 1.0).abs() < 1e-6,
+            "stepping outside kazan circle removes attackPower buff"
+        );
     }
 }
