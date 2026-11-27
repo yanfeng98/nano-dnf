@@ -1875,6 +1875,31 @@ fn draw_item_icon(
             return;
         }
     }
+    if let Some(sheet) = sprites.get("weaponIcons") {
+        let weapon_idx = match item_id {
+            "starterBlade" => Some(0u32),
+            "rustyBlade" => Some(1u32),
+            "ironGreatsword" => Some(2u32),
+            _ => None,
+        };
+        if let Some(idx) = weapon_idx {
+            c.draw_image(
+                sheet,
+                idx * 28,
+                0,
+                28,
+                28,
+                dx,
+                dy,
+                size,
+                size,
+                false,
+                1.0,
+                0.0,
+            );
+            return;
+        }
+    }
     if let Some(sheet) = sprites.get("consumables") {
         let cell_idx = match item_id {
             "hpPotion" => Some(0u32),

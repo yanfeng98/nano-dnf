@@ -347,6 +347,7 @@ impl AppState {
                     confirm_repair_all: s.confirm_repair_all,
                     loadout_open: s.loadout_open,
                     loadout_slot: s.loadout_slot,
+                    town_map_open: s.town_map_open,
                     hint: s.active_hint.as_ref().map(|(t, _)| t.as_str()),
                     hover_view,
                 },

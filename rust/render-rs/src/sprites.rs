@@ -78,7 +78,7 @@ pub const UI_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("worldmapArad", "assets/worldmap-arad.png"),
 ];
 
-pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 15] = [
+pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("minimap", "assets/minimap.png"),
     ("results", "assets/results-reference.png"),
     ("experienceDigits", "assets/experience-digits.png"),
@@ -94,6 +94,8 @@ pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 15] = [
     ("sunderlandMonsters", "assets/sunderland-monsters.png"),
     ("sunderlandKazan", "assets/sunderland-kazan.png"),
     ("westcoast", "assets/westcoast.png"),
+    ("townmap", "assets/townmap.png"),
+    ("weaponIcons", "assets/weapon-icons.png"),
 ];
 
 impl SpriteStore {

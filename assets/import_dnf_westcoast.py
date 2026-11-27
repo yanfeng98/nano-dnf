@@ -1,45 +1,29 @@
 #!/usr/bin/env python3
-"""Bake native client .NPK West Coast scene & flying-eagle transition cutscene into `assets/westcoast.png`.
+"""Bake native client .NPK West Coast scene & localized Chinese signpost into `assets/westcoast.png`.
 
-All pieces are extracted 100% natively from local DNF client `.NPK` archives
-(`/mnt/c/dnf/地下城与勇士/ImagePacks2_70` / `ImagePacks2`, no video fallback required):
-
-Sources:
-  - `sprite_map_cutscene.NPK :: sprite/map/cutscene/westcoast.img` (800x600 flying-eagle cutscene)
-  - `sprite_map_hendonmyre.NPK`:
-      * `sprite/map/hendonmyre/westfar00.img`  (891x350 far sky/sea panorama)
-      * `sprite/map/hendonmyre/westmid00.img`  (564x192 midground coastal skyline)
-      * `sprite/map/hendonmyre/basilica.img`   (673x407 white Mage Guild temple / Sharan's basilica)
-      * `sprite/map/hendonmyre/westmobj00.img` (443x230 West Coast harbor building/arch)
-      * `sprite/map/hendonmyre/westtile00.img` (224x386 West Coast stone plaza tile 0)
-      * `sprite/map/hendonmyre/westtile01.img` (224x403 West Coast stone plaza tile 1)
-      * `sprite/map/hendonmyre/signs.img` f2   (141x206 West Coast directional signpost)
-
-Output: `assets/westcoast.png` (1691x1007), fixed deterministic rects:
-  - WC_CUTSCENE: [0, 0, 800, 600]
-  - WC_FAR:      [800, 0, 891, 350]
-  - WC_MID:      [800, 350, 564, 192]
-  - WC_SIGN:     [1364, 350, 141, 206]
-  - WC_BASILICA: [0, 600, 673, 407]
-  - WC_MOBJ:     [673, 600, 443, 230]
-  - WC_TILE0:    [1116, 600, 224, 386]
-  - WC_TILE1:    [1340, 600, 224, 403]
+Matches `Script_70.pvf :: map/hendonmyre/(r)westcoast.map` & `(r)westcoast_magic.map`
+using seamless Hendon Myre / West Coast tiles (`far00`, `mid00`, `hmtile`, `basilica`)
+and localizes `signs.img` frame 2 planks from Korean to Chinese.
 """
 
 from __future__ import annotations
 
 import io
 import pathlib
+import sys
 from PIL import Image
 from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "assets"))
+from import_dnf_hendonmyre import build_localized_signpost  # noqa: E402
+
 CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "westcoast.png"
 
-ATLAS_W = 1691
-ATLAS_H = 1007
+ATLAS_W = 1700
+ATLAS_H = 1010
 
 
 def locate_npk(filename: str) -> pathlib.Path:
@@ -64,20 +48,38 @@ def extract_frame(pack: str, entry_name: str, frame_idx: int = 0) -> Image.Image
 
 
 def main() -> int:
-    placements: list[tuple[str, str, str, int, int, int]] = [
-        ("WC_CUTSCENE", "sprite_map_cutscene.NPK", "sprite/map/cutscene/westcoast.img", 0, 0, 0),
-        ("WC_FAR", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westfar00.img", 0, 800, 0),
-        ("WC_MID", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westmid00.img", 0, 800, 350),
-        ("WC_SIGN", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/signs.img", 2, 1364, 350),
-        ("WC_BASILICA", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/basilica.img", 0, 0, 600),
-        ("WC_MOBJ", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westmobj00.img", 0, 673, 600),
-        ("WC_TILE0", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westtile00.img", 0, 1116, 600),
-        ("WC_TILE1", "sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westtile01.img", 0, 1340, 600),
-    ]
-
     sheet = Image.new("RGBA", (ATLAS_W, ATLAS_H), (0, 0, 0, 0))
-    for label, pack, entry, fidx, x, y in placements:
-        pic = extract_frame(pack, entry, fidx)
+
+    cutscene = extract_frame("sprite_map_cutscene.NPK", "sprite/map/cutscene/westcoast.img", 0)
+    far = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmfar01.img", 0)
+    mid = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmmid01.img", 0)
+    basilica = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/basilica.img", 0)
+    tile0 = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmtile.img", 0)
+    wall = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmwall.img", 0)
+    raw_sign = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/signs.img", 2)
+    sign = build_localized_signpost(
+        raw_sign,
+        CLIENT,
+        planks=[
+            ("赫顿玛尔市区", "left_left", (245, 232, 188, 255), None),
+            ("魔导师公会", "left_up", (222, 238, 255, 255), None),
+            ("亡者峡谷", "right_green", (206, 240, 178, 255), None),
+        ],
+        start_y=28,
+        plank_h=24,
+        gap_y=4,
+    )
+
+    items = [
+        ("WC_CUTSCENE", cutscene, 0, 0),
+        ("WC_FAR", far, 800, 0),
+        ("WC_SIGN", sign, 1450, 0),
+        ("WC_MID", mid, 800, 340),
+        ("WC_BASILICA", basilica, 0, 600),
+        ("WC_WALL", wall, 680, 600),
+        ("WC_TILE0", tile0, 920, 600),
+    ]
+    for label, pic, x, y in items:
         sheet.alpha_composite(pic, (x, y))
         print(f"const {label}: [u32; 4] = [{x}, {y}, {pic.width}, {pic.height}];")
 

@@ -28,11 +28,12 @@ pub use region_select::{
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
-    draw_town_hud, step_town_motion, town_interact_action, TownMotion, TownNpcAction,
-    TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH,
-    TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X,
-    TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
-    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH,
+    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, step_town_motion,
+    town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView, TownZone,
+    ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
+    TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z,
+    TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
+    WEST_BRIDGE_WIDTH,
 };
 
 use core_rs::constants::*;
@@ -160,6 +161,7 @@ pub struct ModalOverlay<'a> {
     pub confirm_repair_all: bool,
     pub loadout_open: bool,
     pub loadout_slot: usize,
+    pub town_map_open: bool,
     pub hint: Option<&'a str>,
     pub hover_view: Option<(f32, f32)>,
 }
@@ -230,6 +232,9 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
                 reward_card_hover: None,
             };
             world::draw_town_hud(c, state, sprites, &town_meta);
+            if ov.town_map_open {
+                world::draw_town_map_overlay(c, sprites, view.zone, view.player_x);
+            }
             if let Some(hint_text) = ov.hint {
                 hud::draw_hint_bar(c, hint_text);
             }

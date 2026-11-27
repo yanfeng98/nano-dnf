@@ -121,6 +121,7 @@ pub struct GameSession {
     pub show_help: bool,
     pub loadout_open: bool,
     pub loadout_slot: usize,
+    pub town_map_open: bool,
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
     pub confirm_repair_all: bool,
@@ -167,6 +168,7 @@ impl GameSession {
             show_help: false,
             loadout_open: false,
             loadout_slot: 0,
+            town_map_open: false,
             progress_panel: ProgressPanelKind::None,
             bag_tab: 0,
             confirm_repair_all: false,
@@ -311,7 +313,13 @@ impl GameSession {
                     }
                 }
             }
-            ScreenMode::Town => {}
+            ScreenMode::Town => {
+                if self.town_map_open {
+                    self.town_map_open = false;
+                } else if render_rs::hit_test_town_map_button(ax, ay) {
+                    self.town_map_open = true;
+                }
+            }
         }
         effects
     }
@@ -386,6 +394,11 @@ impl GameSession {
                 SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
                 SessionKey::KeyU => self.toggle_progress_panel(ProgressPanelKind::Shop),
                 SessionKey::KeyB => self.toggle_loadout_panel(),
+                SessionKey::KeyN => {
+                    self.loadout_open = false;
+                    self.progress_panel = ProgressPanelKind::None;
+                    self.town_map_open = !self.town_map_open;
+                }
                 SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
                 SessionKey::ArrowLeft if self.loadout_open => {
                     self.cycle_loadout_skill(-1, &mut effects)
@@ -403,7 +416,9 @@ impl GameSession {
                 SessionKey::Digit8 => self.handle_digit(7, &mut effects),
                 SessionKey::Digit9 => self.handle_digit(8, &mut effects),
                 SessionKey::Escape => {
-                    if self.loadout_open {
+                    if self.town_map_open {
+                        self.town_map_open = false;
+                    } else if self.loadout_open {
                         self.loadout_open = false;
                     } else if self.progress_panel != ProgressPanelKind::None {
                         self.progress_panel = ProgressPanelKind::None;
@@ -526,7 +541,10 @@ impl GameSession {
                         self.active_hint = None;
                     }
                 }
-                if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
+                if self.loadout_open
+                    || self.progress_panel != ProgressPanelKind::None
+                    || self.town_map_open
+                {
                     self.town.moving = false;
                     self.town.walk = 0.0;
                     return effects;
@@ -1214,7 +1232,14 @@ mod tests {
             .iter()
             .any(|e| matches!(e, SessionEffect::SyncBgmFile("assets/music/gate_new.ogg"))));
 
-        // Escape in town -> opens 地区地图
+        // Press N in town -> toggles 城镇地图, Escape closes it before leaving town
+        let _ = session.on_key(SessionKey::KeyN, true);
+        assert!(session.town_map_open);
+        let _ = session.on_key(SessionKey::Escape, true);
+        assert!(!session.town_map_open);
+        assert_eq!(session.mode, ScreenMode::Town);
+
+        // Escape in town (with no modal open) -> opens 地区地图
         let _ = session.on_key(SessionKey::Escape, true);
         assert_eq!(session.mode, ScreenMode::Region);
 
