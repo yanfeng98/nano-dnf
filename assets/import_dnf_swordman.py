@@ -584,21 +584,31 @@ def foot_centre(foot: Image.Image) -> float:
     return sum(cols) / len(cols)
 
 
-def place(cell: Image.Image, frame: Image.Image, x: int, y: int, foot: Image.Image) -> tuple[int, int, int, int]:
+def place(
+    cell: Image.Image,
+    frame: Image.Image,
+    x: int,
+    y: int,
+    foot: Image.Image,
+    use_native_x: bool = False,
+) -> tuple[int, int, int, int]:
     """Put a DNF frame into a sheet cell: feet centred, ground on the anchor.
 
     `foot` is the body mask from `composed_frame`, in this frame's own box - see
     `foot_centre` for why the finished picture is the wrong thing to measure.
-
-    A frame that reaches past its cell is a bug, not a crop: `alpha_composite`
-    would quietly slice the blade or the slash arc off and the renderer has no
-    way to tell. Report the exact overflow instead so the next bake fails loudly.
+    When `use_native_x` is True (used for `run` stride frames 105..112 where the
+    lowest pixel alternates between front and back foot), align horizontally by
+    the client's native `ORIGIN[0]` instead of `foot_centre` so the torso never
+    whips left/right across frames.
     """
     scaled = frame.resize(
         (max(1, round(frame.width * SCALE)), max(1, round(frame.height * SCALE))),
         Image.LANCZOS,
     )
-    px = round(ANCHOR_X - foot_centre(foot) * SCALE)
+    if use_native_x:
+        px = round(ANCHOR_X + (x - ORIGIN[0]) * SCALE)
+    else:
+        px = round(ANCHOR_X - foot_centre(foot) * SCALE)
     py = round(ANCHOR_Y + (y - ORIGIN[1]) * SCALE)
     left, top = px, py
     right, bottom = px + scaled.width, py + scaled.height
@@ -912,7 +922,7 @@ def patch_movement_rows(client, force, target, rows):
                 raise SystemExit(f"{name} {index}: a clothing layer is missing this frame")
             frame, x, y, foot = composed_frame(layers, overlays, index)
             cell = Image.new("RGBA", (FRAME_W, FRAME_H))
-            place(cell, frame, x, y, foot)
+            place(cell, frame, x, y, foot, use_native_x=(name == "run"))
             strip.alpha_composite(cell, (col * FRAME_W, 0))
         sheet.paste(strip, (0, row * FRAME_H))
     return sheet

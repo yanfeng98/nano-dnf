@@ -184,6 +184,9 @@ struct AppState {
     cmd_upslash_timer: f64,
     last_tick: Instant,
     accumulator: f64,
+    prev_render_x: f64,
+    prev_render_z: f64,
+    prev_camera_x: f64,
     cursor_pos: (f32, f32),
 }
 
@@ -252,6 +255,9 @@ impl AppState {
             cmd_upslash_timer: 0.0,
             last_tick: Instant::now(),
             accumulator: 0.0,
+            prev_render_x: 110.0,
+            prev_render_z: 0.0,
+            prev_camera_x: 0.0,
             cursor_pos: (0.0, 0.0),
         }
     }
@@ -1133,6 +1139,32 @@ impl AppState {
                     );
                 }
             } else {
+                // Bevy-style FixedUpdate render interpolation: smooths player & camera between
+                // 60Hz logic ticks without altering deterministic `core-rs` simulation state.
+                let saved_pos = if self.mode == ScreenMode::Playing && !self.paused {
+                    let alpha = (self.accumulator / DT).clamp(0.0, 1.0);
+                    let dx = (self.state.player.x - self.prev_render_x).abs();
+                    let dz = (self.state.player.z - self.prev_render_z).abs();
+                    let dcam = (self.state.camera_x - self.prev_camera_x).abs();
+                    if dx < 80.0 && dz < 80.0 && dcam < 120.0 {
+                        let orig = (
+                            self.state.player.x,
+                            self.state.player.z,
+                            self.state.camera_x,
+                        );
+                        self.state.player.x =
+                            self.prev_render_x + (orig.0 - self.prev_render_x) * alpha;
+                        self.state.player.z =
+                            self.prev_render_z + (orig.1 - self.prev_render_z) * alpha;
+                        self.state.camera_x =
+                            self.prev_camera_x + (orig.2 - self.prev_camera_x) * alpha;
+                        Some(orig)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
                 let active_state = if self.mode == ScreenMode::Title {
                     &self.attract.state
                 } else {
@@ -1174,6 +1206,11 @@ impl AppState {
                     reward_card_hover,
                 };
                 render(&mut canvas, active_state, &self.sprites, &meta);
+                if let Some((ox, oz, ocam)) = saved_pos {
+                    self.state.player.x = ox;
+                    self.state.player.z = oz;
+                    self.state.camera_x = ocam;
+                }
                 if self.mode == ScreenMode::Title {
                     let test_hover = hover_view
                         .is_some_and(|(ax, ay)| render_rs::hit_test_title_test_mode(ax, ay));
@@ -1525,6 +1562,9 @@ impl ApplicationHandler for AppState {
                 self.last_tick = now;
                 self.accumulator += elapsed;
                 while self.accumulator >= DT {
+                    self.prev_render_x = self.state.player.x;
+                    self.prev_render_z = self.state.player.z;
+                    self.prev_camera_x = self.state.camera_x;
                     self.tick(DT);
                     self.accumulator -= DT;
                 }

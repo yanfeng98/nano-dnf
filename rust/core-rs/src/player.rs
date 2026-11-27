@@ -256,6 +256,39 @@ pub fn update_player(
     let was_frozen = state.player.freeze_timer > 0.0;
     let rooted =
         state.player.attack_timer > 0.0 || state.player.skill_timer > 0.0 || was_hurt || was_frozen;
+
+    // Classic DNF double-tap dash (`←←` / `→→`) vs single-press walk
+    if state.player.dash_tap_timer > 0.0 {
+        state.player.dash_tap_timer = (state.player.dash_tap_timer - dt).max(0.0);
+        if state.player.dash_tap_timer <= 0.0 {
+            state.player.dash_tap_dir = 0;
+        }
+    }
+    let fresh_left = input.left && !state.player.prev_left;
+    let fresh_right = input.right && !state.player.prev_right;
+    state.player.prev_left = input.left;
+    state.player.prev_right = input.right;
+    let fresh_dir = if fresh_right && !fresh_left {
+        1
+    } else if fresh_left && !fresh_right {
+        -1
+    } else {
+        0
+    };
+    if fresh_dir != 0 && !rooted {
+        if state.player.dash_tap_timer > 0.0 && state.player.dash_tap_dir == fresh_dir {
+            state.player.dashing = true;
+            state.player.dash_tap_timer = 0.0;
+            state.player.dash_tap_dir = 0;
+        } else {
+            state.player.dash_tap_dir = fresh_dir;
+            state.player.dash_tap_timer = 0.26;
+        }
+    }
+    if rooted || direction == 0 || (state.player.dashing && direction != state.player.facing) {
+        state.player.dashing = false;
+    }
+
     let active_spec = state
         .player
         .skill_id
@@ -279,7 +312,8 @@ pub fn update_player(
         state.player.vx *= 0.25;
         state.player.vz *= 0.25;
     } else if !rooted {
-        let move_scale = buff_scale(&state.player, "moveSpeed");
+        let dash_mult = if state.player.dashing { 1.55 } else { 1.0 };
+        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult;
         state.player.vx = f64::from(direction) * PHYSICS_MOVE_SPEED * move_scale;
         state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
     }

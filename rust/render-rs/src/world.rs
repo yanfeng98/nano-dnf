@@ -1379,8 +1379,12 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
         return (4, if p.vy < 0.0 { 2 } else { 3 });
     }
     if p.vx.abs() > 5.0 || p.vz.abs() > 5.0 {
-        let col = ((state.time * 15.0) as u32) % 8;
-        return (1, col);
+        if p.dashing {
+            let col = ((state.time * 10.5) as u32) % 8;
+            return (1, col);
+        }
+        let col = ((state.time * 10.0) as u32) % 8;
+        return (12, col);
     }
     let col = ((state.time * 6.0) as u32) % 4;
     (0, col)
