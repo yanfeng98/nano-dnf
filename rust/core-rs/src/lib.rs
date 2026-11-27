@@ -7,6 +7,7 @@ pub mod enemy;
 pub mod player;
 pub mod pvf_truth;
 pub mod tables;
+pub mod town;
 pub mod types;
 
 pub use constants::*;
@@ -173,6 +174,38 @@ pub fn push_projectile_sound(
 
 pub fn drain_sounds(state: &mut State) -> Vec<SoundEvent> {
     std::mem::take(&mut state.sounds)
+}
+
+pub fn push_run_event(state: &mut State, event: RunEvent) {
+    state.run_events.push(event);
+}
+
+pub fn drain_run_events(state: &mut State) -> Vec<RunEvent> {
+    std::mem::take(&mut state.run_events)
+}
+
+/// Symmetrically project effective equipment stats onto `player`.
+///
+/// Uses `PROG_MAX_HP_PER_LEVEL` / `PROG_MAX_MP_PER_LEVEL` (matching `advance_player_level`),
+/// so equipping, unequipping, level-ups, and 0-durability breaks all agree on exact caps.
+pub fn apply_equipment_loadout(player: &mut Player, loadout: &EquipmentLoadout<'_>) {
+    player.equip_attack_bonus =
+        f64::from(loadout.phys_atk) * 0.25 + f64::from(loadout.mag_atk) * 0.12;
+    player.equip_defense = f64::from(loadout.phys_def);
+    player.equip_speed_mult = f64::from(loadout.atk_speed_mult);
+    player.weapon_kind = loadout.weapon_kind.to_string();
+
+    let extra_levels = f64::from(player.level.saturating_sub(1));
+    player.max_hp =
+        PLAYER_MAX_HP + extra_levels * PROG_MAX_HP_PER_LEVEL + f64::from(loadout.bonus_hp);
+    player.max_mp =
+        PLAYER_MAX_MP + extra_levels * PROG_MAX_MP_PER_LEVEL + f64::from(loadout.bonus_mp);
+    if !player.dead {
+        player.hp = player.hp.min(player.max_hp).max(1.0);
+    } else {
+        player.hp = player.hp.min(player.max_hp);
+    }
+    player.mp = player.mp.min(player.max_mp).max(0.0);
 }
 
 pub fn create_player(x: f64) -> Player {
@@ -349,6 +382,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         pickups: Vec::new(),
         effects: Vec::new(),
         sounds: Vec::new(),
+        run_events: Vec::new(),
         fields: Vec::new(),
         shots: Vec::new(),
         next_enemy_id: 1,
@@ -740,6 +774,52 @@ mod tests {
         // Subsequent ticks should not re-emit gateOpen
         step(&mut s, &Input::default(), None);
         assert!(drain_sounds(&mut s).iter().all(|e| e.kind != "gateOpen"));
+    }
+
+    #[test]
+    fn test_apply_equipment_loadout_is_symmetric_and_uses_prog_constants() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            reference_profile: true,
+            ..Default::default()
+        });
+        // Level 3: base max_hp = PLAYER_MAX_HP + 2*12, base max_mp = PLAYER_MAX_MP + 2*5
+        let base_hp = PLAYER_MAX_HP + 2.0 * PROG_MAX_HP_PER_LEVEL;
+        let base_mp = PLAYER_MAX_MP + 2.0 * PROG_MAX_MP_PER_LEVEL;
+        assert!((s.player.max_hp - base_hp).abs() < 1e-6);
+        assert!((s.player.max_mp - base_mp).abs() < 1e-6);
+
+        let equipped = EquipmentLoadout {
+            phys_atk: 20,
+            mag_atk: 10,
+            phys_def: 15,
+            atk_speed_mult: 0.90,
+            bonus_hp: 40,
+            bonus_mp: 25,
+            weapon_kind: "greatsword",
+        };
+        apply_equipment_loadout(&mut s.player, &equipped);
+        assert!((s.player.max_hp - (base_hp + 40.0)).abs() < 1e-6);
+        assert!((s.player.max_mp - (base_mp + 25.0)).abs() < 1e-6);
+        assert_eq!(s.player.weapon_kind, "greatsword");
+
+        // Fill HP/MP to boosted caps, then unequip -> caps shrink symmetrically and clamp hp/mp
+        s.player.hp = s.player.max_hp;
+        s.player.mp = s.player.max_mp;
+        let empty = EquipmentLoadout {
+            phys_atk: 0,
+            mag_atk: 0,
+            phys_def: 0,
+            atk_speed_mult: 1.0,
+            bonus_hp: 0,
+            bonus_mp: 0,
+            weapon_kind: "katana",
+        };
+        apply_equipment_loadout(&mut s.player, &empty);
+        assert!((s.player.max_hp - base_hp).abs() < 1e-6);
+        assert!((s.player.max_mp - base_mp).abs() < 1e-6);
+        assert!((s.player.hp - base_hp).abs() < 1e-6);
+        assert!((s.player.mp - base_mp).abs() < 1e-6);
     }
 
     #[test]

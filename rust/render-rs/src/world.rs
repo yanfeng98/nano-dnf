@@ -3671,427 +3671,17 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
     }
 }
 
-/// Horizontal width of Seria's Room (`赛丽亚的房间`, single-screen interior matching V1 @ 6s).
-pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
-/// Horizontal width of Hendon Myre Alley (`赫顿玛尔小巷`, north zone matching V1 @ 12s–45s).
-pub const ALLEY_WIDTH: f64 = 1620.0;
-/// Horizontal width of Hendon Myre Plaza (`赫顿玛尔市区`, south red-brick plaza matching V1 @ 13s–47s & V3).
-pub const PLAZA_WIDTH: f64 = 1872.0;
-/// Horizontal width of Gran Floris West Bridge (`格兰之森西桥`, white stone bridge matching V1 @ 49s–51s).
-pub const WEST_BRIDGE_WIDTH: f64 = 1260.0;
-/// Total horizontal width of Hendon Myre Plaza (legacy alias).
-pub const TOWN_WIDTH: f64 = PLAZA_WIDTH;
-pub const TOWN_MIN_X: f64 = 80.0;
-pub const TOWN_MAX_X: f64 = PLAZA_WIDTH - 80.0;
-pub const TOWN_MIN_Z: f64 = 0.0;
-pub const TOWN_MAX_Z: f64 = 100.0;
-/// West end of the white stone bridge in `WestBridge` leading directly into Gran Floris Region Select.
-pub const TOWN_GATE_X: f64 = 95.0;
-/// Town walking speed in logical px/s (measured from `00002` @ 1.5..2.2s).
-pub const TOWN_WALK_SPEED: f64 = 220.0;
-/// Depth movement speed ratio relative to horizontal walk speed (ADR / town review: 0.56).
-pub const TOWN_DEPTH_SPEED_RATIO: f64 = 0.56;
-/// Horizontal camera deadzone half-width around viewport center.
-pub const TOWN_CAMERA_HALF_WINDOW: f64 = 56.0;
-/// Exponential camera easing rate (1/s): `camera_x += (target - camera_x) * (1 - (-k * dt).exp())`.
-pub const TOWN_CAMERA_EASE_K: f64 = 8.5;
 /// Dedicated town walk animation row in `slayer-reference.png` (client frames 180–187, 8 frames).
 pub const TOWN_WALK_ROW: u32 = 12;
-/// Duration of the smooth black fade when switching between Hendon Myre zones (seconds).
-pub const TOWN_ZONE_FADE_DUR: f64 = 0.35;
-/// Duration of the fading `赫顿玛尔 / HendonMyre` entry title when exiting Seria's Room (seconds).
-pub const TOWN_TITLE_DUR: f64 = 3.5;
 
-/// Walkable doorway centers (in logical x) for vertical (North/South) zone transitions.
-const SERIA_DOOR_X: f64 = 360.0;
-const ALLEY_SERIA_ARCH_X: f64 = 672.0;
-const ALLEY_SOUTH_ARCH_X: f64 = 432.0;
-const PLAZA_NORTH_ARCH_X: f64 = 508.0;
-
-/// The four connected zones of Hendon Myre (`赛丽亚的房间` ↔ `赫顿玛尔小巷` ↔ `赫顿玛尔市区` ↔ `格兰之森西桥`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownZone {
-    /// `赛丽亚的房间` (spawn interior: Seria, golden storage chest, mailbox, south purple carpet exit).
-    SeriaRoom,
-    /// `赫顿玛尔小巷` (north street: 4-plaque signpost, Oran, tree, knight-statue archway to Seria's Room, Sinda, G.S.D, south archway).
-    Alley,
-    /// `赫顿玛尔市区` (south red-brick plaza: west diagonal curb, red banner, Fire Pot, north colorful archway, 5-plaque signpost, Kanna, Feng Zhen).
-    Plaza,
-    /// `格兰之森西桥` (white stone bridge with red banner: east end returns to Plaza, west end enters Gran Floris Region Select).
-    WestBridge,
-    /// `西海岸` (coastal white-temple hub east of Plaza: Sharan quest NPC, West Coast signpost, west end returns to Plaza).
-    WestCoast,
-}
-
-pub const WEST_COAST_WIDTH: f64 = 1600.0;
-
-impl TownZone {
-    pub fn width(self) -> f64 {
-        match self {
-            Self::SeriaRoom => SERIA_ROOM_WIDTH,
-            Self::Alley => ALLEY_WIDTH,
-            Self::Plaza => PLAZA_WIDTH,
-            Self::WestBridge => WEST_BRIDGE_WIDTH,
-            Self::WestCoast => WEST_COAST_WIDTH,
-        }
-    }
-
-    pub fn min_x(self) -> f64 {
-        match self {
-            Self::SeriaRoom => 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MIN_X,
-        }
-    }
-
-    pub fn max_x(self) -> f64 {
-        match self {
-            Self::SeriaRoom => SERIA_ROOM_WIDTH - 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => self.width() - 80.0,
-        }
-    }
-
-    pub fn max_z(self) -> f64 {
-        match self {
-            Self::SeriaRoom => 112.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MAX_Z,
-        }
-    }
-}
-
-/// Destination spawn specification for a smooth black-fade zone transition.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct PendingTownSpawn {
-    zone: TownZone,
-    x: f64,
-    z: f64,
-    facing: i32,
-    show_title: bool,
-}
-
-/// High-level transition event returned by [`step_town_motion`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownStepEvent {
-    None,
-    ZoneSwitched(TownZone),
-    OpenRegion,
-}
-
-/// Pure simulation state for player movement, zone fades & camera easing in Hendon Myre.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TownMotion {
-    pub zone: TownZone,
-    pub x: f64,
-    pub z: f64,
-    pub facing: i32,
-    pub camera_x: f64,
-    pub walk: f64,
-    pub moving: bool,
-    pub zone_fade_timer: f64,
-    pending_spawn: Option<PendingTownSpawn>,
-    pub title_timer: f64,
-}
-
-impl Default for TownMotion {
-    fn default() -> Self {
-        Self::enter_seria_room()
-    }
-}
-
-impl TownMotion {
-    /// First town entry: spawns inside `赛丽亚的房间` on the purple carpet facing Seria (matching V1 @ 6s).
-    pub fn enter_seria_room() -> Self {
-        Self {
-            zone: TownZone::SeriaRoom,
-            x: SERIA_DOOR_X,
-            z: 36.0,
-            facing: 1,
-            camera_x: 0.0,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: 0.0,
-        }
-    }
-
-    /// Direct spawn into `赫顿玛尔小巷` in front of Seria's Inn archway with the fading `赫顿玛尔 / HendonMyre` title.
-    pub fn enter_alley() -> Self {
-        let x = ALLEY_SERIA_ARCH_X;
-        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, ALLEY_WIDTH - VIEW_WIDTH);
-        Self {
-            zone: TownZone::Alley,
-            x,
-            z: 66.0,
-            facing: -1,
-            camera_x,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: TOWN_TITLE_DUR,
-        }
-    }
-
-    /// Returning from a dungeon (`返回城镇` / Continue): spawns on `格兰之森西桥` facing right.
-    pub fn return_from_dungeon() -> Self {
-        let x = 320.0;
-        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, WEST_BRIDGE_WIDTH - VIEW_WIDTH);
-        Self {
-            zone: TownZone::WestBridge,
-            x,
-            z: 30.0,
-            facing: 1,
-            camera_x,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: 0.0,
-        }
-    }
-
-    /// Opacity (`0.0..=1.0`) of the smooth black zone-switch fade overlay.
-    pub fn zone_fade_alpha(&self) -> f32 {
-        if self.zone_fade_timer <= 0.0 || TOWN_ZONE_FADE_DUR <= 0.0 {
-            return 0.0;
-        }
-        let half = TOWN_ZONE_FADE_DUR * 0.5;
-        let elapsed = (TOWN_ZONE_FADE_DUR - self.zone_fade_timer).clamp(0.0, TOWN_ZONE_FADE_DUR);
-        let a = if elapsed <= half {
-            elapsed / half
-        } else {
-            (TOWN_ZONE_FADE_DUR - elapsed) / half
-        };
-        a.clamp(0.0, 1.0) as f32
-    }
-
-    /// Opacity (`0.0..=1.0`) of the fading `赫顿玛尔 / HendonMyre` entry title.
-    pub fn title_alpha(&self) -> f32 {
-        if self.title_timer <= 0.0 || TOWN_TITLE_DUR <= 0.0 {
-            return 0.0;
-        }
-        let elapsed = (TOWN_TITLE_DUR - self.title_timer).clamp(0.0, TOWN_TITLE_DUR);
-        let fade_in = 0.35;
-        let fade_out = 0.85;
-        let a = if elapsed < fade_in {
-            elapsed / fade_in
-        } else if self.title_timer < fade_out {
-            self.title_timer / fade_out
-        } else {
-            1.0
-        };
-        a.clamp(0.0, 1.0) as f32
-    }
-}
-
-fn queue_zone_switch(m: &mut TownMotion, dest: PendingTownSpawn) {
-    m.zone_fade_timer = TOWN_ZONE_FADE_DUR;
-    m.pending_spawn = Some(dest);
-    m.moving = false;
-    m.walk = 0.0;
-}
-
-/// Step Hendon Myre town movement, walkable doorway fades, and camera follow by `dt` seconds.
-///
-/// - Depth speed uses `TOWN_DEPTH_SPEED_RATIO` (`0.56`).
-/// - Diagonal movement (`dx != 0 && dz != 0`) is normalized by `1 / sqrt(2)`.
-/// - Camera follows the player deadzone with smooth exponential easing.
-/// - Authentic 1:1 walkable transitions:
-///   - `SeriaRoom` bottom carpet (`dz < 0`) → `Alley` knight-statue archway
-///   - `Alley` knight-statue archway (`dz > 0`) → `SeriaRoom`
-///   - `Alley` bottom archway (`dz < 0`) → `Plaza` colorful archway (next to Fire Pot)
-///   - `Plaza` colorful archway (`dz > 0`) → `Alley` bottom archway
-///   - `Plaza` far-west end of white stone bridge (`dx < 0`) → [`TownStepEvent::OpenRegion`]
-pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownStepEvent {
-    let dx = dx.clamp(-1, 1);
-    let dz = dz.clamp(-1, 1);
-    let dt = dt.max(0.0);
-
-    if m.title_timer > 0.0 {
-        m.title_timer = (m.title_timer - dt).max(0.0);
-    }
-
-    if m.zone_fade_timer > 0.0 {
-        m.moving = false;
-        m.walk = 0.0;
-        m.zone_fade_timer = (m.zone_fade_timer - dt).max(0.0);
-        if m.zone_fade_timer <= TOWN_ZONE_FADE_DUR * 0.5 {
-            if let Some(dest) = m.pending_spawn.take() {
-                m.zone = dest.zone;
-                m.x = dest.x;
-                m.z = dest.z;
-                m.facing = dest.facing;
-                let max_cam = (dest.zone.width() - VIEW_WIDTH).max(0.0);
-                m.camera_x = (dest.x - VIEW_WIDTH * 0.5).clamp(0.0, max_cam);
-                if dest.show_title {
-                    m.title_timer = TOWN_TITLE_DUR;
-                }
-                return TownStepEvent::ZoneSwitched(dest.zone);
-            }
-        }
-        return TownStepEvent::None;
-    }
-
-    if dx != 0 {
-        m.facing = dx;
-    }
-    m.moving = dx != 0 || dz != 0;
-    if m.moving {
-        m.walk += dt;
-    } else {
-        m.walk = 0.0;
-    }
-
-    let mut vx = f64::from(dx);
-    let mut vz = f64::from(dz);
-    if dx != 0 && dz != 0 {
-        vx *= std::f64::consts::FRAC_1_SQRT_2;
-        vz *= std::f64::consts::FRAC_1_SQRT_2;
-    }
-
-    let min_x = m.zone.min_x();
-    let max_x = m.zone.max_x();
-    let max_z = m.zone.max_z();
-    let zone_w = m.zone.width();
-
-    m.x = (m.x + vx * TOWN_WALK_SPEED * dt).clamp(min_x, max_x);
-    m.z = (m.z + vz * TOWN_WALK_SPEED * TOWN_DEPTH_SPEED_RATIO * dt).clamp(TOWN_MIN_Z, max_z);
-
-    let max_cam = (zone_w - VIEW_WIDTH).max(0.0);
-    let center = m.camera_x + VIEW_WIDTH * 0.5;
-    let mut target = m.camera_x;
-    if m.x < center - TOWN_CAMERA_HALF_WINDOW {
-        target = m.x + TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5;
-    } else if m.x > center + TOWN_CAMERA_HALF_WINDOW {
-        target = m.x - TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5;
-    }
-    target = target.clamp(0.0, max_cam);
-    let alpha = 1.0 - (-TOWN_CAMERA_EASE_K * dt).exp();
-    m.camera_x = (m.camera_x + (target - m.camera_x) * alpha).clamp(0.0, max_cam);
-
-    // Authentic walkable doorway & west-bridge transitions
-    match m.zone {
-        TownZone::SeriaRoom => {
-            if dz < 0 && m.z <= 4.0 && (m.x - SERIA_DOOR_X).abs() <= 105.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Alley,
-                        x: ALLEY_SERIA_ARCH_X,
-                        z: 66.0,
-                        facing: -1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-        TownZone::Alley => {
-            if dz > 0 && m.z >= max_z - 6.0 && (m.x - ALLEY_SERIA_ARCH_X).abs() <= 72.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::SeriaRoom,
-                        x: SERIA_DOOR_X,
-                        z: 24.0,
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dz < 0 && m.z <= 4.0 && (m.x - ALLEY_SOUTH_ARCH_X).abs() <= 84.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: PLAZA_NORTH_ARCH_X,
-                        z: 74.0,
-                        facing: -1,
-                        show_title: false,
-                    },
-                );
-            }
-        }
-        TownZone::Plaza => {
-            if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Alley,
-                        x: ALLEY_SOUTH_ARCH_X,
-                        z: 24.0,
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::WestBridge,
-                        x: WEST_BRIDGE_WIDTH - 140.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: -1,
-                        show_title: false,
-                    },
-                );
-            } else if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::WestCoast,
-                        x: 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: 1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-        TownZone::WestBridge => {
-            if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dx < 0 && m.x <= min_x + 10.0 {
-                m.x = min_x + 42.0;
-                m.moving = false;
-                m.walk = 0.0;
-                return TownStepEvent::OpenRegion;
-            }
-        }
-        TownZone::WestCoast => {
-            if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: PLAZA_WIDTH - 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: -1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-    }
-
-    TownStepEvent::None
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownNpcAction {
-    Quest,
-    Loadout,
-    Shop,
-    Bag,
-    Region,
-}
+pub use core_rs::town::{
+    step_town_motion, town_interact_action, town_npcs_for_zone, TownMotion, TownNpcAction,
+    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_SERIA_ARCH_X, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH,
+    PLAZA_NORTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
+    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
+    WEST_BRIDGE_WIDTH, WEST_COAST_WIDTH,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NpcAtlas {
@@ -4100,11 +3690,7 @@ enum NpcAtlas {
     SunderlandNpcs,
 }
 
-struct TownNpcDef {
-    id: &'static str,
-    x: f32,
-    z: f32,
-    label: &'static str,
+struct NpcVisual {
     atlas: NpcAtlas,
     frames: &'static [[u32; 4]],
     scale: f32,
@@ -4170,101 +3756,6 @@ const SERIA_REAL_FRAMES: [[u32; 4]; 6] = [
     [342, 689, 56, 110],
 ];
 const STORAGE_FRAMES: [[u32; 4]; 1] = [SR_STORAGE];
-
-// Seria's Room (`赛丽亚的房间`, matches V1 @ 6s)
-const SERIA_ROOM_NPCS: [TownNpcDef; 2] = [
-    TownNpcDef {
-        id: "storage",
-        x: 185.0,
-        z: 92.0,
-        label: "闪耀的黄金金库",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &STORAGE_FRAMES,
-        scale: 1.0,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "seria",
-        x: 360.0,
-        z: 102.0,
-        label: "赛丽亚",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &SERIA_REAL_FRAMES,
-        scale: 1.08,
-        overhead_paw_icon: false,
-    },
-];
-
-// Hendon Myre Alley (`赫顿玛尔小巷`, north zone matching V1 @ 12s–45s):
-// Left-to-right: 4-plaque signpost -> Oran (paw icon) -> tall tree -> knight-statue archway -> Sinda -> G.S.D
-const ALLEY_NPCS: [TownNpcDef; 3] = [
-    TownNpcDef {
-        id: "oran",
-        x: 365.0,
-        z: 74.0,
-        label: "奥兰",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &ORAN_FRAMES,
-        scale: 1.05,
-        overhead_paw_icon: true,
-    },
-    TownNpcDef {
-        id: "sinda",
-        x: 1075.0,
-        z: 74.0,
-        label: "辛达",
-        atlas: NpcAtlas::Npc,
-        frames: &SINDA_FRAMES,
-        scale: 0.98,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "gsd",
-        x: 1385.0,
-        z: 74.0,
-        label: "G.S.D",
-        atlas: NpcAtlas::Npc,
-        frames: &GSD_FRAMES,
-        scale: 1.02,
-        overhead_paw_icon: false,
-    },
-];
-
-// Hendon Myre Plaza (`赫顿玛尔市区`, south red-brick plaza matching V1 @ 13s–47s & V3 @ 2m50s–3m40s):
-// West diagonal curb -> banner -> Fire Pot -> colorful north archway -> 5-plaque signpost -> blue window house -> Kanna -> Feng Zhen
-const PLAZA_NPCS: [TownNpcDef; 3] = [
-    TownNpcDef {
-        id: "firepot",
-        x: 344.0,
-        z: 74.0,
-        label: "火罐",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &FIREPOT_FRAMES,
-        scale: 1.05,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "kanna",
-        x: 1227.0,
-        z: 74.0,
-        label: "卡妮娜",
-        atlas: NpcAtlas::Npc,
-        frames: &KANNA_FRAMES,
-        scale: 0.98,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "fengzhen",
-        x: 1627.0,
-        z: 74.0,
-        label: "风振",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &FENGZHEN_FRAMES,
-        scale: 1.02,
-        overhead_paw_icon: false,
-    },
-];
-
 const SHARAN_FRAMES: [[u32; 4]; 4] = [
     [0, 128, 96, 128],
     [96, 128, 96, 128],
@@ -4272,49 +3763,68 @@ const SHARAN_FRAMES: [[u32; 4]; 4] = [
     [288, 128, 96, 128],
 ];
 
-const WEST_COAST_NPCS: [TownNpcDef; 1] = [TownNpcDef {
-    id: "sharan",
-    x: 840.0,
-    z: 74.0,
-    label: "莎兰",
-    atlas: NpcAtlas::SunderlandNpcs,
-    frames: &SHARAN_FRAMES,
-    scale: 1.0,
-    overhead_paw_icon: false,
-}];
-
-fn npcs_for_zone(zone: TownZone) -> &'static [TownNpcDef] {
-    match zone {
-        TownZone::SeriaRoom => &SERIA_ROOM_NPCS,
-        TownZone::Alley => &ALLEY_NPCS,
-        TownZone::Plaza => &PLAZA_NPCS,
-        TownZone::WestBridge => &[],
-        TownZone::WestCoast => &WEST_COAST_NPCS,
-    }
-}
-
-/// Resolve which town interaction occurs when the player presses Enter/Space at `(zone, player_x, player_z)`.
-pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> TownNpcAction {
-    if zone == TownZone::WestBridge && (player_x - TOWN_GATE_X).abs() < 110.0 {
-        return TownNpcAction::Region;
-    }
-    let mut best: Option<(f64, &TownNpcDef)> = None;
-    for npc in npcs_for_zone(zone) {
-        let dx = (f64::from(npc.x) - player_x).abs();
-        let dz = (f64::from(npc.z) - player_z).abs();
-        if dx < 72.0 && dz < 52.0 {
-            let dist = dx * dx + dz * dz;
-            if best.is_none_or(|(d, _)| dist < d) {
-                best = Some((dist, npc));
-            }
-        }
-    }
-    match best.map(|(_, n)| n.id) {
-        Some("gsd") => TownNpcAction::Loadout,
-        Some("seria" | "oran" | "fengzhen" | "sharan") => TownNpcAction::Quest,
-        Some("kanna" | "firepot") => TownNpcAction::Shop,
-        Some("sinda" | "storage") => TownNpcAction::Bag,
-        _ => TownNpcAction::Region,
+fn npc_visual(id: &str) -> NpcVisual {
+    match id {
+        "storage" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &STORAGE_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        "seria" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &SERIA_REAL_FRAMES,
+            scale: 1.08,
+            overhead_paw_icon: false,
+        },
+        "oran" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &ORAN_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: true,
+        },
+        "sinda" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &SINDA_FRAMES,
+            scale: 0.98,
+            overhead_paw_icon: false,
+        },
+        "gsd" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &GSD_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "firepot" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &FIREPOT_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "kanna" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &KANNA_FRAMES,
+            scale: 0.98,
+            overhead_paw_icon: false,
+        },
+        "fengzhen" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &FENGZHEN_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "sharan" => NpcVisual {
+            atlas: NpcAtlas::SunderlandNpcs,
+            frames: &SHARAN_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        _ => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &SERIA_REAL_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
     }
 }
 
@@ -4764,11 +4274,11 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
     }
 
     // Actors: Zone NPCs + Player, sorted far (large z) to near (small z)
-    let zone_npcs = npcs_for_zone(view.zone);
+    let zone_npcs = town_npcs_for_zone(view.zone);
     let mut order: Vec<(f32, Option<usize>)> = zone_npcs
         .iter()
         .enumerate()
-        .map(|(i, n)| (n.z, Some(i)))
+        .map(|(i, n)| (n.z as f32, Some(i)))
         .collect();
     order.push((view.player_z as f32, None));
     order.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -4780,11 +4290,10 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
             let npc = &zone_npcs[ni];
-            let sx = npc.x - cam;
-            let bottom = ground_y - npc.z;
-            if (npc.x - view.player_x as f32).abs() < 72.0
-                && (npc.z - view.player_z as f32).abs() < 52.0
-            {
+            let vis = npc_visual(npc.id);
+            let sx = npc.x as f32 - cam;
+            let bottom = ground_y - npc.z as f32;
+            if (npc.x - view.player_x).abs() < 72.0 && (npc.z - view.player_z).abs() < 52.0 {
                 let action = match npc.id {
                     "gsd" => "配置技能",
                     "seria" | "oran" | "fengzhen" => "查看任务",
@@ -4801,16 +4310,16 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 continue;
             }
             c.fill_ellipse(sx, bottom, 18.0, 5.0, Rgba::new(0, 0, 0, 105));
-            let sheet_opt = match npc.atlas {
+            let sheet_opt = match vis.atlas {
                 NpcAtlas::Npc => npc_sheet,
                 NpcAtlas::SeriaRoom => seria_sheet,
                 NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
             };
             if let Some(nsh) = sheet_opt {
-                let fidx = ((view.time * 6.0) as usize) % npc.frames.len();
-                let [fx, fy, fw, fh] = npc.frames[fidx];
-                let dw = fw as f32 * npc.scale;
-                let dh = fh as f32 * npc.scale;
+                let fidx = ((view.time * 6.0) as usize) % vis.frames.len();
+                let [fx, fy, fw, fh] = vis.frames[fidx];
+                let dw = fw as f32 * vis.scale;
+                let dh = fh as f32 * vis.scale;
                 c.draw_image(
                     nsh,
                     fx,
@@ -4834,7 +4343,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                     TextAlign::Center,
                     Some(Rgba::new(8, 10, 16, 230)),
                 );
-                if npc.overhead_paw_icon {
+                if vis.overhead_paw_icon {
                     draw_oran_paw_icon(c, sx, bottom - dh - 32.0, view.time);
                 }
             }

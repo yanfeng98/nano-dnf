@@ -1,0 +1,1530 @@
+//! Headless gameplay session orchestrator (`GameSession`).
+//!
+//! Owns all cross-screen state (Title, 赫顿玛尔 Town, 地区地图 Region, 关卡 Dungeon,
+//! post-clear reward, progress/loadout/Danji panels, hints, and records) behind a
+//! platform-independent interface so both the desktop shell (`main.rs`) and in-process
+//! headless tests cross the exact same seam.
+
+use crate::audio::{ambient_for_scene, AmbientMode};
+use attract_rs::{create as create_attract, step_session as step_attract, AttractSession};
+use core_rs::constants::*;
+use core_rs::town::{
+    step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent,
+};
+use core_rs::types::{
+    CreateStateOptions, EquipmentLoadout, Input, RunEvent, SoundEvent, StageDifficulty, State,
+};
+use core_rs::{
+    apply_equipment_loadout, create_state, drain_run_events, drain_sounds, step as step_core,
+    TABLES,
+};
+use loadout_rs::Loadout;
+use music_rs::{track_for, TrackId};
+use progress_rs::{
+    note_break, note_gold_collected, note_loot_collected, note_stage_kill, ProgressProfile,
+    RunWearTracker,
+};
+use records_rs::{record_for_difficulty, RecordStore, RunInput};
+use render_rs::{
+    hit_test_consumable_slot, hit_test_continue, hit_test_loadout_panel, hit_test_minimap,
+    hit_test_progress_panel_with_state, hit_test_region_select, hit_test_reward_card,
+    ContinueAction, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction,
+};
+use reward_rs::{
+    create as create_reward, pick as pick_reward, step as step_reward, take_prize, RewardState,
+};
+use std::collections::HashSet;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenMode {
+    Title,
+    Region,
+    Town,
+    Playing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionKey {
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Enter,
+    NumpadEnter,
+    Space,
+    Escape,
+    Tab,
+    Backspace,
+    AltLeft,
+    AltRight,
+    F1,
+    F2,
+    F3,
+    F4,
+    KeyA,
+    KeyB,
+    KeyC,
+    KeyD,
+    KeyF,
+    KeyG,
+    KeyH,
+    KeyI,
+    KeyK,
+    KeyL,
+    KeyM,
+    KeyN,
+    KeyP,
+    KeyS,
+    KeyU,
+    KeyV,
+    KeyX,
+    KeyZ,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
+}
+
+/// Side-effect commands returned by `GameSession` for the host adapter to execute.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SessionEffect {
+    Save,
+    PlaySounds(Vec<SoundEvent>),
+    SyncTrack(TrackId),
+    SyncBgmFile(&'static str),
+    SyncAmbient(AmbientMode),
+    ToggleFullscreen,
+    ToggleMute,
+    ToggleMusic,
+}
+
+pub fn is_fullscreen_toggle(key: SessionKey, held_keys: &HashSet<SessionKey>) -> bool {
+    matches!(key, SessionKey::Enter | SessionKey::NumpadEnter)
+        && (held_keys.contains(&SessionKey::AltLeft) || held_keys.contains(&SessionKey::AltRight))
+}
+
+pub struct GameSession {
+    pub mode: ScreenMode,
+    pub state: State,
+    pub attract: AttractSession,
+    pub records: RecordStore,
+    pub progress: ProgressProfile,
+    pub loadout: Loadout,
+    pub player_name: String,
+    pub reward: Option<RewardState>,
+    pub paused: bool,
+    pub show_help: bool,
+    pub loadout_open: bool,
+    pub loadout_slot: usize,
+    pub progress_panel: ProgressPanelKind,
+    pub bag_tab: usize,
+    pub confirm_repair_all: bool,
+    pub map_mode: MapMode,
+    pub region_selected: String,
+    pub region_difficulty: StageDifficulty,
+    pub region_abyss: bool,
+    pub test_mode: bool,
+    pub town: TownMotion,
+    pub town_time: f64,
+    held_keys: HashSet<SessionKey>,
+    seen_hints: HashSet<String>,
+    pub active_hint: Option<(String, f64)>,
+    recorded_finish: bool,
+    wear_tracker: RunWearTracker,
+    cmd_upslash_timer: f64,
+}
+
+impl GameSession {
+    pub fn new(
+        records: RecordStore,
+        progress: ProgressProfile,
+        loadout: Loadout,
+        player_name: String,
+    ) -> Self {
+        let mut state = create_state(&CreateStateOptions {
+            stage: Some(DEFAULT_STAGE),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.player.name = Some(player_name.clone());
+        let attract = create_attract(Some(DEFAULT_SEED));
+
+        let mut session = Self {
+            mode: ScreenMode::Title,
+            state,
+            attract,
+            records,
+            progress,
+            loadout,
+            player_name,
+            reward: None,
+            paused: false,
+            show_help: false,
+            loadout_open: false,
+            loadout_slot: 0,
+            progress_panel: ProgressPanelKind::None,
+            bag_tab: 0,
+            confirm_repair_all: false,
+            map_mode: MapMode::Radar,
+            region_selected: DEFAULT_STAGE.to_string(),
+            region_difficulty: StageDifficulty::Normal,
+            region_abyss: false,
+            test_mode: false,
+            town: TownMotion::enter_seria_room(),
+            town_time: 0.0,
+            held_keys: HashSet::new(),
+            seen_hints: HashSet::new(),
+            active_hint: None,
+            recorded_finish: false,
+            wear_tracker: RunWearTracker::default(),
+            cmd_upslash_timer: 0.0,
+        };
+        session.sync_equipment_to_player();
+        session
+    }
+
+    #[cfg(test)]
+    pub fn default_headless() -> Self {
+        let valid_skills: Vec<&str> = TABLES.skill_order.iter().map(String::as_str).collect();
+        let loadout = loadout_rs::create(&valid_skills, Some(DEFAULT_STAGE));
+        Self::new(
+            records_rs::empty_store(),
+            progress_rs::defaults(),
+            loadout,
+            "鬼剑士".to_string(),
+        )
+    }
+
+    pub fn on_focus_lost(&mut self) {
+        self.held_keys.clear();
+    }
+
+    pub fn set_music_hint(&mut self, enabled: bool) {
+        self.active_hint = Some((
+            if enabled {
+                "背景音乐: 开 (F2 切换)".to_string()
+            } else {
+                "背景音乐: 关 (F2 切换)".to_string()
+            },
+            2.0,
+        ));
+    }
+
+    /// Handle a left mouse click in `render_rs` view coordinates `(ax, ay)`.
+    pub fn on_click(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
+        let mut effects = Vec::new();
+        if self.loadout_open {
+            if let Some(action) = hit_test_loadout_panel(ax, ay) {
+                self.apply_panel_action(action, &mut effects);
+            }
+            return effects;
+        }
+        if self.progress_panel != ProgressPanelKind::None {
+            if let Some(action) = hit_test_progress_panel_with_state(
+                self.progress_panel,
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
+                self.apply_panel_action(action, &mut effects);
+            }
+            return effects;
+        }
+        match self.mode {
+            ScreenMode::Title => {
+                if render_rs::hit_test_title_test_mode(ax, ay) {
+                    self.test_mode = !self.test_mode;
+                    return effects;
+                }
+                self.town = TownMotion::enter_seria_room();
+                self.mode = ScreenMode::Town;
+            }
+            ScreenMode::Region => {
+                if let Some(action) = hit_test_region_select(&self.region_selected, ax, ay) {
+                    match action {
+                        RegionSelectAction::SelectStage(id) => {
+                            self.select_region_stage(id, true);
+                        }
+                        RegionSelectAction::PrevDifficulty => {
+                            self.step_region_difficulty(-1);
+                        }
+                        RegionSelectAction::NextDifficulty => {
+                            self.step_region_difficulty(1);
+                        }
+                        RegionSelectAction::EnterDungeon => {
+                            self.enter_selected_stage();
+                        }
+                        RegionSelectAction::ReturnTown => {
+                            self.mode = ScreenMode::Town;
+                        }
+                        RegionSelectAction::ToggleAbyss => {
+                            self.region_abyss = !self.region_abyss;
+                        }
+                    }
+                }
+            }
+            ScreenMode::Playing => {
+                if self.state.victory && !self.state.post_clear {
+                    if let Some(card_idx) = hit_test_reward_card(ax, ay) {
+                        if let Some(ref mut rw) = self.reward {
+                            if pick_reward(rw, card_idx) {
+                                self.claim_reward_prize(&mut effects);
+                            }
+                        }
+                    }
+                } else if self.state.post_clear {
+                    if let Some(action) = hit_test_continue(ax, ay) {
+                        match action {
+                            ContinueAction::Retry => {
+                                let st = self.state.stage_id.clone();
+                                let seed = self.state.seed;
+                                self.restart_run(&st, seed);
+                            }
+                            ContinueAction::SelectStage => {
+                                self.mode = ScreenMode::Region;
+                            }
+                            ContinueAction::ReturnTown => {
+                                self.town = TownMotion::return_from_dungeon();
+                                self.mode = ScreenMode::Town;
+                            }
+                        }
+                    }
+                } else if !self.paused && !self.show_help {
+                    if let Some(slot_idx) = hit_test_consumable_slot(ax, ay) {
+                        if try_use_consumable_slot(&mut self.state, &mut self.progress, slot_idx) {
+                            effects.push(SessionEffect::Save);
+                        }
+                        return effects;
+                    }
+                    if !self.state.defeat {
+                        if let Some(ref dun) = self.state.dungeon {
+                            if hit_test_minimap(ax, ay, self.map_mode, dun.cols, dun.rows) {
+                                self.map_mode = self.map_mode.toggle();
+                            }
+                        }
+                    }
+                }
+            }
+            ScreenMode::Town => {}
+        }
+        effects
+    }
+
+    /// Handle a platform-independent key press or release.
+    pub fn on_key(&mut self, key: SessionKey, pressed: bool) -> Vec<SessionEffect> {
+        let mut effects = Vec::new();
+        if pressed {
+            self.held_keys.insert(key);
+        } else {
+            self.held_keys.remove(&key);
+            return effects;
+        }
+
+        if is_fullscreen_toggle(key, &self.held_keys) {
+            effects.push(SessionEffect::ToggleFullscreen);
+            return effects;
+        }
+
+        if key == SessionKey::KeyM {
+            effects.push(SessionEffect::ToggleMute);
+            return effects;
+        }
+        if key == SessionKey::F2 {
+            effects.push(SessionEffect::ToggleMusic);
+            return effects;
+        }
+
+        match self.mode {
+            ScreenMode::Title => {
+                self.town = TownMotion::enter_seria_room();
+                self.mode = ScreenMode::Town;
+            }
+            ScreenMode::Region => match key {
+                SessionKey::ArrowUp => self.step_region_stage(-1),
+                SessionKey::ArrowDown => self.step_region_stage(1),
+                SessionKey::ArrowLeft => self.step_region_difficulty(-1),
+                SessionKey::ArrowRight => self.step_region_difficulty(1),
+                SessionKey::Enter | SessionKey::Space => self.enter_selected_stage(),
+                SessionKey::Escape => {
+                    self.mode = ScreenMode::Town;
+                }
+                _ => {}
+            },
+            ScreenMode::Town => match key {
+                SessionKey::Enter | SessionKey::Space => {
+                    if !self.loadout_open && self.progress_panel == ProgressPanelKind::None {
+                        match town_interact_action(self.town.zone, self.town.x, self.town.z) {
+                            TownNpcAction::Quest => {
+                                self.progress_panel = ProgressPanelKind::Quest;
+                            }
+                            TownNpcAction::Loadout => {
+                                self.loadout_open = true;
+                            }
+                            TownNpcAction::Shop => {
+                                self.progress_panel = ProgressPanelKind::Shop;
+                            }
+                            TownNpcAction::DanjiMenu => {
+                                self.progress_panel = ProgressPanelKind::DanjiMenu;
+                            }
+                            TownNpcAction::Bag => {
+                                self.progress_panel = ProgressPanelKind::Bag;
+                            }
+                            TownNpcAction::Region => {
+                                self.mode = ScreenMode::Region;
+                            }
+                        }
+                    }
+                }
+                SessionKey::KeyI => self.toggle_progress_panel(ProgressPanelKind::Bag),
+                SessionKey::KeyK => self.toggle_progress_panel(ProgressPanelKind::Equip),
+                SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
+                SessionKey::KeyU => self.toggle_progress_panel(ProgressPanelKind::Shop),
+                SessionKey::KeyB => self.toggle_loadout_panel(),
+                SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
+                SessionKey::ArrowLeft if self.loadout_open => {
+                    self.cycle_loadout_skill(-1, &mut effects)
+                }
+                SessionKey::ArrowRight if self.loadout_open => {
+                    self.cycle_loadout_skill(1, &mut effects)
+                }
+                SessionKey::Digit1 => self.handle_digit(0, &mut effects),
+                SessionKey::Digit2 => self.handle_digit(1, &mut effects),
+                SessionKey::Digit3 => self.handle_digit(2, &mut effects),
+                SessionKey::Digit4 => self.handle_digit(3, &mut effects),
+                SessionKey::Digit5 => self.handle_digit(4, &mut effects),
+                SessionKey::Digit6 => self.handle_digit(5, &mut effects),
+                SessionKey::Digit7 => self.handle_digit(6, &mut effects),
+                SessionKey::Digit8 => self.handle_digit(7, &mut effects),
+                SessionKey::Digit9 => self.handle_digit(8, &mut effects),
+                SessionKey::Escape => {
+                    if self.loadout_open {
+                        self.loadout_open = false;
+                    } else if self.progress_panel != ProgressPanelKind::None {
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.confirm_repair_all = false;
+                    } else {
+                        self.mode = ScreenMode::Region;
+                    }
+                }
+                _ => {}
+            },
+            ScreenMode::Playing => match key {
+                SessionKey::KeyX | SessionKey::Space | SessionKey::Digit6
+                    if self.state.defeat
+                        && !self.paused
+                        && !self.show_help
+                        && !self.loadout_open
+                        && self.progress_panel == ProgressPanelKind::None =>
+                {
+                    if try_resurrect_on_defeat(&mut self.state, &mut self.progress) {
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+                SessionKey::KeyX
+                    if !self.paused
+                        && !self.show_help
+                        && !self.loadout_open
+                        && self.held_keys.contains(&SessionKey::ArrowUp) =>
+                {
+                    self.cmd_upslash_timer = 0.08;
+                }
+                SessionKey::Tab
+                    if !self.paused
+                        && !self.show_help
+                        && !self.state.victory
+                        && !self.state.defeat
+                        && !self.state.post_clear =>
+                {
+                    self.map_mode = self.map_mode.toggle();
+                }
+                SessionKey::KeyP => self.paused = !self.paused,
+                SessionKey::F1 => self.show_help = !self.show_help,
+                SessionKey::Escape => {
+                    self.show_help = false;
+                    self.loadout_open = false;
+                    self.progress_panel = ProgressPanelKind::None;
+                    self.confirm_repair_all = false;
+                }
+                SessionKey::F3 => {
+                    let st = self.state.stage_id.clone();
+                    let seed = self.state.seed;
+                    self.restart_run(&st, seed);
+                }
+                SessionKey::F4 => {
+                    self.loadout_open = false;
+                    self.progress_panel = ProgressPanelKind::None;
+                    self.town = TownMotion::return_from_dungeon();
+                    self.mode = ScreenMode::Town;
+                }
+                SessionKey::KeyN => {
+                    let st = self.state.stage_id.clone();
+                    let next_seed = self.state.seed.wrapping_add(1);
+                    self.restart_run(&st, next_seed);
+                }
+                SessionKey::Digit1 => self.handle_digit(0, &mut effects),
+                SessionKey::Digit2 => self.handle_digit(1, &mut effects),
+                SessionKey::Digit3 => self.handle_digit(2, &mut effects),
+                SessionKey::Digit4 => self.handle_digit(3, &mut effects),
+                SessionKey::Digit5 => self.handle_digit(4, &mut effects),
+                SessionKey::Digit6 => self.handle_digit(5, &mut effects),
+                SessionKey::Digit7 => self.handle_digit(6, &mut effects),
+                SessionKey::Digit8 => self.handle_digit(7, &mut effects),
+                SessionKey::Digit9 => self.handle_digit(8, &mut effects),
+                SessionKey::KeyI => self.toggle_progress_panel(ProgressPanelKind::Bag),
+                SessionKey::KeyK => self.toggle_progress_panel(ProgressPanelKind::Equip),
+                SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
+                SessionKey::KeyU if self.state.post_clear => {
+                    self.toggle_progress_panel(ProgressPanelKind::Shop)
+                }
+                SessionKey::KeyB => self.toggle_loadout_panel(),
+                SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
+                SessionKey::ArrowLeft if self.loadout_open => {
+                    self.cycle_loadout_skill(-1, &mut effects)
+                }
+                SessionKey::ArrowRight if self.loadout_open => {
+                    self.cycle_loadout_skill(1, &mut effects)
+                }
+                SessionKey::Enter | SessionKey::Space
+                    if self.state.victory && !self.state.post_clear =>
+                {
+                    core_rs::resume_after_clear(&mut self.state);
+                }
+                _ => {}
+            },
+        }
+        effects
+    }
+
+    /// Advance one deterministic logic tick (`dt` seconds).
+    pub fn tick(&mut self, dt: f64) -> Vec<SessionEffect> {
+        let mut effects = Vec::new();
+        effects.push(SessionEffect::SyncAmbient(ambient_for_scene(
+            self.mode == ScreenMode::Playing,
+            &self.state.stage_id,
+        )));
+
+        match self.mode {
+            ScreenMode::Title => {
+                step_attract(&mut self.attract, Some(dt));
+                effects.push(SessionEffect::SyncTrack(track_for(None, None, None, true)));
+            }
+            ScreenMode::Region => {
+                effects.push(SessionEffect::SyncTrack(track_for(None, None, None, true)));
+            }
+            ScreenMode::Town => {
+                effects.push(SessionEffect::SyncBgmFile(self.town.zone.bgm_path()));
+                self.town_time += dt;
+                if let Some((_, ref mut ttl)) = self.active_hint {
+                    *ttl -= dt;
+                    if *ttl <= 0.0 {
+                        self.active_hint = None;
+                    }
+                }
+                if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
+                    self.town.moving = false;
+                    self.town.walk = 0.0;
+                    return effects;
+                }
+                let dx = i32::from(self.held_keys.contains(&SessionKey::ArrowRight))
+                    - i32::from(self.held_keys.contains(&SessionKey::ArrowLeft));
+                let dz = i32::from(self.held_keys.contains(&SessionKey::ArrowUp))
+                    - i32::from(self.held_keys.contains(&SessionKey::ArrowDown));
+                if step_town_motion(&mut self.town, dx, dz, dt) == TownStepEvent::OpenRegion {
+                    self.mode = ScreenMode::Region;
+                }
+            }
+            ScreenMode::Playing => {
+                let boss_cell = self.state.dungeon.as_ref().map(|d| d.boss);
+                effects.push(SessionEffect::SyncTrack(track_for(
+                    Some(self.state.cell),
+                    boss_cell,
+                    Some(&self.state.stage_id),
+                    false,
+                )));
+                if !self.paused && !self.show_help && !self.loadout_open {
+                    self.cmd_upslash_timer = (self.cmd_upslash_timer - dt).max(0.0);
+                    let inp = self.current_input();
+                    step_core(&mut self.state, &inp, Some(dt));
+                    let sounds = drain_sounds(&mut self.state);
+                    if !sounds.is_empty() {
+                        effects.push(SessionEffect::PlaySounds(sounds));
+                    }
+
+                    self.drain_and_apply_run_events();
+
+                    if let Some((_, ref mut ttl)) = self.active_hint {
+                        *ttl -= dt;
+                        if *ttl <= 0.0 {
+                            self.active_hint = None;
+                        }
+                    }
+                    if self.active_hint.is_none() {
+                        if let Some(sel) = hints_rs::select(&self.state, &self.seen_hints) {
+                            self.seen_hints.insert(sel.id.to_string());
+                            self.active_hint = Some((sel.text.to_string(), sel.life));
+                        }
+                    }
+
+                    if self.state.victory && !self.recorded_finish {
+                        self.recorded_finish = true;
+                        let res = record_for_difficulty(
+                            &self.records,
+                            &RunInput {
+                                stage: Some(&self.state.stage_id),
+                                seed: Some(self.state.seed),
+                                seconds: self.state.time,
+                                level: self.state.player.level,
+                                updated_at: None,
+                            },
+                            self.state.difficulty.as_u8(),
+                        );
+                        self.records = res.store;
+                        progress_rs::record_stage_difficulty_clear(
+                            &mut self.progress,
+                            &self.state.stage_id,
+                            self.state.difficulty.as_u8(),
+                        );
+                        self.reward =
+                            create_reward(Some(self.state.seed), Some(&self.state.stage_id));
+                        effects.push(SessionEffect::Save);
+                    }
+
+                    let mut chest_opened = false;
+                    if let Some(ref mut rw) = self.reward {
+                        let prev_phase = rw.phase;
+                        step_reward(rw, dt);
+                        chest_opened = should_play_chest_open_sfx(prev_phase, rw.phase);
+                    }
+                    if chest_opened {
+                        self.push_reward_open_sfx(&mut effects);
+                    }
+                    self.claim_reward_prize(&mut effects);
+                    if self.reward.as_ref().is_some_and(|rw| {
+                        reward_rs::snapshot(rw).phase == reward_rs::RewardPhase::Done
+                    }) && self.state.victory
+                        && !self.state.post_clear
+                    {
+                        core_rs::resume_after_clear(&mut self.state);
+                    }
+                }
+            }
+        }
+        effects
+    }
+
+    pub fn sync_equipment_to_player(&mut self) {
+        let eq = progress_rs::effective_equipment_stats(&self.progress);
+        apply_equipment_loadout(
+            &mut self.state.player,
+            &EquipmentLoadout {
+                phys_atk: eq.phys_atk,
+                mag_atk: eq.mag_atk,
+                phys_def: eq.phys_def,
+                atk_speed_mult: eq.atk_speed_mult,
+                bonus_hp: eq.bonus_hp,
+                bonus_mp: eq.bonus_mp,
+                weapon_kind: eq.weapon_kind.as_str(),
+            },
+        );
+    }
+
+    fn drain_and_apply_run_events(&mut self) {
+        let stage_id = self.state.stage_id.clone();
+        let events = drain_run_events(&mut self.state);
+        let mut need_sync_equip = false;
+        for ev in events {
+            match ev {
+                RunEvent::EnemyKilled { enemy_type } => {
+                    note_stage_kill(&mut self.progress, &stage_id, &enemy_type, 1);
+                }
+                RunEvent::LootCollected { item_name, gold } => {
+                    note_loot_collected(&mut self.progress, &item_name, gold);
+                }
+                RunEvent::GoldCollected { gold } => {
+                    note_gold_collected(&mut self.progress, gold);
+                }
+                RunEvent::BreakableDestroyed => {
+                    note_break(&mut self.progress, 1);
+                }
+                RunEvent::SwingLanded => {
+                    if self.wear_tracker.note_swing_landed(&mut self.progress) {
+                        need_sync_equip = true;
+                        self.active_hint = Some((
+                            "武器耐久归 0，属性暂时失效，请找德利拉或火罐修理！".to_string(),
+                            3.0,
+                        ));
+                    }
+                }
+                RunEvent::PlayerHitTaken => {
+                    if self.wear_tracker.note_hit_taken(&mut self.progress) {
+                        need_sync_equip = true;
+                        self.active_hint = Some((
+                            "防具耐久归 0，属性暂时失效，请找德利拉或火罐修理！".to_string(),
+                            3.0,
+                        ));
+                    }
+                }
+            }
+        }
+        if need_sync_equip {
+            self.sync_equipment_to_player();
+        }
+    }
+
+    fn clamp_region_difficulty(&mut self) {
+        let max_d = progress_rs::max_unlocked_difficulty(&self.progress, &self.region_selected);
+        if self.region_difficulty.as_u8() > max_d {
+            self.region_difficulty = StageDifficulty::from_u8(max_d);
+        }
+    }
+
+    /// Select a stage on 地区地图, clamping 四档难度 to its unlocked tier (ADR-0075).
+    /// When `enter_if_already_selected` is true (mouse click), clicking the active stage enters it.
+    pub fn select_region_stage(&mut self, stage_id: &str, enter_if_already_selected: bool) {
+        if !progress_rs::is_stage_unlocked(&self.progress, stage_id, self.test_mode) {
+            self.active_hint = Some((
+                "需先通关前置关卡普通级解锁，或在标题页勾选测试版本".to_string(),
+                2.4,
+            ));
+            return;
+        }
+        if enter_if_already_selected && self.region_selected == stage_id {
+            self.restart_run(stage_id, DEFAULT_SEED);
+        } else {
+            self.region_selected = stage_id.to_string();
+            self.clamp_region_difficulty();
+        }
+    }
+
+    fn step_region_stage(&mut self, delta: isize) {
+        let unlocked: Vec<&str> = progress_rs::PLAYABLE_STAGES
+            .iter()
+            .copied()
+            .filter(|id| progress_rs::is_stage_unlocked(&self.progress, id, self.test_mode))
+            .collect();
+        if unlocked.is_empty() {
+            return;
+        }
+        let cur = unlocked
+            .iter()
+            .position(|&s| s == self.region_selected)
+            .unwrap_or(0) as isize;
+        let next = (cur + delta).rem_euclid(unlocked.len() as isize) as usize;
+        self.region_selected = unlocked[next].to_string();
+        self.clamp_region_difficulty();
+    }
+
+    fn step_region_difficulty(&mut self, delta: i8) {
+        if delta < 0 {
+            self.region_difficulty = self.region_difficulty.prev();
+            return;
+        }
+        let max_d = progress_rs::max_unlocked_difficulty(&self.progress, &self.region_selected);
+        let next = self.region_difficulty.next();
+        if next.as_u8() <= max_d {
+            self.region_difficulty = next;
+        } else {
+            self.active_hint = Some((
+                format!(
+                    "需先通关{}解锁{}",
+                    self.region_difficulty.label_zh(),
+                    next.label_zh()
+                ),
+                2.0,
+            ));
+        }
+    }
+
+    fn enter_selected_stage(&mut self) {
+        let st = self.region_selected.clone();
+        if progress_rs::is_stage_unlocked(&self.progress, &st, self.test_mode) {
+            self.restart_run(&st, DEFAULT_SEED);
+        }
+    }
+
+    pub fn restart_run(&mut self, stage_id: &str, seed: u32) {
+        let max_d = progress_rs::max_unlocked_difficulty(&self.progress, stage_id);
+        let diff = StageDifficulty::from_u8(self.region_difficulty.as_u8().min(max_d));
+        self.region_difficulty = diff;
+        self.state = create_state(&CreateStateOptions {
+            seed: Some(seed),
+            stage: Some(stage_id),
+            difficulty: diff,
+            reference_profile: true,
+            ..Default::default()
+        });
+        self.state.player.name = Some(self.player_name.clone());
+        self.sync_equipment_to_player();
+        self.reward = None;
+        self.paused = false;
+        self.show_help = false;
+        self.loadout_open = false;
+        self.progress_panel = ProgressPanelKind::None;
+        self.confirm_repair_all = false;
+        self.map_mode = MapMode::Radar;
+        self.seen_hints.clear();
+        self.active_hint = None;
+        self.recorded_finish = false;
+        self.wear_tracker.reset();
+        self.mode = ScreenMode::Playing;
+    }
+
+    fn toggle_progress_panel(&mut self, kind: ProgressPanelKind) {
+        self.loadout_open = false;
+        self.confirm_repair_all = false;
+        self.progress_panel = if self.progress_panel == kind {
+            ProgressPanelKind::None
+        } else {
+            kind
+        };
+    }
+
+    fn toggle_loadout_panel(&mut self) {
+        self.progress_panel = ProgressPanelKind::None;
+        self.confirm_repair_all = false;
+        self.loadout_open = !self.loadout_open;
+    }
+
+    fn apply_panel_action(&mut self, action: PanelAction, effects: &mut Vec<SessionEffect>) {
+        match action {
+            PanelAction::Close => {
+                self.loadout_open = false;
+                self.progress_panel = ProgressPanelKind::None;
+                self.confirm_repair_all = false;
+            }
+            PanelAction::InteractSlot(idx) => {
+                self.confirm_repair_all = false;
+                self.interact_panel_slot(idx, effects);
+                self.sync_equipment_to_player();
+            }
+            PanelAction::SalvageFirst => {
+                self.confirm_repair_all = false;
+                self.salvage_first_equipment(effects);
+            }
+            PanelAction::SelectBagTab(tab) => {
+                self.bag_tab = tab.min(3);
+                self.confirm_repair_all = false;
+            }
+            PanelAction::RepairAll => {
+                let needed = progress_rs::repair_all_cost(&self.progress);
+                if needed == 0 {
+                    self.confirm_repair_all = false;
+                    self.active_hint = Some(("缺少需要修理的装备".to_string(), 2.0));
+                } else if self.progress.gold < needed {
+                    self.confirm_repair_all = false;
+                    self.active_hint = Some((format!("金币不足，全部修理需要 {needed} 金币"), 2.0));
+                } else if !self.confirm_repair_all {
+                    self.confirm_repair_all = true;
+                    self.active_hint = Some((
+                        format!("再次点击[确认修?]花费 {needed} 金币修理全部装备"),
+                        3.0,
+                    ));
+                } else {
+                    self.confirm_repair_all = false;
+                    if let Some(cost) = progress_rs::repair_all(&mut self.progress) {
+                        self.sync_equipment_to_player();
+                        self.active_hint = Some((format!("全部装备已修理，花费 {cost} 金币"), 2.2));
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
+            PanelAction::SellBagSlot(idx) => {
+                self.confirm_repair_all = false;
+                if let Some(id) = render_rs::resolve_sell_bag_slot(&self.progress, idx) {
+                    let name = progress_rs::item_spec(&id).map(|s| s.name).unwrap_or(&id);
+                    if let Some(gold) = progress_rs::sell_item(&mut self.progress, &id) {
+                        self.active_hint = Some((format!("已出售 {name}，获得 {gold} 金币"), 2.2));
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
+            PanelAction::RepairEquipSlot(idx) => {
+                self.confirm_repair_all = false;
+                if let Some(&slot) = progress_rs::EQUIP_SLOTS.get(idx) {
+                    let cost = progress_rs::repair_cost_slot(&self.progress, slot);
+                    if cost == 0 {
+                        self.active_hint = Some(("该部位耐久已满，无需修理".to_string(), 1.8));
+                    } else if let Some(paid) = progress_rs::repair_slot(&mut self.progress, slot) {
+                        self.sync_equipment_to_player();
+                        self.active_hint = Some((format!("单件修理完成，花费 {paid} 金币"), 2.2));
+                        effects.push(SessionEffect::Save);
+                    } else {
+                        self.active_hint =
+                            Some((format!("金币不足，单件修理需要 {cost} 金币"), 2.0));
+                    }
+                }
+            }
+            PanelAction::BuyDanjiPot => {
+                self.confirm_repair_all = false;
+                let pot_seed = self
+                    .state
+                    .seed
+                    .wrapping_add(self.progress.gold)
+                    .wrapping_add(self.records.runs);
+                if let Some(item_id) = progress_rs::buy_danji_pot(&mut self.progress, pot_seed) {
+                    let name = progress_rs::item_spec(item_id)
+                        .map(|s| s.name)
+                        .unwrap_or(item_id);
+                    self.active_hint = Some((format!("火罐开出装备：{name}！"), 2.5));
+                    effects.push(SessionEffect::Save);
+                } else {
+                    self.active_hint = Some((
+                        format!(
+                            "金币不足，购买罐子需要 {} 金币",
+                            progress_rs::DANJI_POT_PRICE
+                        ),
+                        2.0,
+                    ));
+                }
+            }
+            PanelAction::DanjiDialog => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::None;
+                self.active_hint = Some((format!("火罐：「{}」", render_rs::DANJI_GREETING), 3.0));
+            }
+            PanelAction::DanjiOpenShop => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::Shop;
+            }
+            PanelAction::DanjiOpenQuest => {
+                self.confirm_repair_all = false;
+                self.progress_panel = ProgressPanelKind::Quest;
+            }
+            PanelAction::SelectLoadoutSlot(slot) => {
+                if slot < 6 {
+                    self.loadout_slot = slot;
+                }
+            }
+            PanelAction::AssignLoadoutSkill(skill_idx) => {
+                if let Some(skill_id) = TABLES.skill_order.get(skill_idx) {
+                    self.loadout = loadout_rs::assign(
+                        &self.loadout,
+                        self.loadout_slot,
+                        Some(skill_id.as_str()),
+                    );
+                    effects.push(SessionEffect::Save);
+                }
+            }
+            PanelAction::CycleLoadoutSkill(delta) => self.cycle_loadout_skill(delta, effects),
+        }
+    }
+
+    fn cycle_loadout_skill(&mut self, delta: isize, effects: &mut Vec<SessionEffect>) {
+        let order = &TABLES.skill_order;
+        if order.is_empty() {
+            return;
+        }
+        let cur = self
+            .loadout
+            .get(self.loadout_slot)
+            .and_then(|s| s.as_deref());
+        let cur_idx = cur
+            .and_then(|id| order.iter().position(|s| s == id))
+            .unwrap_or(0) as isize;
+        let len = order.len() as isize;
+        let next_idx = (cur_idx + delta).rem_euclid(len) as usize;
+        let next_id = order[next_idx].as_str();
+        self.loadout = loadout_rs::assign(&self.loadout, self.loadout_slot, Some(next_id));
+        effects.push(SessionEffect::Save);
+    }
+
+    fn salvage_first_equipment(&mut self, effects: &mut Vec<SessionEffect>) {
+        if self.progress_panel != ProgressPanelKind::Bag {
+            return;
+        }
+        let target_id = self
+            .progress
+            .items
+            .iter()
+            .find(|(id, &cnt)| {
+                cnt > 0
+                    && progress_rs::item_spec(id)
+                        .is_some_and(|sp| sp.category == progress_rs::ItemCategory::Equipment)
+            })
+            .map(|(id, _)| id.clone());
+        if let Some(id) = target_id {
+            if progress_rs::salvage(&mut self.progress, &id).is_some() {
+                effects.push(SessionEffect::Save);
+            }
+        }
+    }
+
+    fn push_reward_open_sfx(&self, effects: &mut Vec<SessionEffect>) {
+        effects.push(SessionEffect::PlaySounds(vec![SoundEvent {
+            kind: "rewardOpen".to_string(),
+            x: self.state.player.x,
+            z: self.state.player.z,
+            t: self.state.time,
+            enemy_type: None,
+            attack_kind: None,
+            skill_id: None,
+            stage: None,
+            native_object: None,
+            enemy_id: None,
+        }]));
+    }
+
+    fn claim_reward_prize(&mut self, effects: &mut Vec<SessionEffect>) {
+        let prize = self.reward.as_mut().and_then(take_prize);
+        if let Some(prize) = prize {
+            self.push_reward_open_sfx(effects);
+            progress_rs::add_item(&mut self.progress, &prize.item_id, 1);
+            progress_rs::add_gold(&mut self.progress, i64::from(prize.gold));
+            effects.push(SessionEffect::Save);
+        }
+    }
+
+    fn handle_digit(&mut self, idx: usize, effects: &mut Vec<SessionEffect>) {
+        if self.mode == ScreenMode::Playing && self.state.victory && !self.state.post_clear {
+            if let Some(ref mut rw) = self.reward {
+                if idx < 4 && pick_reward(rw, idx) {
+                    self.claim_reward_prize(effects);
+                }
+                return;
+            }
+        }
+        if self.loadout_open {
+            if idx < 6 {
+                self.loadout_slot = idx;
+            }
+            return;
+        }
+        if self.mode == ScreenMode::Playing
+            && self.progress_panel == ProgressPanelKind::None
+            && !self.paused
+            && !self.show_help
+            && idx < 6
+        {
+            if try_use_consumable_slot(&mut self.state, &mut self.progress, idx) {
+                effects.push(SessionEffect::Save);
+            }
+            return;
+        }
+        self.interact_panel_slot(idx, effects);
+        self.sync_equipment_to_player();
+    }
+
+    fn interact_panel_slot(&mut self, slot_idx: usize, effects: &mut Vec<SessionEffect>) {
+        let Some(target) = render_rs::resolve_panel_slot(
+            self.progress_panel,
+            &self.progress,
+            self.bag_tab,
+            slot_idx,
+        ) else {
+            return;
+        };
+        match target {
+            render_rs::PanelSlotTarget::BagItem(id) => {
+                if id == "resurrectCoin" {
+                    return;
+                }
+                if let Some(eff) = progress_rs::use_item(&mut self.progress, &id) {
+                    if self.mode == ScreenMode::Playing && !self.state.defeat {
+                        self.state.player.hp = (self.state.player.hp + f64::from(eff.hp))
+                            .min(self.state.player.max_hp);
+                        self.state.player.mp = (self.state.player.mp + f64::from(eff.mp))
+                            .min(self.state.player.max_mp);
+                    }
+                    effects.push(SessionEffect::Save);
+                } else if progress_rs::equip(
+                    &mut self.progress,
+                    &id,
+                    "berserker",
+                    self.state.player.level.max(1),
+                ) {
+                    effects.push(SessionEffect::Save);
+                }
+            }
+            render_rs::PanelSlotTarget::Quest(quest_id) => {
+                let Some(q) = progress_rs::quest_spec(quest_id) else {
+                    return;
+                };
+                if progress_rs::accept(&mut self.progress, q.id) {
+                    progress_rs::sync_collect_quests(&mut self.progress);
+                    self.active_hint = Some((format!("已接受任务：{}", q.title), 2.2));
+                    effects.push(SessionEffect::Save);
+                } else {
+                    let reward = if q.id == "repairMagicCircle" {
+                        progress_rs::turn_in_sharan_quest(&mut self.progress)
+                    } else {
+                        progress_rs::turn_in(&mut self.progress, q.id)
+                    };
+                    if let Some(rw) = reward {
+                        let leveled = core_rs::combat::grant_xp(&mut self.state, rw.xp);
+                        if leveled > 0 {
+                            self.sync_equipment_to_player();
+                        }
+                        self.active_hint = Some((
+                            format!("完成[{}]！获得 {} 经验 / {} 金币", q.title, rw.xp, rw.gold),
+                            2.8,
+                        ));
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
+            render_rs::PanelSlotTarget::EquipSlot(slot) => {
+                if progress_rs::unequip(&mut self.progress, slot) {
+                    effects.push(SessionEffect::Save);
+                }
+            }
+            render_rs::PanelSlotTarget::ShopItem(item_id) => {
+                let Some(it) = progress_rs::item_spec(item_id) else {
+                    return;
+                };
+                if self.progress.gold >= it.price {
+                    progress_rs::add_gold(&mut self.progress, -i64::from(it.price));
+                    progress_rs::add_item(&mut self.progress, it.id, 1);
+                    effects.push(SessionEffect::Save);
+                }
+            }
+        }
+    }
+
+    fn current_input(&self) -> Input {
+        let mut inp = Input {
+            left: self.held_keys.contains(&SessionKey::ArrowLeft),
+            right: self.held_keys.contains(&SessionKey::ArrowRight),
+            up: self.held_keys.contains(&SessionKey::ArrowUp),
+            down: self.held_keys.contains(&SessionKey::ArrowDown),
+            jump: self.held_keys.contains(&SessionKey::KeyC)
+                || self.held_keys.contains(&SessionKey::Space),
+            attack: self.held_keys.contains(&SessionKey::KeyX),
+            skills: [false; 20],
+        };
+        let slot_keys = [
+            SessionKey::KeyA,
+            SessionKey::KeyS,
+            SessionKey::KeyD,
+            SessionKey::KeyF,
+            SessionKey::KeyG,
+            SessionKey::KeyH,
+        ];
+        for (i, key) in slot_keys.iter().enumerate() {
+            if self.held_keys.contains(key) {
+                if let Some(Some(sid)) = self.loadout.get(i) {
+                    inp.set_skill(sid, true);
+                }
+            }
+        }
+        if self.held_keys.contains(&SessionKey::KeyZ) || self.cmd_upslash_timer > 0.0 {
+            inp.set_skill("upSlash", true);
+            if self.cmd_upslash_timer > 0.0 {
+                inp.attack = false;
+            }
+        }
+        if self.held_keys.contains(&SessionKey::KeyV) {
+            inp.set_skill("hellbenter", true);
+        }
+        inp
+    }
+}
+
+pub fn try_resurrect_on_defeat(state: &mut State, progress: &mut ProgressProfile) -> bool {
+    if !state.defeat && !state.player.dead {
+        return false;
+    }
+    if progress_rs::consumable_count(progress, "resurrectCoin") == 0 {
+        return false;
+    }
+    if core_rs::combat::resurrect_player(state) {
+        progress_rs::consume_resurrect_coin(progress);
+        return true;
+    }
+    false
+}
+
+pub fn try_use_consumable_slot(
+    state: &mut State,
+    progress: &mut ProgressProfile,
+    slot_idx: usize,
+) -> bool {
+    let Some(&Some(item_id)) = progress_rs::CONSUMABLE_QUICKBAR_SLOTS.get(slot_idx) else {
+        return false;
+    };
+    if item_id == "resurrectCoin" {
+        return try_resurrect_on_defeat(state, progress);
+    }
+    if state.defeat || state.player.dead {
+        return false;
+    }
+    if state.player.consumable_cooldowns[slot_idx] > 0.0 {
+        return false;
+    }
+    if progress_rs::consumable_count(progress, item_id) == 0 {
+        return false;
+    }
+    let Some(spec) = progress_rs::item_spec(item_id) else {
+        return false;
+    };
+    if core_rs::combat::apply_consumable_effect(
+        state,
+        slot_idx,
+        spec.name,
+        f64::from(spec.hp),
+        f64::from(spec.mp),
+    ) {
+        progress_rs::use_item(progress, item_id);
+        return true;
+    }
+    false
+}
+
+pub fn should_play_chest_open_sfx(
+    prev: reward_rs::RewardPhase,
+    next: reward_rs::RewardPhase,
+) -> bool {
+    prev == reward_rs::RewardPhase::Chest && next == reward_rs::RewardPhase::Cards
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_alt_enter_fullscreen_toggle_detection() {
+        let mut held = HashSet::new();
+        assert!(!is_fullscreen_toggle(SessionKey::Enter, &held));
+
+        held.insert(SessionKey::AltLeft);
+        assert!(is_fullscreen_toggle(SessionKey::Enter, &held));
+        assert!(is_fullscreen_toggle(SessionKey::NumpadEnter, &held));
+        assert!(!is_fullscreen_toggle(SessionKey::Space, &held));
+
+        held.clear();
+        held.insert(SessionKey::AltRight);
+        assert!(is_fullscreen_toggle(SessionKey::Enter, &held));
+    }
+
+    #[test]
+    fn test_title_to_town_to_region_to_dungeon_flow() {
+        let mut session = GameSession::default_headless();
+        assert_eq!(session.mode, ScreenMode::Title);
+
+        // Press Space on title -> enters 赫顿玛尔 SeriaRoom
+        let _ = session.on_key(SessionKey::Space, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        let effs = session.tick(DT);
+        assert!(effs
+            .iter()
+            .any(|e| matches!(e, SessionEffect::SyncBgmFile("assets/music/gate_new.ogg"))));
+
+        // Escape in town -> opens 地区地图
+        let _ = session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Region);
+
+        // Enter in region -> starts default 关卡
+        let _ = session.on_key(SessionKey::Enter, true);
+        assert_eq!(session.mode, ScreenMode::Playing);
+        assert_eq!(session.state.stage_id, DEFAULT_STAGE);
+    }
+
+    #[test]
+    fn test_quest_turn_in_grants_xp_and_triggers_level_up() {
+        let mut session = GameSession::default_headless();
+        session.mode = ScreenMode::Town;
+        session.state.player.level = 1;
+        session.state.player.xp = 0;
+
+        // Open quest panel and accept quest 0 ("cleanMirkwood", reward 60 XP)
+        let _ = session.on_key(SessionKey::KeyL, true);
+        assert_eq!(session.progress_panel, ProgressPanelKind::Quest);
+        let effs = session.on_key(SessionKey::Digit1, true);
+        assert!(effs.contains(&SessionEffect::Save));
+
+        // Fulfill quest goal (QUESTS[0] = "main", clear "mirkwooddeep") and turn in via Digit1
+        progress_rs::note_clear(&mut session.progress, "mirkwooddeep");
+        let before_level = session.state.player.level;
+        // Ensure XP threshold will be crossed by quest reward
+        session.state.player.xp = session.state.player.xp_to_next.saturating_sub(1);
+        let effs = session.on_key(SessionKey::Digit1, true);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert!(
+            session.state.player.level > before_level,
+            "quest turn-in must route through grant_xp and trigger level-up"
+        );
+    }
+
+    #[test]
+    fn test_keyboard_digit_equip_and_unequip_syncs_player_stats() {
+        let mut session = GameSession::default_headless();
+        session.mode = ScreenMode::Town;
+        session.state.player.level = 10;
+        progress_rs::add_item(&mut session.progress, "ironGreatsword", 1);
+
+        // Open bag (tab 0 = Equipment), find ironGreatsword slot index
+        let _ = session.on_key(SessionKey::KeyI, true);
+        assert_eq!(session.progress_panel, ProgressPanelKind::Bag);
+        let entries = render_rs::bag_entries_for_tab(&session.progress, 0);
+        let slot_idx = entries
+            .iter()
+            .position(|(id, _)| *id == "ironGreatsword")
+            .expect("ironGreatsword in equipment tab");
+        assert!(slot_idx < 9);
+
+        let digit_keys = [
+            SessionKey::Digit1,
+            SessionKey::Digit2,
+            SessionKey::Digit3,
+            SessionKey::Digit4,
+            SessionKey::Digit5,
+            SessionKey::Digit6,
+            SessionKey::Digit7,
+            SessionKey::Digit8,
+            SessionKey::Digit9,
+        ];
+        let effs = session.on_key(digit_keys[slot_idx], true);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(
+            session.state.player.weapon_kind, "greatsword",
+            "keyboard digit equip must sync weapon_kind onto player"
+        );
+        assert!(session.state.player.equip_attack_bonus > 0.0);
+
+        // Open equip panel and unequip weapon (slot 0) via Digit1
+        let _ = session.on_key(SessionKey::KeyK, true);
+        let effs = session.on_key(SessionKey::Digit1, true);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(
+            session.state.player.weapon_kind, "katana",
+            "keyboard digit unequip must reset weapon_kind back to default"
+        );
+    }
+
+    #[test]
+    fn test_region_stage_unlock_and_difficulty_clamping_unified() {
+        let mut session = GameSession::default_headless();
+        session.mode = ScreenMode::Region;
+        assert_eq!(session.region_selected, "mirkwood");
+        assert_eq!(session.region_difficulty, StageDifficulty::Normal);
+
+        // Locked stage rejects selection with hint
+        session.select_region_stage("sunderland", true);
+        assert_eq!(session.region_selected, "mirkwood");
+        assert!(session.active_hint.is_some());
+
+        // Stepping difficulty right while only Normal is unlocked stays clamped & shows hint
+        let _ = session.on_key(SessionKey::ArrowRight, true);
+        assert_eq!(session.region_difficulty, StageDifficulty::Normal);
+        assert!(session.active_hint.is_some());
+
+        // Clear mirkwood Normal -> unlocks mirkwood Expert AND mirkwooddeep Normal
+        progress_rs::record_stage_difficulty_clear(&mut session.progress, "mirkwood", 1);
+        let _ = session.on_key(SessionKey::ArrowRight, true);
+        assert_eq!(session.region_difficulty, StageDifficulty::Expert);
+
+        // Switching to mirkwooddeep (only Normal unlocked) clamps Expert -> Normal
+        let _ = session.on_key(SessionKey::ArrowDown, true);
+        assert_eq!(session.region_selected, "mirkwooddeep");
+        assert_eq!(session.region_difficulty, StageDifficulty::Normal);
+    }
+
+    #[test]
+    fn test_victory_records_single_difficulty_key_without_double_runs() {
+        let mut session = GameSession::default_headless();
+        // Unlock Master (tier 2) on mirkwood so restart_run keeps it
+        progress_rs::record_stage_difficulty_clear(&mut session.progress, "mirkwood", 1);
+        session.region_difficulty = StageDifficulty::Expert;
+        session.restart_run("mirkwood", 777);
+        assert_eq!(session.state.difficulty, StageDifficulty::Expert);
+
+        let prev_runs = session.records.runs;
+        session.state.time = 42.5;
+        session.state.victory = true;
+
+        let effs = session.tick(DT);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(
+            session.records.runs,
+            prev_runs + 1,
+            "victory must increment runs exactly once"
+        );
+        let expected_key =
+            records_rs::key_for_difficulty(Some("mirkwood"), StageDifficulty::Expert.as_u8(), 777);
+        assert!(
+            session.records.seeds.contains_key(&expected_key),
+            "victory must write canonical record_for_difficulty key: {expected_key}"
+        );
+        assert!(
+            !session
+                .records
+                .seeds
+                .keys()
+                .any(|k| k.contains("mirkwoodd2")),
+            "must not fabricate legacy 'stage+d+tier' keys"
+        );
+        assert!(session.reward.is_some());
+    }
+
+    #[test]
+    fn test_run_events_apply_loot_and_gold_without_regranting_previous_item() {
+        let mut session = GameSession::default_headless();
+        session.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        let initial_gold = session.progress.gold;
+        let initial_mat = session.progress.items.get("material").copied().unwrap_or(0);
+        let initial_hp = session.progress.items.get("hpPotion").copied().unwrap_or(0);
+
+        let drop1 = core_rs::types::Pickup {
+            kind: "loot".to_string(),
+            name: "生锈的铁片".to_string(),
+            tone: "white".to_string(),
+            gold: 44,
+            exp: 0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            radius: 0.0,
+            value: 0.0,
+            life: 10.0,
+            from_x: 0.0,
+            from_y: 0.0,
+            from_z: 0.0,
+            progress: 0.0,
+            trail: Vec::new(),
+        };
+        let drop2 = core_rs::types::Pickup {
+            kind: "loot".to_string(),
+            name: "诺顿的新手HP药剂".to_string(),
+            tone: "cyan".to_string(),
+            gold: 65,
+            exp: 0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            radius: 0.0,
+            value: 0.0,
+            life: 10.0,
+            from_x: 0.0,
+            from_y: 0.0,
+            from_z: 0.0,
+            progress: 0.0,
+            trail: Vec::new(),
+        };
+        let gold_drop = core_rs::types::Pickup {
+            kind: "gold".to_string(),
+            name: "金币".to_string(),
+            tone: "gold".to_string(),
+            gold: 35,
+            exp: 0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            radius: 0.0,
+            value: 0.0,
+            life: 10.0,
+            from_x: 0.0,
+            from_y: 0.0,
+            from_z: 0.0,
+            progress: 0.0,
+            trail: Vec::new(),
+        };
+        core_rs::combat::collect_loot(&mut session.state, &drop1);
+        core_rs::combat::collect_loot(&mut session.state, &drop2);
+        core_rs::combat::collect_gold(&mut session.state, &gold_drop);
+
+        session.drain_and_apply_run_events();
+
+        assert_eq!(session.progress.gold, initial_gold + 144);
+        assert_eq!(
+            session.progress.items.get("material").copied().unwrap_or(0),
+            initial_mat + 1
+        );
+        assert_eq!(
+            session.progress.items.get("hpPotion").copied().unwrap_or(0),
+            initial_hp + 1,
+            "collect_gold must never re-grant the previous loot item"
+        );
+        // Draining again with no new events is a no-op
+        session.drain_and_apply_run_events();
+        assert_eq!(session.progress.gold, initial_gold + 144);
+    }
+
+    #[test]
+    fn test_consumable_quickbar_usage_stack_decrement_and_cooldown() {
+        let mut progress = progress_rs::defaults();
+        let mut state = create_state(&CreateStateOptions {
+            stage: Some(DEFAULT_STAGE),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.player.hp = (state.player.max_hp - 60.0).max(1.0);
+        state.player.mp = (state.player.max_mp - 50.0).max(0.0);
+        let hp0 = state.player.hp;
+        let mp0 = state.player.mp;
+
+        assert!(try_use_consumable_slot(&mut state, &mut progress, 0));
+        assert_eq!(progress_rs::consumable_count(&progress, "hpPotion"), 4);
+        assert!((state.player.hp - (hp0 + 40.0).min(state.player.max_hp)).abs() < 1e-6);
+
+        assert!(!try_use_consumable_slot(&mut state, &mut progress, 0));
+        assert_eq!(progress_rs::consumable_count(&progress, "hpPotion"), 4);
+
+        assert!(try_use_consumable_slot(&mut state, &mut progress, 1));
+        assert_eq!(progress_rs::consumable_count(&progress, "mpPotion"), 4);
+        assert!((state.player.mp - (mp0 + 40.0).min(state.player.max_mp)).abs() < 1e-6);
+
+        assert!(!try_use_consumable_slot(&mut state, &mut progress, 2));
+
+        progress.items.insert("hpPotion".to_string(), 0);
+        state.player.consumable_cooldowns[0] = 0.0;
+        assert!(!try_use_consumable_slot(&mut state, &mut progress, 0));
+    }
+
+    #[test]
+    fn test_resurrect_coin_revives_defeated_player_and_stops_at_zero() {
+        let mut progress = progress_rs::defaults();
+        let mut state = create_state(&CreateStateOptions {
+            stage: Some(DEFAULT_STAGE),
+            reference_profile: true,
+            ..Default::default()
+        });
+        assert_eq!(progress_rs::consumable_count(&progress, "resurrectCoin"), 3);
+
+        assert!(!try_resurrect_on_defeat(&mut state, &mut progress));
+        assert!(!try_use_consumable_slot(&mut state, &mut progress, 5));
+        assert_eq!(progress_rs::consumable_count(&progress, "resurrectCoin"), 3);
+
+        let max_hp = state.player.max_hp;
+        core_rs::combat::spend_player_hp(&mut state, max_hp + 10.0);
+        assert!(state.defeat);
+        assert!(try_use_consumable_slot(&mut state, &mut progress, 5));
+        assert!(!state.defeat);
+        assert!(!state.player.dead);
+        assert!((state.player.hp - state.player.max_hp).abs() < 1e-6);
+        assert!((state.player.mp - state.player.max_mp).abs() < 1e-6);
+        assert!(state.player.invuln > 0.0);
+        assert_eq!(progress_rs::consumable_count(&progress, "resurrectCoin"), 2);
+
+        progress.items.insert("resurrectCoin".to_string(), 0);
+        core_rs::combat::spend_player_hp(&mut state, max_hp + 10.0);
+        assert!(state.defeat);
+        assert!(!try_resurrect_on_defeat(&mut state, &mut progress));
+        assert!(state.defeat);
+    }
+
+    #[test]
+    fn test_chest_open_sfx_fires_only_on_chest_to_cards_transition() {
+        use reward_rs::RewardPhase;
+        assert!(should_play_chest_open_sfx(
+            RewardPhase::Chest,
+            RewardPhase::Cards
+        ));
+        assert!(!should_play_chest_open_sfx(
+            RewardPhase::Stats,
+            RewardPhase::Chest
+        ));
+        assert!(!should_play_chest_open_sfx(
+            RewardPhase::Cards,
+            RewardPhase::Cards
+        ));
+        assert!(!should_play_chest_open_sfx(
+            RewardPhase::Cards,
+            RewardPhase::Reveal
+        ));
+    }
+}

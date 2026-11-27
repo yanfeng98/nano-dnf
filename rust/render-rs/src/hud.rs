@@ -147,6 +147,84 @@ pub enum PanelAction {
     RepairEquipSlot(usize),
 }
 
+/// Domain-resolved target for a panel slot click or digit shortcut.
+///
+/// Computed from the exact same ordered lists (`bag_entries_for_tab`, `EQUIP_SLOTS`,
+/// `QUESTS`, `shop_items`) used by panel drawing and hit-testing, so callers never
+/// duplicate item-filtering logic across the seam.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PanelSlotTarget {
+    BagItem(String),
+    EquipSlot(&'static str),
+    Quest(&'static str),
+    ShopItem(&'static str),
+}
+
+pub fn resolve_panel_slot(
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    slot_idx: usize,
+) -> Option<PanelSlotTarget> {
+    match panel {
+        ProgressPanelKind::Bag => bag_entries_for_tab(progress, bag_tab)
+            .get(slot_idx)
+            .map(|(id, _)| PanelSlotTarget::BagItem((*id).to_string())),
+        ProgressPanelKind::Equip => progress_rs::EQUIP_SLOTS
+            .get(slot_idx)
+            .copied()
+            .map(PanelSlotTarget::EquipSlot),
+        ProgressPanelKind::Quest => QUESTS.get(slot_idx).map(|q| PanelSlotTarget::Quest(q.id)),
+        ProgressPanelKind::Shop => shop_items()
+            .get(slot_idx)
+            .map(|it| PanelSlotTarget::ShopItem(it.id)),
+        ProgressPanelKind::None | ProgressPanelKind::DanjiMenu => None,
+    }
+}
+
+pub fn resolve_sell_bag_slot(progress: &ProgressProfile, slot_idx: usize) -> Option<String> {
+    bag_entries(progress)
+        .get(slot_idx)
+        .map(|(id, _)| (*id).to_string())
+}
+
+#[cfg(test)]
+mod slot_resolver_tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_panel_slot_and_sell_bag_slot_share_single_source() {
+        let mut p = progress_rs::defaults();
+        progress_rs::add_item(&mut p, "ironGreatsword", 1);
+
+        // Equipment tab (0) resolves ironGreatsword
+        assert_eq!(
+            resolve_panel_slot(ProgressPanelKind::Bag, &p, 0, 0),
+            Some(PanelSlotTarget::BagItem("ironGreatsword".to_string()))
+        );
+        // Equip slot 0 is weapon
+        assert_eq!(
+            resolve_panel_slot(ProgressPanelKind::Equip, &p, 0, 0),
+            Some(PanelSlotTarget::EquipSlot("weapon"))
+        );
+        // Quest slot 0 is main
+        assert_eq!(
+            resolve_panel_slot(ProgressPanelKind::Quest, &p, 0, 0),
+            Some(PanelSlotTarget::Quest("main"))
+        );
+        // Shop slot 0 matches shop_items()[0]
+        assert_eq!(
+            resolve_panel_slot(ProgressPanelKind::Shop, &p, 0, 0),
+            Some(PanelSlotTarget::ShopItem(shop_items()[0].id))
+        );
+        // Sell bag slot 0 matches bag_entries()[0]
+        assert_eq!(
+            resolve_sell_bag_slot(&p, 0),
+            bag_entries(&p).first().map(|(id, _)| (*id).to_string())
+        );
+    }
+}
+
 pub struct RenderMeta<'a> {
     pub title: bool,
     pub attract: bool,

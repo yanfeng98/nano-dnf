@@ -1198,6 +1198,96 @@ pub fn turn_in_sharan_quest(profile: &mut ProgressProfile) -> Option<QuestReward
     Some(reward)
 }
 
+pub const WEAPON_DURABILITY_SWING_INTERVAL: u32 = 16;
+
+/// Map a dungeon pickup's display name to its canonical bag item ID.
+pub fn bag_item_id_for_loot_name(name: &str) -> &'static str {
+    match name {
+        "诺顿的新手HP药剂" | "HP 药水" | "野生草莓" | "越桔" | "烤硬的黑面包" => {
+            "hpPotion"
+        }
+        "MP 药水" | "冰冻水" | "魔力之花" => "mpPotion",
+        "复活币" | "命运硬币" => "resurrectCoin",
+        "古老的法杖" => "ancientStaff",
+        "古老的库尼族图腾" => "kunicTotem",
+        "粗布上衣" => "clothArmor",
+        "锈蚀短剑" => "rustyBlade",
+        "生锈的铁剑" => "starterBlade",
+        "铜戒指" => "copperRing",
+        _ => "material",
+    }
+}
+
+/// Apply an item+gold pickup collected in a dungeon run.
+pub fn note_loot_collected(profile: &mut ProgressProfile, item_name: &str, gold: u32) {
+    if gold > 0 {
+        add_gold(profile, i64::from(gold));
+    }
+    add_item(profile, bag_item_id_for_loot_name(item_name), 1);
+}
+
+/// Apply a pure gold coin pickup collected in a dungeon run (never grants a bag item).
+pub fn note_gold_collected(profile: &mut ProgressProfile, gold: u32) {
+    if gold > 0 {
+        add_gold(profile, i64::from(gold));
+    }
+}
+
+/// Record a monster kill in `stage_id`, including stage-specific quest material drops.
+pub fn note_stage_kill(
+    profile: &mut ProgressProfile,
+    stage_id: &str,
+    enemy_type: &str,
+    count: u32,
+) {
+    if count == 0 {
+        return;
+    }
+    note_kill(profile, enemy_type, count);
+    if stage_id == "sunderland" {
+        let mat = match enemy_type {
+            "goblinBlue" | "frostGoblinChampion" => Some("frostCrystal"),
+            "throwerElite" => Some("goblinGlue"),
+            "cat" => Some("catFluid"),
+            _ => None,
+        };
+        if let Some(mat_id) = mat {
+            add_item(profile, mat_id, count);
+            sync_collect_quests(profile);
+        }
+    }
+}
+
+/// Tracks intra-run combat wear counts so weapon/armor durability rules stay inside `progress-rs`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RunWearTracker {
+    swings_since_wear: u32,
+    armor_hits_taken: u32,
+}
+
+impl RunWearTracker {
+    pub fn reset(&mut self) {
+        self.swings_since_wear = 0;
+        self.armor_hits_taken = 0;
+    }
+
+    /// Record one landed player swing. Returns `true` if equipped weapon durability just reached 0.
+    pub fn note_swing_landed(&mut self, profile: &mut ProgressProfile) -> bool {
+        self.swings_since_wear += 1;
+        if self.swings_since_wear >= WEAPON_DURABILITY_SWING_INTERVAL {
+            self.swings_since_wear = 0;
+            return degrade_weapon_durability(profile, 1);
+        }
+        false
+    }
+
+    /// Record one hit taken by the player. Returns `true` if any equipped armor piece just reached 0.
+    pub fn note_hit_taken(&mut self, profile: &mut ProgressProfile) -> bool {
+        self.armor_hits_taken += 1;
+        degrade_armor_durability(profile, self.armor_hits_taken as usize, 1)
+    }
+}
+
 pub fn turn_in(profile: &mut ProgressProfile, id: &str) -> Option<QuestReward> {
     let spec = quest_spec(id)?;
     let q = profile.quests.get_mut(id)?;
@@ -1282,6 +1372,42 @@ mod tests {
             consumable_count(&normalize(Some(&legacy_json)), "resurrectCoin"),
             3
         );
+    }
+
+    #[test]
+    fn test_loot_name_mapping_sunderland_drops_and_wear_tracker() {
+        assert_eq!(bag_item_id_for_loot_name("野生草莓"), "hpPotion");
+        assert_eq!(bag_item_id_for_loot_name("魔力之花"), "mpPotion");
+        assert_eq!(bag_item_id_for_loot_name("命运硬币"), "resurrectCoin");
+        assert_eq!(bag_item_id_for_loot_name("古老的库尼族图腾"), "kunicTotem");
+        assert_eq!(bag_item_id_for_loot_name("铜戒指"), "copperRing");
+        assert_eq!(bag_item_id_for_loot_name("苎麻花叶"), "material");
+
+        let mut p = defaults();
+        assert!(accept(&mut p, "repairMagicCircle"));
+        note_stage_kill(&mut p, "sunderland", "goblinBlue", 2);
+        note_stage_kill(&mut p, "sunderland", "throwerElite", 2);
+        note_stage_kill(&mut p, "sunderland", "cat", 2);
+        assert_eq!(p.items.get("frostCrystal").copied(), Some(2));
+        assert_eq!(p.items.get("goblinGlue").copied(), Some(2));
+        assert_eq!(p.items.get("catFluid").copied(), Some(2));
+        assert!(p.quests["repairMagicCircle"].done);
+
+        let before_items = p.items.clone();
+        note_gold_collected(&mut p, 75);
+        assert_eq!(p.gold, 75);
+        assert_eq!(p.items, before_items);
+
+        // Wear tracker triggers weapon wear exactly every WEAPON_DURABILITY_SWING_INTERVAL swings
+        assert!(add_item(&mut p, "ironGreatsword", 1));
+        assert!(equip(&mut p, "ironGreatsword", "swordman", 10));
+        p.durability.insert("weapon".to_string(), 1);
+        let mut wear = RunWearTracker::default();
+        for _ in 0..(WEAPON_DURABILITY_SWING_INTERVAL - 1) {
+            assert!(!wear.note_swing_landed(&mut p));
+        }
+        assert!(wear.note_swing_landed(&mut p));
+        assert_eq!(p.durability.get("weapon").copied(), Some(0));
     }
 
     #[test]

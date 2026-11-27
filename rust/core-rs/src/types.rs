@@ -689,6 +689,27 @@ impl StageDifficulty {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunEvent {
+    EnemyKilled { enemy_type: String },
+    LootCollected { item_name: String, gold: u32 },
+    GoldCollected { gold: u32 },
+    BreakableDestroyed,
+    SwingLanded,
+    PlayerHitTaken,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EquipmentLoadout<'a> {
+    pub phys_atk: u32,
+    pub mag_atk: u32,
+    pub phys_def: u32,
+    pub atk_speed_mult: f32,
+    pub bonus_hp: u32,
+    pub bonus_mp: u32,
+    pub weapon_kind: &'a str,
+}
+
 #[derive(Debug, Clone)]
 pub struct State {
     pub seed: u32,
@@ -717,6 +738,7 @@ pub struct State {
     pub pickups: Vec<Pickup>,
     pub effects: Vec<Effect>,
     pub sounds: Vec<SoundEvent>,
+    pub run_events: Vec<RunEvent>,
     pub fields: Vec<Field>,
     pub shots: Vec<Shot>,
     pub next_enemy_id: u32,

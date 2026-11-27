@@ -459,6 +459,13 @@ pub fn drop_breakable_loot(state: &mut State, prop: &Prop) {
 pub fn collect_loot(state: &mut State, drop: &Pickup) {
     state.stats.loot += 1;
     state.stats.gold += drop.gold;
+    crate::push_run_event(
+        state,
+        RunEvent::LootCollected {
+            item_name: drop.name.clone(),
+            gold: drop.gold,
+        },
+    );
     crate::push_log(state, &format!("获得[{}]1个", drop.name), &drop.tone);
     crate::push_log(state, &format!("获得{}金币", drop.gold), "gold");
 }
@@ -466,6 +473,7 @@ pub fn collect_loot(state: &mut State, drop: &Pickup) {
 pub fn collect_gold(state: &mut State, drop: &Pickup) {
     state.stats.loot += 1;
     state.stats.gold += drop.gold;
+    crate::push_run_event(state, RunEvent::GoldCollected { gold: drop.gold });
     crate::push_sound(state, "coinPickup", drop.x, drop.z);
     crate::push_log(state, &format!("获得{}金币", drop.gold), "gold");
 }
@@ -845,6 +853,7 @@ pub fn damage_enemy(
         if state.stats.last_landed_swing != state.swing_seq {
             state.stats.last_landed_swing = state.swing_seq;
             state.stats.swings_landed += 1;
+            crate::push_run_event(state, RunEvent::SwingLanded);
         }
         if state.time - state.stats.last_hit_at > 2.0 {
             state.stats.combo_chains += 1;
@@ -1037,6 +1046,12 @@ pub fn damage_enemy(
             .kills_by_type
             .entry(e_snap.kind.clone())
             .or_insert(0) += 1;
+        crate::push_run_event(
+            state,
+            RunEvent::EnemyKilled {
+                enemy_type: e_snap.kind.clone(),
+            },
+        );
         if slayer_swing {
             grow_sword(state, 0, 1);
         }
@@ -1260,6 +1275,7 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
     crate::push_sound(state, "playerHurt", state.player.x, state.player.z);
     state.stats.damage_taken += applied;
     state.stats.hits_taken += 1;
+    crate::push_run_event(state, RunEvent::PlayerHitTaken);
     if applied > state.stats.max_hit_taken {
         state.stats.max_hit_taken = applied;
     }
@@ -1554,6 +1570,7 @@ fn hit_pillar(
         state.props[p_idx].gone = true;
         state.props[p_idx].solid = false;
         state.stats.barrels += 1;
+        crate::push_run_event(state, RunEvent::BreakableDestroyed);
         let prop_snap = state.props[p_idx].clone();
         drop_breakable_loot(state, &prop_snap);
     } else {
@@ -1796,6 +1813,7 @@ pub fn swing_props(
         state.props[p_idx].broken_at = state.time;
         state.props[p_idx].solid = false;
         state.stats.barrels += 1;
+        crate::push_run_event(state, RunEvent::BreakableDestroyed);
         let prop_snap = state.props[p_idx].clone();
         drop_breakable_loot(state, &prop_snap);
     }

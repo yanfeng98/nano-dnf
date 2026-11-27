@@ -15,9 +15,10 @@ pub use hud::{
     bag_entries_for_tab, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
     draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_loadout_panel,
     hit_test_minimap, hit_test_progress_panel, hit_test_progress_panel_with_state,
-    hit_test_title_test_mode, minimap_window_box, radar_button_box, radar_disc_bounds, MapMode,
-    MapRect, PanelAction, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    hit_test_title_test_mode, minimap_window_box, radar_button_box, radar_disc_bounds,
+    resolve_panel_slot, resolve_sell_bag_slot, MapMode, MapRect, PanelAction, PanelSlotTarget,
+    ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING,
+    TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::hit_test_consumable_slot;
 pub use region_select::{
@@ -150,6 +151,205 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
 
 pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
     hud::render_loading(c, loaded, total);
+}
+
+/// Shared modal overlay & pointer state drawn on top of any active scene.
+pub struct ModalOverlay<'a> {
+    pub progress_panel: ProgressPanelKind,
+    pub bag_tab: usize,
+    pub confirm_repair_all: bool,
+    pub loadout_open: bool,
+    pub loadout_slot: usize,
+    pub hint: Option<&'a str>,
+    pub hover_view: Option<(f32, f32)>,
+}
+
+/// Tagged scene payload rendered by [`render_frame`].
+pub enum SceneContent<'a> {
+    Title {
+        attract_state: &'a State,
+        test_mode: bool,
+    },
+    Town {
+        view: TownView<'a>,
+        state: &'a State,
+    },
+    Region {
+        selected_stage: &'a str,
+        difficulty: core_rs::types::StageDifficulty,
+        max_unlocked_difficulty: u8,
+        test_mode: bool,
+        abyss: bool,
+    },
+    Dungeon {
+        state: &'a State,
+        paused: bool,
+        show_help: bool,
+        reward: Option<&'a reward_rs::RewardState>,
+    },
+}
+
+/// Single deep input describing one complete frame for [`render_frame`].
+pub struct SceneFrame<'a> {
+    pub scene: SceneContent<'a>,
+    pub progress: &'a progress_rs::ProgressProfile,
+    pub records: &'a records_rs::RecordStore,
+    pub loadout: &'a [Option<String>],
+    pub map_mode: MapMode,
+    pub region_selected: &'a str,
+    pub overlay: ModalOverlay<'a>,
+}
+
+/// Single deep rendering entry point for Title, 赫顿玛尔 Town, 地区地图 Region, and 关卡 Dungeon.
+///
+/// Handles scene-specific hover hit-testing and renders the shared modal overlays
+/// (`progress_panel` + `loadout_panel`) in one place.
+pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFrame<'_>) {
+    let ov = &frame.overlay;
+    match &frame.scene {
+        SceneContent::Town { view, state } => {
+            world::draw_town_view(c, view, sprites);
+            let town_meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: false,
+                show_help: false,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: None,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: None,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            world::draw_town_hud(c, state, sprites, &town_meta);
+            if let Some(hint_text) = ov.hint {
+                hud::draw_hint_bar(c, hint_text);
+            }
+        }
+        SceneContent::Region {
+            selected_stage,
+            difficulty,
+            max_unlocked_difficulty,
+            test_mode,
+            abyss,
+        } => {
+            let region_hover = if ov.progress_panel == ProgressPanelKind::None && !ov.loadout_open {
+                ov.hover_view.and_then(|(ax, ay)| {
+                    region_select::hit_test_region_select(selected_stage, ax, ay)
+                })
+            } else {
+                None
+            };
+            region_select::draw_region_select_with_difficulty(
+                c,
+                sprites,
+                selected_stage,
+                *difficulty,
+                *max_unlocked_difficulty,
+                *test_mode,
+                Some(frame.progress),
+                region_hover,
+                *abyss,
+            );
+        }
+        SceneContent::Title {
+            attract_state,
+            test_mode,
+        } => {
+            let meta = RenderMeta {
+                title: true,
+                attract: true,
+                paused: false,
+                show_help: false,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: None,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: ov.hint,
+                seed: attract_state.seed,
+                stage_id: &attract_state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            render(c, attract_state, sprites, &meta);
+            let test_hover = ov
+                .hover_view
+                .is_some_and(|(ax, ay)| hud::hit_test_title_test_mode(ax, ay));
+            hud::draw_title_test_mode_toggle(c, *test_mode, test_hover);
+        }
+        SceneContent::Dungeon {
+            state,
+            paused,
+            show_help,
+            reward,
+        } => {
+            let continue_hover = if state.post_clear
+                && !*paused
+                && !*show_help
+                && ov.progress_panel == ProgressPanelKind::None
+            {
+                ov.hover_view
+                    .and_then(|(ax, ay)| results::hit_test_continue(ax, ay))
+            } else {
+                None
+            };
+            let reward_card_hover = if state.victory && !state.post_clear {
+                ov.hover_view
+                    .and_then(|(ax, ay)| results::hit_test_reward_card(ax, ay))
+            } else {
+                None
+            };
+            let meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: *paused,
+                show_help: *show_help,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: *reward,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: ov.hint,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover,
+                reward_card_hover,
+            };
+            render(c, state, sprites, &meta);
+        }
+    }
+
+    if ov.progress_panel != ProgressPanelKind::None {
+        hud::draw_progress_panel_with_state(
+            c,
+            sprites,
+            ov.progress_panel,
+            frame.progress,
+            ov.bag_tab,
+            ov.confirm_repair_all,
+            ov.hover_view,
+        );
+    }
+    if ov.loadout_open {
+        hud::draw_loadout_panel(c, sprites, frame.loadout, ov.loadout_slot, ov.hover_view);
+    }
 }
 
 pub fn draw_town(
