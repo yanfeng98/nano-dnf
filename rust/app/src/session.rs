@@ -684,7 +684,9 @@ impl GameSession {
                 SessionKey::Enter | SessionKey::Space
                     if self.state.victory && !self.state.post_clear =>
                 {
-                    core_rs::resume_after_clear(&mut self.state);
+                    if let Some(ref mut rw) = self.reward {
+                        reward_rs::fast_forward_stats(rw);
+                    }
                 }
                 _ => {}
             },
@@ -1832,5 +1834,152 @@ mod tests {
             .get("weapon")
             .and_then(|v| v.as_deref())
             .is_none());
+    }
+
+    #[test]
+    fn test_sunderland_clear_card_flip_fast_forward_and_key_selection() {
+        use reward_rs::{RewardPhase, TIME_CHEST, TIME_FADE, TIME_FLIP, TIME_REVEAL};
+
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderland", 2026);
+        let gold_before = s.progress.gold;
+
+        // Trigger victory and record clear on first tick
+        s.state.victory = true;
+        s.tick(DT);
+
+        let rw = s
+            .reward
+            .as_ref()
+            .expect("sunderland clear must create a card-flip reward");
+        let reward_item_id = rw.item_id.clone();
+        let reward_gold = rw.gold;
+        let item_count_before = s.progress.items.get(&reward_item_id).copied().unwrap_or(0);
+        assert_eq!(rw.phase, RewardPhase::Stats);
+        assert!(!s.state.post_clear);
+        assert!(reward_gold > 0);
+        assert!(progress_rs::item_spec(&reward_item_id).is_some());
+
+        // Space on Stats fast-forwards to Chest without skipping into post_clear
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        // Space / Enter during Chest must NOT skip card flip
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        // Advance through Chest into Cards and flip face-up
+        s.tick(TIME_CHEST + 0.05);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        s.tick(TIME_FLIP + 0.05);
+        assert!(s.reward.as_ref().unwrap().face_up);
+
+        // Space / Enter during Cards must NOT skip card flip
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        assert_eq!(s.reward.as_ref().unwrap().picked, None);
+        assert!(!s.state.post_clear);
+
+        // Press Digit3 (key '3') to pick card index 2 and claim prize
+        let effs = s.on_key(SessionKey::Digit3, true);
+        s.on_key(SessionKey::Digit3, false);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.reward.as_ref().unwrap().picked, Some(2));
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s.progress.gold, gold_before + reward_gold);
+        assert_eq!(
+            s.progress.items.get(&reward_item_id).copied().unwrap_or(0),
+            item_count_before + 1
+        );
+
+        // Space during Reveal must NOT skip early
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert!(!s.state.post_clear);
+
+        // Complete Reveal + Fade -> Done -> enters post_clear
+        s.tick(TIME_REVEAL + TIME_FADE + 0.1);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Done);
+        assert!(s.state.post_clear);
+    }
+
+    #[test]
+    fn test_card_flip_enter_fast_forward_mouse_click_and_timeout_auto_pick() {
+        use reward_rs::{
+            RewardPhase, TIME_CHEST, TIME_COUNTDOWN, TIME_COUNTDOWN_AT, TIME_FADE, TIME_FLIP,
+            TIME_REVEAL,
+        };
+
+        // 1. Enter fast-forwards Stats -> Chest, then mouse click picks card 1
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderland", 77);
+        let gold_before = s.progress.gold;
+        s.state.victory = true;
+        s.tick(DT);
+        let rw_item = s.reward.as_ref().unwrap().item_id.clone();
+        let rw_gold = s.reward.as_ref().unwrap().gold;
+        let item_before = s.progress.items.get(&rw_item).copied().unwrap_or(0);
+
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        s.tick(TIME_CHEST + TIME_FLIP + 0.1);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        assert!(s.reward.as_ref().unwrap().face_up);
+
+        let (click_x, click_y) = (0..960)
+            .step_by(8)
+            .find_map(|x| {
+                (0..540).step_by(8).find_map(|y| {
+                    (hit_test_reward_card(x as f32, y as f32) == Some(1))
+                        .then_some((x as f32, y as f32))
+                })
+            })
+            .expect("card 1 hit area");
+        let effs = s.on_mouse_down(click_x, click_y);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.reward.as_ref().unwrap().picked, Some(1));
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s.progress.gold, gold_before + rw_gold);
+        assert_eq!(
+            s.progress.items.get(&rw_item).copied().unwrap_or(0),
+            item_before + 1
+        );
+
+        // 2. Timeout auto-picks card 0 on mirkwood (reference prize: ancientStaff + 3526 gold)
+        let mut s2 = GameSession::default_headless();
+        s2.restart_run("mirkwood", 42);
+        let gold_before2 = s2.progress.gold;
+        let staff_before = s2.progress.items.get("ancientStaff").copied().unwrap_or(0);
+        s2.state.victory = true;
+        s2.tick(DT);
+        s2.on_key(SessionKey::Space, true);
+        s2.on_key(SessionKey::Space, false);
+        assert_eq!(s2.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+
+        // Let Chest + Cards countdown expire without clicking or pressing 1-4
+        s2.tick(TIME_CHEST + TIME_COUNTDOWN_AT + TIME_COUNTDOWN + 0.05);
+        assert_eq!(s2.reward.as_ref().unwrap().picked, Some(0));
+        assert_eq!(s2.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s2.progress.gold, gold_before2 + 3526);
+        assert_eq!(
+            s2.progress.items.get("ancientStaff").copied().unwrap_or(0),
+            staff_before + 1
+        );
+
+        s2.tick(TIME_REVEAL + TIME_FADE + 0.1);
+        assert!(s2.state.post_clear);
     }
 }
