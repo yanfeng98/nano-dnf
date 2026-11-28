@@ -78,7 +78,7 @@ pub const UI_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("worldmapArad", "assets/worldmap-arad.png"),
 ];
 
-pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 11] = [
+pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("minimap", "assets/minimap.png"),
     ("results", "assets/results-reference.png"),
     ("experienceDigits", "assets/experience-digits.png"),
@@ -90,6 +90,12 @@ pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 11] = [
     ("groundLoot", "assets/ground-loot.png"),
     ("monsterGibs", "assets/monster-gibs.png"),
     ("statusVfx", "assets/status-vfx.png"),
+    ("sunderlandVfx", "assets/sunderland-vfx.png"),
+    ("sunderlandMonsters", "assets/sunderland-monsters.png"),
+    ("sunderlandKazan", "assets/sunderland-kazan.png"),
+    ("westcoast", "assets/westcoast.png"),
+    ("townmap", "assets/townmap.png"),
+    ("weaponIcons", "assets/weapon-icons.png"),
 ];
 
 impl SpriteStore {
@@ -336,5 +342,66 @@ mod tests {
             .filter(|(_, _, px)| px[3] > 24)
             .count();
         assert!(wave_opaque > 500, "normalWaveBody frame 0 empty");
+
+        // Verify native .NPK Sunderland VFX sheet (TripleSlash rows 0..2 + Lightning row 3).
+        let vfx = store
+            .get("sunderlandVfx")
+            .expect("sunderland-vfx.png loaded");
+        assert_eq!((vfx.width(), vfx.height()), (1024, 1024));
+        for row in 0..4u32 {
+            let opaque = cell_pixels(vfx, row, 0, 256, 256)
+                .filter(|(_, _, px)| px[3] > 24)
+                .count();
+            assert!(
+                opaque > 500,
+                "sunderlandVfx row {row} col 0 unexpectedly sparse ({opaque} px)"
+            );
+        }
+
+        // Verify native .NPK Sunderland Monsters sheet (kinolBoss, tauVanguard, frostGoblinChampion).
+        let smon = store
+            .get("sunderlandMonsters")
+            .expect("sunderland-monsters.png loaded");
+        assert_eq!((smon.width(), smon.height()), (32 * 360, 3 * 420));
+        for row in 0..3u32 {
+            let opaque = cell_pixels(smon, row, 0, 360, 420)
+                .filter(|(_, _, px)| px[3] > 24)
+                .count();
+            assert!(
+                opaque > 800,
+                "sunderlandMonsters row {row} col 0 unexpectedly sparse ({opaque} px)"
+            );
+        }
+
+        // Verify native .NPK Kazan circle + ghost apparition sheet.
+        let kazan = store
+            .get("sunderlandKazan")
+            .expect("sunderland-kazan.png loaded");
+        assert_eq!((kazan.width(), kazan.height()), (2048, 256));
+        let circle_opaque = cell_pixels(kazan, 0, 0, 512, 128)
+            .filter(|(_, _, px)| px[3] > 24)
+            .count();
+        assert!(
+            circle_opaque > 2000,
+            "sunderlandKazan circle frame 0 unexpectedly sparse ({circle_opaque} px)"
+        );
+        let ghost_opaque = cell_pixels(kazan, 1, 0, 128, 128)
+            .filter(|(_, _, px)| px[3] > 24)
+            .count();
+        assert!(
+            ghost_opaque > 1500,
+            "sunderlandKazan ghost frame 0 unexpectedly sparse ({ghost_opaque} px)"
+        );
+
+        // Verify native .NPK West Coast scene & flying-eagle cutscene atlas.
+        let wc = store.get("westcoast").expect("westcoast.png loaded");
+        assert_eq!((wc.width(), wc.height()), (1700, 1010));
+        let cutscene_opaque = cell_pixels(wc, 0, 0, 800, 600)
+            .filter(|(_, _, px)| px[3] > 24)
+            .count();
+        assert!(
+            cutscene_opaque > 400_000,
+            "westcoast cutscene unexpectedly sparse ({cutscene_opaque} px)"
+        );
     }
 }

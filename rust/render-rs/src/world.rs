@@ -929,6 +929,58 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             );
         }
 
+        // Subtle pulsing crimson ground aura when buffed by 刀魂之卡赞 (`kazan`)
+        if p.buffs.get("kazan").copied().unwrap_or(0.0) > 0.0 {
+            let kpulse = ((state.time * 7.5).sin() * 0.5 + 0.5) as f32;
+            let foot_y = ARENA_GROUND_Y as f32 - p.z as f32 * DEPTH_SCALE as f32;
+            c.stroke_ellipse(
+                px,
+                foot_y,
+                26.0 + kpulse * 4.0,
+                9.0 + kpulse * 1.5,
+                Rgba::new(255, 76, 48, (145.0 + kpulse * 75.0) as u8),
+                1.8,
+            );
+        }
+
+        // Native `.NPK` TripleSlash slash arcs (`sprite_character_swordman_effect_tripleslash.NPK`)
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("tripleSlash") {
+            if let Some(vfx) = sprites.get("sunderlandVfx") {
+                const CELL: u32 = 256;
+                let dur = core_rs::TABLES
+                    .skills
+                    .get("tripleSlash")
+                    .map(|s| s.duration.max(0.001))
+                    .unwrap_or(0.28);
+                let prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                let stage_row: u32 = match p.triple_slash_stage {
+                    1 => 0,
+                    2 => 1,
+                    _ => 2,
+                };
+                let col = ((prog * 4.0) as u32).min(3);
+                let arc_w = 216.0f32;
+                let arc_h = 168.0f32;
+                let cx = px + p.facing as f32 * 26.0;
+                let cy = py - 58.0;
+                let arc_alpha = (1.0 - prog * 0.35).clamp(0.35, 1.0) as f32;
+                c.draw_image_additive(
+                    vfx,
+                    col * CELL,
+                    stage_row * CELL,
+                    CELL,
+                    CELL,
+                    cx - arc_w * 0.5,
+                    cy - arc_h * 0.5,
+                    arc_w,
+                    arc_h,
+                    flip,
+                    arc_alpha,
+                    0.0,
+                );
+            }
+        }
+
         // Note: basic attack slash streaks (`slashlarge1/2/3.img`) are hit effects
         // rendered only via `"hitFlash"` when an attack actually connects with a target.
     } else {
@@ -1310,6 +1362,16 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
                     },
                 ],
             ),
+            "backstep" => (6, 15 + ((prog * 6.0) as u32).min(5)),
+            "tripleSlash" => {
+                let (first, frames) = match p.triple_slash_stage {
+                    1 => (0u32, 7u32),
+                    2 => (7, 9),
+                    _ => (16, 7),
+                };
+                (2, first + ((prog * frames as f64) as u32).min(frames - 1))
+            }
+            "kazan" => (5, 42 + ((prog * 9.0) as u32).min(8)),
             _ => (3, ((prog * 6.0) as u32).min(5)),
         };
     }
@@ -1341,8 +1403,12 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
         return (4, if p.vy < 0.0 { 2 } else { 3 });
     }
     if p.vx.abs() > 5.0 || p.vz.abs() > 5.0 {
-        let col = ((state.time * 15.0) as u32) % 8;
-        return (1, col);
+        if p.dashing {
+            let col = ((state.time * 10.5) as u32) % 8;
+            return (1, col);
+        }
+        let col = ((state.time * 10.0) as u32) % 8;
+        return (12, col);
     }
     let col = ((state.time * 6.0) as u32) % 4;
     (0, col)
@@ -1351,7 +1417,7 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
 fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
-        "brute" | "boss" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
+        "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
         "cat" | "lugaruBoss" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
@@ -1514,12 +1580,41 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
 
     draw_champion_aura(c, state, enemy, sprites, true);
 
+    // Signature crackling cyan-blue lightning aura under 落雷凯诺 (`kinolBoss`)
+    if enemy.kind == "kinolBoss" && !enemy.dead {
+        let pulse = ((state.time * 9.0).sin() * 0.5 + 0.5) as f32;
+        c.fill_ellipse(
+            ex,
+            ground_y,
+            34.0 + pulse * 6.0,
+            12.0 + pulse * 2.0,
+            Rgba::new(72, 196, 255, (52.0 + pulse * 36.0) as u8),
+        );
+        c.stroke_ellipse(
+            ex,
+            ground_y,
+            30.0 + pulse * 5.0,
+            10.0 + pulse * 2.0,
+            Rgba::new(150, 236, 255, (140.0 + pulse * 70.0) as u8),
+            1.6,
+        );
+    }
+
     let custom_sheet = match enemy.kind.as_str() {
         "grunt" => sprites.get("goblinReference").map(|sh| (sh, 0u32, 76.0f32)),
         "caster" | "burningThrower" => sprites.get("casterReference").map(|sh| (sh, 0u32, 80.0f32)),
         "throwerElite" => sprites
             .get("throwerReference")
             .map(|sh| (sh, 0u32, 86.0f32)),
+        "kinolBoss" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 0u32, 86.0f32)),
+        "tauVanguard" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 1u32, 164.0f32)),
+        "frostGoblinChampion" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 2u32, 76.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -1879,41 +1974,88 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     } else {
                         1.0
                     };
-                    let rx = 145.0f32;
-                    let ry = 46.0f32;
-                    c.fill_ellipse(fx, fy, rx, ry, Rgba::new(210, 32, 24, (44.0 * fade) as u8));
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        rx,
-                        ry,
-                        Rgba::new(255, 78, 42, ((195.0 + pulse * 50.0) * fade) as u8),
-                        3.0,
-                    );
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        rx * 0.78,
-                        ry * 0.78,
-                        Rgba::new(255, 162, 68, ((155.0 + pulse * 60.0) * fade) as u8),
-                        1.8,
-                    );
-                    // Floating ghostly Kazan flame silhouette at circle center
-                    let hover = ((f.clock * 4.2).sin() * 5.0) as f32;
-                    c.fill_ellipse(
-                        fx,
-                        fy - 42.0 + hover,
-                        18.0,
-                        28.0,
-                        Rgba::new(255, 138, 48, (145.0 * fade) as u8),
-                    );
-                    c.fill_ellipse(
-                        fx,
-                        fy - 46.0 + hover,
-                        10.0,
-                        16.0,
-                        Rgba::new(255, 232, 148, (175.0 * fade) as u8),
-                    );
+                    if let Some(kazan_sh) = sprites.get("sunderlandKazan") {
+                        // Row 0: native .NPK crimson magic circle (`summonarea.img`, 4 x 512x128)
+                        let ci = ((f.clock * 8.0) as u32) % 4;
+                        let cw = 310.0f32;
+                        let ch = 82.0f32;
+                        c.fill_ellipse(
+                            fx,
+                            fy,
+                            cw * 0.46,
+                            ch * 0.44,
+                            Rgba::new(190, 24, 18, (46.0 * fade) as u8),
+                        );
+                        c.draw_image_additive(
+                            kazan_sh,
+                            ci * 512,
+                            0,
+                            512,
+                            128,
+                            fx - cw * 0.5,
+                            fy - ch * 0.5,
+                            cw,
+                            ch,
+                            false,
+                            (0.86 + pulse * 0.14) * fade,
+                            0.0,
+                        );
+                        // Row 1: native .NPK Kazan ghost apparition (`ghostkhazan1/2.img`, 8 x 128x128)
+                        let gi = ((f.clock * 10.0) as u32) % 8;
+                        let hover = ((f.clock * 4.2).sin() * 4.5) as f32;
+                        let gw = 108.0f32;
+                        let gh = 108.0f32;
+                        c.draw_image(
+                            kazan_sh,
+                            gi * 128,
+                            128,
+                            128,
+                            128,
+                            fx - gw * 0.5,
+                            fy - gh * 0.92 + hover,
+                            gw,
+                            gh,
+                            f.facing < 0,
+                            0.94 * fade,
+                            0.0,
+                        );
+                    } else {
+                        let rx = 145.0f32;
+                        let ry = 46.0f32;
+                        c.fill_ellipse(fx, fy, rx, ry, Rgba::new(210, 32, 24, (44.0 * fade) as u8));
+                        c.stroke_ellipse(
+                            fx,
+                            fy,
+                            rx,
+                            ry,
+                            Rgba::new(255, 78, 42, ((195.0 + pulse * 50.0) * fade) as u8),
+                            3.0,
+                        );
+                        c.stroke_ellipse(
+                            fx,
+                            fy,
+                            rx * 0.78,
+                            ry * 0.78,
+                            Rgba::new(255, 162, 68, ((155.0 + pulse * 60.0) * fade) as u8),
+                            1.8,
+                        );
+                        // Floating ghostly Kazan flame silhouette at circle center
+                        let hover = ((f.clock * 4.2).sin() * 5.0) as f32;
+                        c.fill_ellipse(
+                            fx,
+                            fy - 42.0 + hover,
+                            18.0,
+                            28.0,
+                            Rgba::new(255, 138, 48, (145.0 * fade) as u8),
+                        );
+                        c.fill_ellipse(
+                            fx,
+                            fy - 46.0 + hover,
+                            10.0,
+                            16.0,
+                            Rgba::new(255, 232, 148, (175.0 * fade) as u8),
+                        );
+                    }
                 } else if let Some(rift) = sprites.get("rift") {
                     let size = 501.0f32;
                     let dy = fy - size * 0.25;
@@ -2450,7 +2592,6 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         "lightningBolt" => {
             let x = effect.x as f32;
             let ground_y = floor_y(effect.z);
-            let top_y = (ground_y - 340.0).max(0.0);
             let flash = alpha;
             c.fill_ellipse(
                 x,
@@ -2459,38 +2600,117 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                 18.0 * (1.2 - 0.3 * flash),
                 Rgba::new(140, 212, 255, (180.0 * flash) as u8),
             );
-            let segs = 7;
-            let mut prev_x = x;
-            let mut prev_y = top_y;
-            for i in 1..=segs {
-                let t = i as f32 / segs as f32;
-                let next_y = top_y + (ground_y - top_y) * t;
-                let zig = if i == segs {
-                    0.0
-                } else if i % 2 == 0 {
-                    12.0
+            if let Some(vfx) = sprites.get("sunderlandVfx") {
+                const CELL: u32 = 256;
+                let age = (1.0 - alpha).clamp(0.0, 0.999);
+                let col = ((age * 4.0) as u32).min(3);
+                let bolt_w = 192.0f32;
+                let bolt_h = 340.0f32;
+                let draw_alpha = (0.35 + 0.65 * flash).clamp(0.0, 1.0);
+                c.draw_image_additive(
+                    vfx,
+                    col * CELL,
+                    3 * CELL,
+                    CELL,
+                    CELL,
+                    x - bolt_w * 0.5,
+                    ground_y - bolt_h + 14.0,
+                    bolt_w,
+                    bolt_h,
+                    false,
+                    draw_alpha,
+                    0.0,
+                );
+            } else {
+                let top_y = (ground_y - 340.0).max(0.0);
+                let segs = 7;
+                let mut prev_x = x;
+                let mut prev_y = top_y;
+                for i in 1..=segs {
+                    let t = i as f32 / segs as f32;
+                    let next_y = top_y + (ground_y - top_y) * t;
+                    let zig = if i == segs {
+                        0.0
+                    } else if i % 2 == 0 {
+                        12.0
+                    } else {
+                        -12.0
+                    };
+                    let next_x = x + zig;
+                    c.draw_line(
+                        prev_x,
+                        prev_y,
+                        next_x,
+                        next_y,
+                        Rgba::new(92, 186, 255, (210.0 * flash) as u8),
+                        12.0 * flash.max(0.35),
+                    );
+                    c.draw_line(
+                        prev_x,
+                        prev_y,
+                        next_x,
+                        next_y,
+                        Rgba::new(240, 250, 255, (245.0 * flash) as u8),
+                        4.5 * flash.max(0.35),
+                    );
+                    prev_x = next_x;
+                    prev_y = next_y;
+                }
+            }
+        }
+        "speechBubble" => {
+            let text = effect.text.trim();
+            if !text.is_empty() {
+                let ex = effect.x as f32;
+                let ey = (effect.y - depth_lift(effect.z)) as f32;
+                let fade = if effect.life < 0.35 {
+                    (effect.life / 0.35).clamp(0.0, 1.0) as f32
                 } else {
-                    -12.0
+                    1.0
                 };
-                let next_x = x + zig;
-                c.draw_line(
-                    prev_x,
-                    prev_y,
-                    next_x,
-                    next_y,
-                    Rgba::new(92, 186, 255, (210.0 * flash) as u8),
-                    12.0 * flash.max(0.35),
+                let font_size = 11.5f32;
+                let text_w = c.fonts.measure_text(text, font_size);
+                let pad_x = 10.0f32;
+                let box_w = (text_w + pad_x * 2.0).max(52.0);
+                let box_h = 22.0f32;
+                let bx = ex - box_w * 0.5;
+                let by = ey - box_h - 10.0;
+
+                // Crisp DNF dark translucent speech bubble with subtle golden border and tail
+                c.fill_round_rect(
+                    bx,
+                    by,
+                    box_w,
+                    box_h,
+                    4.0,
+                    Rgba::new(12, 16, 24, 212).with_alpha(fade),
                 );
-                c.draw_line(
-                    prev_x,
-                    prev_y,
-                    next_x,
-                    next_y,
-                    Rgba::new(240, 250, 255, (245.0 * flash) as u8),
-                    4.5 * flash.max(0.35),
+                c.stroke_round_rect(
+                    bx,
+                    by,
+                    box_w,
+                    box_h,
+                    4.0,
+                    Rgba::new(212, 196, 152, 224).with_alpha(fade),
+                    1.0,
                 );
-                prev_x = next_x;
-                prev_y = next_y;
+                c.fill_polygon(
+                    &[
+                        (ex - 4.5, by + box_h - 0.5),
+                        (ex + 4.5, by + box_h - 0.5),
+                        (ex, by + box_h + 5.5),
+                    ],
+                    Rgba::new(12, 16, 24, 212).with_alpha(fade),
+                );
+                c.fill_text(
+                    text,
+                    ex,
+                    by + box_h * 0.5 + 4.0,
+                    font_size,
+                    Rgba::new(250, 246, 232, 255).with_alpha(fade),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 210).with_alpha(fade)),
+                );
             }
         }
         "damage" => {
@@ -3280,8 +3500,15 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         "deathburst" => {
             let t = (effect.max_life - effect.life).max(0.0);
             let is_tau_boss = effect.enemy_type == "boss";
-            let is_boss =
-                is_tau_boss || effect.enemy_type == "deepBoss" || effect.enemy_type == "lugaruBoss";
+            let chunk_prefix = match effect.enemy_type.as_str() {
+                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" => "boss",
+                "brute" | "tauVanguard" => "brute",
+                "caster" | "burningThrower" => "caster",
+                "coward" => "coward",
+                "elite" | "throwerElite" | "deepElite" => "elite",
+                _ => "grunt",
+            };
+            let is_boss = chunk_prefix == "boss";
             let count = if is_boss { 12usize } else { 9usize };
             let gravity = if is_boss { 560.0 } else { 680.0 };
             let gib_row = monster_gib_row(&effect.enemy_type);
@@ -3289,14 +3516,6 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                 "forestDeep"
             } else {
                 "forest"
-            };
-            let chunk_prefix = match effect.enemy_type.as_str() {
-                "boss" | "deepBoss" | "lugaruBoss" => "boss",
-                "brute" => "brute",
-                "caster" | "burningThrower" => "caster",
-                "coward" => "coward",
-                "elite" | "throwerElite" | "deepElite" => "elite",
-                _ => "grunt",
             };
             let body = effect.height * 0.45;
             let base_y = floor_y(effect.z);
@@ -3502,427 +3721,18 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
     }
 }
 
-/// Horizontal width of Seria's Room (`赛丽亚的房间`, single-screen interior matching V1 @ 6s).
-pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
-/// Horizontal width of Hendon Myre Alley (`赫顿玛尔小巷`, north zone matching V1 @ 12s–45s).
-pub const ALLEY_WIDTH: f64 = 1620.0;
-/// Horizontal width of Hendon Myre Plaza (`赫顿玛尔市区`, south red-brick plaza matching V1 @ 13s–47s & V3).
-pub const PLAZA_WIDTH: f64 = 1872.0;
-/// Horizontal width of Gran Floris West Bridge (`格兰之森西桥`, white stone bridge matching V1 @ 49s–51s).
-pub const WEST_BRIDGE_WIDTH: f64 = 1260.0;
-/// Total horizontal width of Hendon Myre Plaza (legacy alias).
-pub const TOWN_WIDTH: f64 = PLAZA_WIDTH;
-pub const TOWN_MIN_X: f64 = 80.0;
-pub const TOWN_MAX_X: f64 = PLAZA_WIDTH - 80.0;
-pub const TOWN_MIN_Z: f64 = 0.0;
-pub const TOWN_MAX_Z: f64 = 100.0;
-/// West end of the white stone bridge in `WestBridge` leading directly into Gran Floris Region Select.
-pub const TOWN_GATE_X: f64 = 95.0;
-/// Town walking speed in logical px/s (measured from `00002` @ 1.5..2.2s).
-pub const TOWN_WALK_SPEED: f64 = 220.0;
-/// Depth movement speed ratio relative to horizontal walk speed (ADR / town review: 0.56).
-pub const TOWN_DEPTH_SPEED_RATIO: f64 = 0.56;
-/// Horizontal camera deadzone half-width around viewport center.
-pub const TOWN_CAMERA_HALF_WINDOW: f64 = 56.0;
-/// Exponential camera easing rate (1/s): `camera_x += (target - camera_x) * (1 - (-k * dt).exp())`.
-pub const TOWN_CAMERA_EASE_K: f64 = 8.5;
 /// Dedicated town walk animation row in `slayer-reference.png` (client frames 180–187, 8 frames).
 pub const TOWN_WALK_ROW: u32 = 12;
-/// Duration of the smooth black fade when switching between Hendon Myre zones (seconds).
-pub const TOWN_ZONE_FADE_DUR: f64 = 0.35;
-/// Duration of the fading `赫顿玛尔 / HendonMyre` entry title when exiting Seria's Room (seconds).
-pub const TOWN_TITLE_DUR: f64 = 3.5;
 
-/// Walkable doorway centers (in logical x) for vertical (North/South) zone transitions.
-const SERIA_DOOR_X: f64 = 360.0;
-const ALLEY_SERIA_ARCH_X: f64 = 672.0;
-const ALLEY_SOUTH_ARCH_X: f64 = 432.0;
-const PLAZA_NORTH_ARCH_X: f64 = 508.0;
-
-/// The four connected zones of Hendon Myre (`赛丽亚的房间` ↔ `赫顿玛尔小巷` ↔ `赫顿玛尔市区` ↔ `格兰之森西桥`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownZone {
-    /// `赛丽亚的房间` (spawn interior: Seria, golden storage chest, mailbox, south purple carpet exit).
-    SeriaRoom,
-    /// `赫顿玛尔小巷` (north street: 4-plaque signpost, Oran, tree, knight-statue archway to Seria's Room, Sinda, G.S.D, south archway).
-    Alley,
-    /// `赫顿玛尔市区` (south red-brick plaza: west diagonal curb, red banner, Fire Pot, north colorful archway, 5-plaque signpost, Kanna, Feng Zhen).
-    Plaza,
-    /// `格兰之森西桥` (white stone bridge with red banner: east end returns to Plaza, west end enters Gran Floris Region Select).
-    WestBridge,
-    /// `西海岸` (coastal white-temple hub east of Plaza: Sharan quest NPC, West Coast signpost, west end returns to Plaza).
-    WestCoast,
-}
-
-pub const WEST_COAST_WIDTH: f64 = 1600.0;
-
-impl TownZone {
-    pub fn width(self) -> f64 {
-        match self {
-            Self::SeriaRoom => SERIA_ROOM_WIDTH,
-            Self::Alley => ALLEY_WIDTH,
-            Self::Plaza => PLAZA_WIDTH,
-            Self::WestBridge => WEST_BRIDGE_WIDTH,
-            Self::WestCoast => WEST_COAST_WIDTH,
-        }
-    }
-
-    pub fn min_x(self) -> f64 {
-        match self {
-            Self::SeriaRoom => 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MIN_X,
-        }
-    }
-
-    pub fn max_x(self) -> f64 {
-        match self {
-            Self::SeriaRoom => SERIA_ROOM_WIDTH - 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => self.width() - 80.0,
-        }
-    }
-
-    pub fn max_z(self) -> f64 {
-        match self {
-            Self::SeriaRoom => 112.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MAX_Z,
-        }
-    }
-}
-
-/// Destination spawn specification for a smooth black-fade zone transition.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct PendingTownSpawn {
-    zone: TownZone,
-    x: f64,
-    z: f64,
-    facing: i32,
-    show_title: bool,
-}
-
-/// High-level transition event returned by [`step_town_motion`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownStepEvent {
-    None,
-    ZoneSwitched(TownZone),
-    OpenRegion,
-}
-
-/// Pure simulation state for player movement, zone fades & camera easing in Hendon Myre.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TownMotion {
-    pub zone: TownZone,
-    pub x: f64,
-    pub z: f64,
-    pub facing: i32,
-    pub camera_x: f64,
-    pub walk: f64,
-    pub moving: bool,
-    pub zone_fade_timer: f64,
-    pending_spawn: Option<PendingTownSpawn>,
-    pub title_timer: f64,
-}
-
-impl Default for TownMotion {
-    fn default() -> Self {
-        Self::enter_seria_room()
-    }
-}
-
-impl TownMotion {
-    /// First town entry: spawns inside `赛丽亚的房间` on the purple carpet facing Seria (matching V1 @ 6s).
-    pub fn enter_seria_room() -> Self {
-        Self {
-            zone: TownZone::SeriaRoom,
-            x: SERIA_DOOR_X,
-            z: 36.0,
-            facing: 1,
-            camera_x: 0.0,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: 0.0,
-        }
-    }
-
-    /// Direct spawn into `赫顿玛尔小巷` in front of Seria's Inn archway with the fading `赫顿玛尔 / HendonMyre` title.
-    pub fn enter_alley() -> Self {
-        let x = ALLEY_SERIA_ARCH_X;
-        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, ALLEY_WIDTH - VIEW_WIDTH);
-        Self {
-            zone: TownZone::Alley,
-            x,
-            z: 66.0,
-            facing: -1,
-            camera_x,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: TOWN_TITLE_DUR,
-        }
-    }
-
-    /// Returning from a dungeon (`返回城镇` / Continue): spawns on `格兰之森西桥` facing right.
-    pub fn return_from_dungeon() -> Self {
-        let x = 320.0;
-        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, WEST_BRIDGE_WIDTH - VIEW_WIDTH);
-        Self {
-            zone: TownZone::WestBridge,
-            x,
-            z: 30.0,
-            facing: 1,
-            camera_x,
-            walk: 0.0,
-            moving: false,
-            zone_fade_timer: 0.0,
-            pending_spawn: None,
-            title_timer: 0.0,
-        }
-    }
-
-    /// Opacity (`0.0..=1.0`) of the smooth black zone-switch fade overlay.
-    pub fn zone_fade_alpha(&self) -> f32 {
-        if self.zone_fade_timer <= 0.0 || TOWN_ZONE_FADE_DUR <= 0.0 {
-            return 0.0;
-        }
-        let half = TOWN_ZONE_FADE_DUR * 0.5;
-        let elapsed = (TOWN_ZONE_FADE_DUR - self.zone_fade_timer).clamp(0.0, TOWN_ZONE_FADE_DUR);
-        let a = if elapsed <= half {
-            elapsed / half
-        } else {
-            (TOWN_ZONE_FADE_DUR - elapsed) / half
-        };
-        a.clamp(0.0, 1.0) as f32
-    }
-
-    /// Opacity (`0.0..=1.0`) of the fading `赫顿玛尔 / HendonMyre` entry title.
-    pub fn title_alpha(&self) -> f32 {
-        if self.title_timer <= 0.0 || TOWN_TITLE_DUR <= 0.0 {
-            return 0.0;
-        }
-        let elapsed = (TOWN_TITLE_DUR - self.title_timer).clamp(0.0, TOWN_TITLE_DUR);
-        let fade_in = 0.35;
-        let fade_out = 0.85;
-        let a = if elapsed < fade_in {
-            elapsed / fade_in
-        } else if self.title_timer < fade_out {
-            self.title_timer / fade_out
-        } else {
-            1.0
-        };
-        a.clamp(0.0, 1.0) as f32
-    }
-}
-
-fn queue_zone_switch(m: &mut TownMotion, dest: PendingTownSpawn) {
-    m.zone_fade_timer = TOWN_ZONE_FADE_DUR;
-    m.pending_spawn = Some(dest);
-    m.moving = false;
-    m.walk = 0.0;
-}
-
-/// Step Hendon Myre town movement, walkable doorway fades, and camera follow by `dt` seconds.
-///
-/// - Depth speed uses `TOWN_DEPTH_SPEED_RATIO` (`0.56`).
-/// - Diagonal movement (`dx != 0 && dz != 0`) is normalized by `1 / sqrt(2)`.
-/// - Camera follows the player deadzone with smooth exponential easing.
-/// - Authentic 1:1 walkable transitions:
-///   - `SeriaRoom` bottom carpet (`dz < 0`) → `Alley` knight-statue archway
-///   - `Alley` knight-statue archway (`dz > 0`) → `SeriaRoom`
-///   - `Alley` bottom archway (`dz < 0`) → `Plaza` colorful archway (next to Fire Pot)
-///   - `Plaza` colorful archway (`dz > 0`) → `Alley` bottom archway
-///   - `Plaza` far-west end of white stone bridge (`dx < 0`) → [`TownStepEvent::OpenRegion`]
-pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownStepEvent {
-    let dx = dx.clamp(-1, 1);
-    let dz = dz.clamp(-1, 1);
-    let dt = dt.max(0.0);
-
-    if m.title_timer > 0.0 {
-        m.title_timer = (m.title_timer - dt).max(0.0);
-    }
-
-    if m.zone_fade_timer > 0.0 {
-        m.moving = false;
-        m.walk = 0.0;
-        m.zone_fade_timer = (m.zone_fade_timer - dt).max(0.0);
-        if m.zone_fade_timer <= TOWN_ZONE_FADE_DUR * 0.5 {
-            if let Some(dest) = m.pending_spawn.take() {
-                m.zone = dest.zone;
-                m.x = dest.x;
-                m.z = dest.z;
-                m.facing = dest.facing;
-                let max_cam = (dest.zone.width() - VIEW_WIDTH).max(0.0);
-                m.camera_x = (dest.x - VIEW_WIDTH * 0.5).clamp(0.0, max_cam);
-                if dest.show_title {
-                    m.title_timer = TOWN_TITLE_DUR;
-                }
-                return TownStepEvent::ZoneSwitched(dest.zone);
-            }
-        }
-        return TownStepEvent::None;
-    }
-
-    if dx != 0 {
-        m.facing = dx;
-    }
-    m.moving = dx != 0 || dz != 0;
-    if m.moving {
-        m.walk += dt;
-    } else {
-        m.walk = 0.0;
-    }
-
-    let mut vx = f64::from(dx);
-    let mut vz = f64::from(dz);
-    if dx != 0 && dz != 0 {
-        vx *= std::f64::consts::FRAC_1_SQRT_2;
-        vz *= std::f64::consts::FRAC_1_SQRT_2;
-    }
-
-    let min_x = m.zone.min_x();
-    let max_x = m.zone.max_x();
-    let max_z = m.zone.max_z();
-    let zone_w = m.zone.width();
-
-    m.x = (m.x + vx * TOWN_WALK_SPEED * dt).clamp(min_x, max_x);
-    m.z = (m.z + vz * TOWN_WALK_SPEED * TOWN_DEPTH_SPEED_RATIO * dt).clamp(TOWN_MIN_Z, max_z);
-
-    let max_cam = (zone_w - VIEW_WIDTH).max(0.0);
-    let center = m.camera_x + VIEW_WIDTH * 0.5;
-    let mut target = m.camera_x;
-    if m.x < center - TOWN_CAMERA_HALF_WINDOW {
-        target = m.x + TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5;
-    } else if m.x > center + TOWN_CAMERA_HALF_WINDOW {
-        target = m.x - TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5;
-    }
-    target = target.clamp(0.0, max_cam);
-    let alpha = 1.0 - (-TOWN_CAMERA_EASE_K * dt).exp();
-    m.camera_x = (m.camera_x + (target - m.camera_x) * alpha).clamp(0.0, max_cam);
-
-    // Authentic walkable doorway & west-bridge transitions
-    match m.zone {
-        TownZone::SeriaRoom => {
-            if dz < 0 && m.z <= 4.0 && (m.x - SERIA_DOOR_X).abs() <= 105.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Alley,
-                        x: ALLEY_SERIA_ARCH_X,
-                        z: 66.0,
-                        facing: -1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-        TownZone::Alley => {
-            if dz > 0 && m.z >= max_z - 6.0 && (m.x - ALLEY_SERIA_ARCH_X).abs() <= 72.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::SeriaRoom,
-                        x: SERIA_DOOR_X,
-                        z: 24.0,
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dz < 0 && m.z <= 4.0 && (m.x - ALLEY_SOUTH_ARCH_X).abs() <= 84.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: PLAZA_NORTH_ARCH_X,
-                        z: 74.0,
-                        facing: -1,
-                        show_title: false,
-                    },
-                );
-            }
-        }
-        TownZone::Plaza => {
-            if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Alley,
-                        x: ALLEY_SOUTH_ARCH_X,
-                        z: 24.0,
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::WestBridge,
-                        x: WEST_BRIDGE_WIDTH - 140.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: -1,
-                        show_title: false,
-                    },
-                );
-            } else if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::WestCoast,
-                        x: 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: 1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-        TownZone::WestBridge => {
-            if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: 1,
-                        show_title: false,
-                    },
-                );
-            } else if dx < 0 && m.x <= min_x + 10.0 {
-                m.x = min_x + 42.0;
-                m.moving = false;
-                m.walk = 0.0;
-                return TownStepEvent::OpenRegion;
-            }
-        }
-        TownZone::WestCoast => {
-            if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
-                        zone: TownZone::Plaza,
-                        x: PLAZA_WIDTH - 150.0,
-                        z: m.z.clamp(20.0, 75.0),
-                        facing: -1,
-                        show_title: true,
-                    },
-                );
-            }
-        }
-    }
-
-    TownStepEvent::None
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TownNpcAction {
-    Quest,
-    Loadout,
-    Shop,
-    Bag,
-    Region,
-}
+pub use core_rs::town::{
+    step_town_motion, town_interact_action, town_npcs_for_zone, TownMotion, TownNpcAction,
+    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_SERIA_ARCH_X, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH,
+    PLAZA_NORTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
+    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
+    WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NpcAtlas {
@@ -3931,11 +3741,7 @@ enum NpcAtlas {
     SunderlandNpcs,
 }
 
-struct TownNpcDef {
-    id: &'static str,
-    x: f32,
-    z: f32,
-    label: &'static str,
+struct NpcVisual {
     atlas: NpcAtlas,
     frames: &'static [[u32; 4]],
     scale: f32,
@@ -4001,101 +3807,6 @@ const SERIA_REAL_FRAMES: [[u32; 4]; 6] = [
     [342, 689, 56, 110],
 ];
 const STORAGE_FRAMES: [[u32; 4]; 1] = [SR_STORAGE];
-
-// Seria's Room (`赛丽亚的房间`, matches V1 @ 6s)
-const SERIA_ROOM_NPCS: [TownNpcDef; 2] = [
-    TownNpcDef {
-        id: "storage",
-        x: 185.0,
-        z: 92.0,
-        label: "闪耀的黄金金库",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &STORAGE_FRAMES,
-        scale: 1.0,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "seria",
-        x: 360.0,
-        z: 102.0,
-        label: "赛丽亚",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &SERIA_REAL_FRAMES,
-        scale: 1.08,
-        overhead_paw_icon: false,
-    },
-];
-
-// Hendon Myre Alley (`赫顿玛尔小巷`, north zone matching V1 @ 12s–45s):
-// Left-to-right: 4-plaque signpost -> Oran (paw icon) -> tall tree -> knight-statue archway -> Sinda -> G.S.D
-const ALLEY_NPCS: [TownNpcDef; 3] = [
-    TownNpcDef {
-        id: "oran",
-        x: 365.0,
-        z: 74.0,
-        label: "奥兰",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &ORAN_FRAMES,
-        scale: 1.05,
-        overhead_paw_icon: true,
-    },
-    TownNpcDef {
-        id: "sinda",
-        x: 1075.0,
-        z: 74.0,
-        label: "辛达",
-        atlas: NpcAtlas::Npc,
-        frames: &SINDA_FRAMES,
-        scale: 0.98,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "gsd",
-        x: 1385.0,
-        z: 74.0,
-        label: "G.S.D",
-        atlas: NpcAtlas::Npc,
-        frames: &GSD_FRAMES,
-        scale: 1.02,
-        overhead_paw_icon: false,
-    },
-];
-
-// Hendon Myre Plaza (`赫顿玛尔市区`, south red-brick plaza matching V1 @ 13s–47s & V3 @ 2m50s–3m40s):
-// West diagonal curb -> banner -> Fire Pot -> colorful north archway -> 5-plaque signpost -> blue window house -> Kanna -> Feng Zhen
-const PLAZA_NPCS: [TownNpcDef; 3] = [
-    TownNpcDef {
-        id: "firepot",
-        x: 344.0,
-        z: 74.0,
-        label: "火罐",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &FIREPOT_FRAMES,
-        scale: 1.05,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "kanna",
-        x: 1227.0,
-        z: 74.0,
-        label: "卡妮娜",
-        atlas: NpcAtlas::Npc,
-        frames: &KANNA_FRAMES,
-        scale: 0.98,
-        overhead_paw_icon: false,
-    },
-    TownNpcDef {
-        id: "fengzhen",
-        x: 1627.0,
-        z: 74.0,
-        label: "风振",
-        atlas: NpcAtlas::SeriaRoom,
-        frames: &FENGZHEN_FRAMES,
-        scale: 1.02,
-        overhead_paw_icon: false,
-    },
-];
-
 const SHARAN_FRAMES: [[u32; 4]; 4] = [
     [0, 128, 96, 128],
     [96, 128, 96, 128],
@@ -4103,49 +3814,68 @@ const SHARAN_FRAMES: [[u32; 4]; 4] = [
     [288, 128, 96, 128],
 ];
 
-const WEST_COAST_NPCS: [TownNpcDef; 1] = [TownNpcDef {
-    id: "sharan",
-    x: 840.0,
-    z: 74.0,
-    label: "莎兰",
-    atlas: NpcAtlas::SunderlandNpcs,
-    frames: &SHARAN_FRAMES,
-    scale: 1.0,
-    overhead_paw_icon: false,
-}];
-
-fn npcs_for_zone(zone: TownZone) -> &'static [TownNpcDef] {
-    match zone {
-        TownZone::SeriaRoom => &SERIA_ROOM_NPCS,
-        TownZone::Alley => &ALLEY_NPCS,
-        TownZone::Plaza => &PLAZA_NPCS,
-        TownZone::WestBridge => &[],
-        TownZone::WestCoast => &WEST_COAST_NPCS,
-    }
-}
-
-/// Resolve which town interaction occurs when the player presses Enter/Space at `(zone, player_x, player_z)`.
-pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> TownNpcAction {
-    if zone == TownZone::WestBridge && (player_x - TOWN_GATE_X).abs() < 110.0 {
-        return TownNpcAction::Region;
-    }
-    let mut best: Option<(f64, &TownNpcDef)> = None;
-    for npc in npcs_for_zone(zone) {
-        let dx = (f64::from(npc.x) - player_x).abs();
-        let dz = (f64::from(npc.z) - player_z).abs();
-        if dx < 72.0 && dz < 52.0 {
-            let dist = dx * dx + dz * dz;
-            if best.is_none_or(|(d, _)| dist < d) {
-                best = Some((dist, npc));
-            }
-        }
-    }
-    match best.map(|(_, n)| n.id) {
-        Some("gsd") => TownNpcAction::Loadout,
-        Some("seria" | "oran" | "fengzhen" | "sharan") => TownNpcAction::Quest,
-        Some("kanna" | "firepot") => TownNpcAction::Shop,
-        Some("sinda" | "storage") => TownNpcAction::Bag,
-        _ => TownNpcAction::Region,
+fn npc_visual(id: &str) -> NpcVisual {
+    match id {
+        "storage" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &STORAGE_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        "seria" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &SERIA_REAL_FRAMES,
+            scale: 1.08,
+            overhead_paw_icon: false,
+        },
+        "oran" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &ORAN_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: true,
+        },
+        "sinda" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &SINDA_FRAMES,
+            scale: 0.98,
+            overhead_paw_icon: false,
+        },
+        "gsd" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &GSD_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "firepot" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &FIREPOT_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "kanna" => NpcVisual {
+            atlas: NpcAtlas::Npc,
+            frames: &KANNA_FRAMES,
+            scale: 0.98,
+            overhead_paw_icon: false,
+        },
+        "fengzhen" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &FENGZHEN_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "sharan" => NpcVisual {
+            atlas: NpcAtlas::SunderlandNpcs,
+            frames: &SHARAN_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        _ => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &SERIA_REAL_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
     }
 }
 
@@ -4209,6 +3939,11 @@ const HM_ALBERT_HOUSE: [u32; 4] = [0, 936, 401, 275];
 const HM_BLUE_WINDOW_HOUSE: [u32; 4] = [401, 936, 295, 237];
 const HM_SIGN_WEST: [u32; 4] = [1152, 936, 141, 179];
 const HM_SIGN_EAST: [u32; 4] = [1293, 936, 141, 233];
+
+// Rects in `assets/westcoast.png` (generated by `assets/import_dnf_westcoast.py`).
+const WC_CUTSCENE: [u32; 4] = [0, 0, 800, 600];
+const WC_SIGN: [u32; 4] = [1450, 0, 141, 206];
+const WC_BASILICA: [u32; 4] = [0, 600, 673, 407];
 
 fn draw_hm_piece(
     c: &mut Canvas<'_>,
@@ -4386,7 +4121,11 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 c.fill_rect(0.0, 0.0, vw, 468.0, Rgba::new(52, 42, 88, 255));
             }
         }
-        TownZone::Alley | TownZone::Plaza | TownZone::WestBridge | TownZone::WestCoast => {
+        TownZone::Alley
+        | TownZone::Plaza
+        | TownZone::WestBridge
+        | TownZone::WestCoast
+        | TownZone::WestCoastNorth => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // 1. Shared Hendon Myre far sky & mountains (`hmfar01`, 0.08 parallax)
                 let far_w = HM_FAR[2] as f32 * ART_SCALE;
@@ -4509,19 +4248,99 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                         draw_hm_piece(c, hm, HM_BANNER, 120.0 - cam, 24.0, ART_SCALE, 1.0);
                     }
                     TownZone::WestCoast => {
-                        // West Coast (`西海岸`, matches 00005-雷鸣废墟.mp4 @ 5:28–5:35):
-                        // White stone buildings, blue-arched Mage Guild temple, and 3-plaque West Coast signpost.
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 220.0 - cam, 88.0, 1.08, 1.0);
-                        draw_hm_piece(c, hm, HM_SIGN_EAST, 480.0 - cam, 120.0, ART_SCALE, 1.0);
-                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 680.0 - cam, 74.0, 1.12, 1.0);
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1080.0 - cam, 88.0, 1.08, 1.0);
-                        // Signpost labels for West Coast (`亡者峡谷 / 天帷巨兽 / 西海岸市区`)
-                        let sign_x = 550.0 - cam;
-                        if sign_x > -120.0 && sign_x < vw + 120.0 {
+                        // West Coast main street (`西海岸`, matches `00003-过去的城镇1.mp4` @ 306s–388s):
+                        // West entry from Hendon Myre Plaza, localized West Coast signpost,
+                        // ornate north archway (`WEST_COAST_NORTH_ARCH_X`) + red banner leading north to Mage Guild (Sharan),
+                        // and unopened east harbor approach (`亡者峡谷 / 天帷巨兽`).
+                        let mut wx = -cam.rem_euclid(TILE_W);
+                        while wx < vw {
+                            draw_hm_piece(c, hm, HM_WALL, wx, WALL_Y, ART_SCALE, 1.0);
+                            wx += TILE_W;
+                        }
+                        let mut tx = -cam.rem_euclid(TILE_W);
+                        while tx < vw {
+                            draw_hm_piece(c, hm, HM_TILE, tx, TILE_Y, ART_SCALE, 1.0);
+                            tx += TILE_W;
+                        }
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 120.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 210.0 - cam, 92.0, 1.08, 1.0);
+                        if let Some(wc) = sprites.get("westcoast") {
+                            draw_hm_piece(c, wc, WC_SIGN, 450.0 - cam, 148.0, ART_SCALE, 1.0);
+                        } else {
+                            draw_hm_piece(c, hm, HM_SIGN_EAST, 450.0 - cam, 120.0, ART_SCALE, 1.0);
+                        }
+                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 575.0 - cam, 88.0, 0.96, 1.0);
+
+                        // North archway (`▲ 魔导师公会 / 莎兰`, centered at `WEST_COAST_NORTH_ARCH_X`, matches V3 @ 388s)
+                        let north_arch_x = (WEST_COAST_NORTH_ARCH_X as f32)
+                            - (HM_EAST_ARCH[2] as f32 * ART_SCALE * 0.5)
+                            - cam;
+                        draw_hm_piece(c, hm, HM_EAST_ARCH, north_arch_x, 88.0, ART_SCALE, 1.0);
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_ARCH_RUNES,
+                            north_arch_x + 58.0,
+                            108.0,
+                            ART_SCALE,
+                            rune_pulse,
+                        );
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_BANNER,
+                            (WEST_COAST_NORTH_ARCH_X as f32) + 128.0 - cam,
+                            52.0,
+                            ART_SCALE,
+                            1.0,
+                        );
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 1240.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1320.0 - cam, 92.0, 1.08, 1.0);
+
+                        let north_label_x = WEST_COAST_NORTH_ARCH_X as f32 - cam;
+                        if north_label_x > -120.0 && north_label_x < vw + 120.0 {
                             c.fill_text(
-                                "西海岸 · 魔导师公会",
-                                sign_x,
-                                110.0,
+                                "▲ 魔导师公会 · 莎兰",
+                                north_label_x,
+                                84.0,
+                                11.0,
+                                Rgba::new(248, 238, 200, 245),
+                                TextAlign::Center,
+                                Some(Rgba::new(0, 0, 0, 220)),
+                            );
+                        }
+                    }
+                    TownZone::WestCoastNorth => {
+                        // West Coast North branch (`魔导师公会 / 海岸三番街`, matches `00003-过去的城镇1.mp4` @ 392s–446s):
+                        // Blue-domed Mage Guild basilica (`WC_BASILICA`) behind Sharan (`x = 760`),
+                        // south return portal archway (`WEST_COAST_NORTH_SOUTH_ARCH_X`), and east Sky Tower approach.
+                        let mut wx = -cam.rem_euclid(TILE_W);
+                        while wx < vw {
+                            draw_hm_piece(c, hm, HM_WALL, wx, WALL_Y, ART_SCALE, 1.0);
+                            wx += TILE_W;
+                        }
+                        let mut tx = -cam.rem_euclid(TILE_W);
+                        while tx < vw {
+                            draw_hm_piece(c, hm, HM_TILE, tx, TILE_Y, ART_SCALE, 1.0);
+                            tx += TILE_W;
+                        }
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 110.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 200.0 - cam, 92.0, 1.08, 1.0);
+                        if let Some(wc) = sprites.get("westcoast") {
+                            let basilica_x = 760.0 - (WC_BASILICA[2] as f32 * 0.90 * 0.5) - cam;
+                            draw_hm_piece(c, wc, WC_BASILICA, basilica_x, 22.0, 0.90, 1.0);
+                        } else {
+                            draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 560.0 - cam, 74.0, 1.12, 1.0);
+                        }
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 1080.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BANNER, 1210.0 - cam, 52.0, ART_SCALE, 1.0);
+
+                        let guild_x = 760.0 - cam;
+                        if guild_x > -140.0 && guild_x < vw + 140.0 {
+                            c.fill_text(
+                                "西海岸 · 魔导师公会（海岸三番街）",
+                                guild_x,
+                                92.0,
                                 11.0,
                                 Rgba::new(248, 238, 200, 245),
                                 TextAlign::Center,
@@ -4536,11 +4355,11 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
     }
 
     // Actors: Zone NPCs + Player, sorted far (large z) to near (small z)
-    let zone_npcs = npcs_for_zone(view.zone);
+    let zone_npcs = town_npcs_for_zone(view.zone);
     let mut order: Vec<(f32, Option<usize>)> = zone_npcs
         .iter()
         .enumerate()
-        .map(|(i, n)| (n.z, Some(i)))
+        .map(|(i, n)| (n.z as f32, Some(i)))
         .collect();
     order.push((view.player_z as f32, None));
     order.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -4552,11 +4371,10 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
             let npc = &zone_npcs[ni];
-            let sx = npc.x - cam;
-            let bottom = ground_y - npc.z;
-            if (npc.x - view.player_x as f32).abs() < 72.0
-                && (npc.z - view.player_z as f32).abs() < 52.0
-            {
+            let vis = npc_visual(npc.id);
+            let sx = npc.x as f32 - cam;
+            let bottom = ground_y - npc.z as f32;
+            if (npc.x - view.player_x).abs() < 72.0 && (npc.z - view.player_z).abs() < 52.0 {
                 let action = match npc.id {
                     "gsd" => "配置技能",
                     "seria" | "oran" | "fengzhen" => "查看任务",
@@ -4573,16 +4391,16 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 continue;
             }
             c.fill_ellipse(sx, bottom, 18.0, 5.0, Rgba::new(0, 0, 0, 105));
-            let sheet_opt = match npc.atlas {
+            let sheet_opt = match vis.atlas {
                 NpcAtlas::Npc => npc_sheet,
                 NpcAtlas::SeriaRoom => seria_sheet,
                 NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
             };
             if let Some(nsh) = sheet_opt {
-                let fidx = ((view.time * 6.0) as usize) % npc.frames.len();
-                let [fx, fy, fw, fh] = npc.frames[fidx];
-                let dw = fw as f32 * npc.scale;
-                let dh = fh as f32 * npc.scale;
+                let fidx = ((view.time * 6.0) as usize) % vis.frames.len();
+                let [fx, fy, fw, fh] = vis.frames[fidx];
+                let dw = fw as f32 * vis.scale;
+                let dh = fh as f32 * vis.scale;
                 c.draw_image(
                     nsh,
                     fx,
@@ -4606,7 +4424,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                     TextAlign::Center,
                     Some(Rgba::new(8, 10, 16, 230)),
                 );
-                if npc.overhead_paw_icon {
+                if vis.overhead_paw_icon {
                     draw_oran_paw_icon(c, sx, bottom - dh - 32.0, view.time);
                 }
             }
@@ -4741,7 +4559,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 near_hint = Some("向左前行 → 前往格兰之森西桥".to_string());
             }
             TownZone::Plaza if view.player_x >= PLAZA_WIDTH - 140.0 => {
-                near_hint = Some("向右前行 → 前往西海岸（莎兰）".to_string());
+                near_hint = Some("向右前行 → 前往西海岸".to_string());
             }
             TownZone::WestBridge if view.player_x >= WEST_BRIDGE_WIDTH - 140.0 => {
                 near_hint = Some("向右前行 → 返回赫顿玛尔市区".to_string());
@@ -4752,7 +4570,26 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             TownZone::WestCoast if view.player_x <= TOWN_MIN_X + 60.0 => {
                 near_hint = Some("向左前行 → 返回赫顿玛尔市区".to_string());
             }
-            _ => {}
+            TownZone::WestCoast
+                if view.player_z >= 72.0
+                    && (view.player_x - WEST_COAST_NORTH_ARCH_X).abs() <= 78.0 =>
+            {
+                near_hint = Some("向上步入拱门 → 前往魔导师公会（莎兰）".to_string());
+            }
+            TownZone::WestCoastNorth
+                if view.player_z <= 26.0
+                    && (view.player_x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() <= 84.0 =>
+            {
+                near_hint = Some("向下步入拱门 → 返回西海岸主街".to_string());
+            }
+            _ => {
+                near_hint = core_rs::town::town_unopened_boundary_hint(
+                    view.zone,
+                    view.player_x,
+                    view.player_z,
+                )
+                .map(str::to_string);
+            }
         }
     }
 
@@ -4793,6 +4630,26 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             }
         }
         TownZone::Plaza | TownZone::WestCoast => {}
+        TownZone::WestCoastNorth => {
+            if let Some(hm) = sprites.get("hendonmyre") {
+                // Foreground south return portal archway (`▼ 西海岸主街`)
+                let pax = (WEST_COAST_NORTH_SOUTH_ARCH_X as f32)
+                    - (HM_PORTAL_ARCH[2] as f32 * ART_SCALE * 0.5)
+                    - cam;
+                if pax > -180.0 && pax < vw + 180.0 {
+                    draw_hm_piece(c, hm, HM_PORTAL_ARCH, pax, 408.0, ART_SCALE, 1.0);
+                    draw_hm_piece(
+                        c,
+                        hm,
+                        HM_ARCH_RUNES,
+                        pax + 22.0,
+                        422.0,
+                        ART_SCALE,
+                        rune_pulse,
+                    );
+                }
+            }
+        }
         TownZone::WestBridge => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // Foreground white stone balustrade spanning the entire WestBridge seamlessly
@@ -4810,13 +4667,18 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
 
     c.restore();
 
-    // Fading `赫顿玛尔 / HendonMyre` or `西海岸 / West-Coast` entry title
+    // Fading `赫顿玛尔 / HendonMyre`, `西海岸 / West-Coast`, or `魔导师公会 / West-Coast North` entry title
     if view.title_alpha > 0.01 {
-        if view.zone == TownZone::WestCoast {
+        if matches!(view.zone, TownZone::WestCoast | TownZone::WestCoastNorth) {
             let a = view.title_alpha.clamp(0.0, 1.0);
             let cx = (ARENA_WIDTH * 0.5) as f32;
+            let (cn, en) = if view.zone == TownZone::WestCoastNorth {
+                ("魔导师公会", "West-Coast North")
+            } else {
+                ("西海岸", "West-Coast")
+            };
             c.fill_text(
-                "西海岸",
+                cn,
                 cx,
                 220.0,
                 34.0,
@@ -4825,7 +4687,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 Some(Rgba::new(0, 0, 0, (220.0 * a) as u8)),
             );
             c.fill_text(
-                "West-Coast",
+                en,
                 cx,
                 244.0,
                 16.0,
@@ -4850,27 +4712,57 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
         );
     }
 
-    // Smooth black fade overlay during zone switches
+    // Smooth black fade overlay during zone switches; shows native West Coast
+    // flying-eagle cutscene banner when transitioning into WestCoast.
     if view.zone_fade_alpha > 0.01 {
-        c.fill_rect(
-            0.0,
-            0.0,
-            ARENA_WIDTH as f32,
-            ARENA_HEIGHT as f32,
-            Rgba::new(
-                0,
-                0,
-                0,
-                (255.0 * view.zone_fade_alpha.clamp(0.0, 1.0)) as u8,
-            ),
-        );
+        let fade_a = view.zone_fade_alpha.clamp(0.0, 1.0);
+        if view.zone == TownZone::WestCoast {
+            if let Some(wc) = sprites.get("westcoast") {
+                c.fill_rect(
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    Rgba::new(0, 0, 0, (220.0 * fade_a) as u8),
+                );
+                c.draw_image(
+                    wc,
+                    WC_CUTSCENE[0],
+                    WC_CUTSCENE[1],
+                    WC_CUTSCENE[2],
+                    WC_CUTSCENE[3],
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    false,
+                    fade_a,
+                    0.0,
+                );
+            } else {
+                c.fill_rect(
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    Rgba::new(0, 0, 0, (255.0 * fade_a) as u8),
+                );
+            }
+        } else {
+            c.fill_rect(
+                0.0,
+                0.0,
+                ARENA_WIDTH as f32,
+                ARENA_HEIGHT as f32,
+                Rgba::new(0, 0, 0, (255.0 * fade_a) as u8),
+            );
+        }
     }
 }
 
-/// Draw the town HUD overlay:
+/// Draw the single-player town HUD overlay:
 /// 1. Classic 60/70 shared bottom HUD (`hud_classic::draw_bottom_hud`)
-/// 2. Top-right channel banner (`ch14格兰之森`)
-/// 3. Right-side lightweight town menu icons (`决斗场 / 推荐好友 / 队伍信息 / 社区`)
+/// 2. Top-right single-player `城镇地图(N)` button
 pub fn draw_town_hud(
     c: &mut Canvas<'_>,
     state: &State,
@@ -4881,175 +4773,230 @@ pub fn draw_town_hud(
     draw_town_top_right_ui(c);
 }
 
+const TOWN_MAP_BTN_NX: f32 = 690.0;
+const TOWN_MAP_BTN_NY: f32 = 12.0;
+const TOWN_MAP_BTN_NW: f32 = 104.0;
+const TOWN_MAP_BTN_NH: f32 = 28.0;
+
 fn draw_town_top_right_ui(c: &mut Canvas<'_>) {
     use crate::hud_classic::{native_size, native_x, native_y};
 
-    // 1. Top-right channel banner (`ch14格兰之森 E`) — matches 00002 @ 2s / 415s
-    let bx = native_x(564.0);
-    let by = native_y(0.0);
-    let bw = native_size(236.0);
-    let bh = native_size(24.0);
-    // Tapered translucent navy-charcoal fade on the left edge
-    c.fill_rect(bx, by, native_size(34.0), bh, Rgba::new(14, 18, 30, 120));
-    c.fill_rect(
-        bx + native_size(34.0),
-        by,
-        bw - native_size(34.0),
-        bh,
-        Rgba::new(14, 18, 30, 205),
+    // Single-player top-right `城镇地图(N)` button (all multiplayer/social menus & channel banner removed)
+    let icon_cx = native_x(TOWN_MAP_BTN_NX + 16.0);
+    let icon_cy = native_y(TOWN_MAP_BTN_NY + TOWN_MAP_BTN_NH * 0.5);
+    let r = native_size(11.5);
+
+    // Dark rim + teal medallion badge
+    c.fill_ellipse(
+        icon_cx,
+        icon_cy,
+        r + native_size(1.5),
+        r + native_size(1.5),
+        Rgba::new(18, 20, 28, 225),
     );
-    // Warm bronze-gold bottom underline
-    c.fill_rect(
-        bx + native_size(12.0),
-        by + bh - native_size(1.5),
-        bw - native_size(12.0),
+    c.fill_ellipse(icon_cx, icon_cy, r, r, Rgba::new(46, 136, 152, 235));
+    c.stroke_ellipse(
+        icon_cx,
+        icon_cy,
+        r,
+        r,
+        Rgba::new(225, 196, 132, 230),
+        native_size(1.2),
+    );
+
+    // Map frame + player dot emblem
+    let ac = Rgba::new(250, 232, 160, 245);
+    c.stroke_round_rect(
+        icon_cx - native_size(5.0),
+        icon_cy - native_size(4.0),
+        native_size(10.0),
+        native_size(8.0),
         native_size(1.5),
-        Rgba::new(186, 152, 92, 220),
+        ac,
+        native_size(1.5),
     );
+    c.fill_ellipse(icon_cx, icon_cy, native_size(2.0), native_size(2.0), ac);
+
+    // Crisp outlined label to the right of the icon
     c.fill_text(
-        "ch14格兰之森",
-        native_x(764.0),
-        native_y(17.0),
+        "城镇地图(N)",
+        native_x(TOWN_MAP_BTN_NX + 34.0),
+        native_y(TOWN_MAP_BTN_NY + 19.0),
         native_size(13.0),
-        Rgba::new(244, 226, 174, 255),
-        TextAlign::Right,
-        Some(Rgba::new(8, 10, 16, 240)),
+        Rgba::new(255, 248, 224, 255),
+        TextAlign::Left,
+        Some(Rgba::new(0, 0, 0, 255)),
     );
-    // Small gold channel-grade badge `E` at far right
-    c.fill_text(
-        "E",
-        native_x(782.0),
-        native_y(17.0),
-        native_size(12.5),
-        Rgba::new(255, 214, 122, 255),
-        TextAlign::Center,
-        Some(Rgba::new(12, 10, 6, 245)),
-    );
+}
 
-    // 2. Right-side vertical lightweight menu entries (`决斗场 / 推荐好友 / 队伍信息 / 社区`)
-    const MENU_ITEMS: [(&str, [u8; 3], [u8; 3]); 4] = [
-        ("决斗场", [198, 72, 60], [242, 232, 210]),
-        ("推荐好友", [54, 166, 84], [210, 250, 198]),
-        ("队伍信息", [58, 138, 216], [198, 232, 255]),
-        ("社区", [186, 56, 72], [250, 214, 128]),
-    ];
-    for (idx, &(label, badge_rgb, accent_rgb)) in MENU_ITEMS.iter().enumerate() {
-        let row_ny = 34.0 + idx as f32 * 33.0;
-        let icon_cx = native_x(708.0);
-        let icon_cy = native_y(row_ny + 13.0);
-        let r = native_size(11.5);
+/// Hit-test the top-right `城镇地图(N)` button in view coordinates `(ax, ay)`.
+pub fn hit_test_town_map_button(ax: f32, ay: f32) -> bool {
+    let bx = VIEW_LEFT as f32 + TOWN_MAP_BTN_NX / crate::VIEW_TO_RENDER_SCALE;
+    let by = TOWN_MAP_BTN_NY / crate::VIEW_TO_RENDER_SCALE;
+    let bw = TOWN_MAP_BTN_NW / crate::VIEW_TO_RENDER_SCALE;
+    let bh = TOWN_MAP_BTN_NH / crate::VIEW_TO_RENDER_SCALE;
+    ax >= bx && ax <= bx + bw && ay >= by && ay <= by + bh
+}
 
-        // Dark rim + colored medallion badge
-        c.fill_ellipse(
-            icon_cx,
-            icon_cy,
-            r + native_size(1.5),
-            r + native_size(1.5),
-            Rgba::new(18, 20, 28, 225),
-        );
-        c.fill_ellipse(
-            icon_cx,
-            icon_cy,
-            r,
-            r,
-            Rgba::new(badge_rgb[0], badge_rgb[1], badge_rgb[2], 235),
-        );
-        c.stroke_ellipse(
-            icon_cx,
-            icon_cy,
-            r,
-            r,
-            Rgba::new(225, 196, 132, 230),
-            native_size(1.2),
+/// Map a walkable town `(zone, player_x)` to its native 800x600 Arad parchment road coordinate.
+pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
+    let ratio =
+        ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
+    match zone {
+        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔
+        TownZone::WestBridge => (164.0 + ratio * 42.0, 308.0),
+        // 赛丽亚的房间: Seria's Gate alcove directly north of 赫顿玛尔 main street
+        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 275.0),
+        // 赫顿玛尔小巷: upper Hendon Myre alley (奥兰 / 辛达 / G.S.D)
+        TownZone::Alley => (268.0 + ratio * 92.0, 248.0),
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue
+        TownZone::Plaza => (220.0 + ratio * 190.0, 308.0),
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔
+        TownZone::WestCoast => (440.0 + ratio * 176.0, 278.0),
+        // 魔导师公会 / 海岸三番街北分支 (莎兰)
+        TownZone::WestCoastNorth => (476.0 + ratio * 130.0, 202.0),
+    }
+}
+
+/// Render the native 60/70 Arad Continent parchment 城镇地图 (`assets/townmap.png`, 800x660)
+/// baked from `sprite_interface2(ex).NPK` + `sprite_interface2_minimap_town(简体补丁).NPK`.
+pub fn draw_town_map_overlay(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    current_zone: TownZone,
+    player_x: f64,
+) {
+    let vl = VIEW_LEFT as f32;
+    let vw = VIEW_WIDTH as f32;
+    let vh = ARENA_HEIGHT as f32;
+    let s = crate::VIEW_TO_RENDER_SCALE; // 800/720 = 600/540
+    let nx_to_vx = |nx: f32| -> f32 { vl + nx / s };
+    let ny_to_vy = |ny: f32| -> f32 { ny / s };
+
+    // 1. Full-viewport 1:1 native 800x600 Arad parchment continent map + native top/bottom chrome
+    if let Some(tm) = sprites.get("townmap") {
+        let map_h = tm.height().min(600);
+        c.draw_image(
+            tm,
+            0,
+            0,
+            tm.width().min(800),
+            map_h,
+            vl,
+            0.0,
+            vw,
+            vh,
+            false,
+            1.0,
+            0.0,
         );
 
-        // Simple recognizable inner emblem per entry
-        let ac = Rgba::new(accent_rgb[0], accent_rgb[1], accent_rgb[2], 245);
-        match idx {
-            0 => {
-                // Crossed swords
-                c.draw_line(
-                    icon_cx - native_size(5.5),
-                    icon_cy - native_size(5.5),
-                    icon_cx + native_size(5.5),
-                    icon_cy + native_size(5.5),
-                    ac,
-                    native_size(2.0),
-                );
-                c.draw_line(
-                    icon_cx + native_size(5.5),
-                    icon_cy - native_size(5.5),
-                    icon_cx - native_size(5.5),
-                    icon_cy + native_size(5.5),
-                    ac,
-                    native_size(2.0),
-                );
-            }
-            1 => {
-                // Shield / friend emblem
-                c.fill_round_rect(
-                    icon_cx - native_size(4.5),
-                    icon_cy - native_size(5.0),
-                    native_size(9.0),
-                    native_size(9.5),
-                    native_size(2.5),
-                    ac,
-                );
-            }
-            2 => {
-                // Two party silhouettes
-                c.fill_ellipse(
-                    icon_cx - native_size(3.2),
-                    icon_cy - native_size(2.5),
-                    native_size(2.6),
-                    native_size(2.6),
-                    ac,
-                );
-                c.fill_ellipse(
-                    icon_cx + native_size(3.2),
-                    icon_cy - native_size(2.0),
-                    native_size(2.3),
-                    native_size(2.3),
-                    ac,
-                );
-                c.fill_round_rect(
-                    icon_cx - native_size(6.2),
-                    icon_cy + native_size(1.0),
-                    native_size(12.4),
-                    native_size(4.8),
-                    native_size(2.0),
-                    ac,
-                );
-            }
-            _ => {
-                // Community crest
-                c.fill_round_rect(
-                    icon_cx - native_size(5.0),
-                    icon_cy - native_size(3.5),
-                    native_size(10.0),
-                    native_size(7.5),
-                    native_size(1.5),
-                    ac,
-                );
+        // 2. Native 15x15 NPC head icons for open zones (packed in townmap.png y=600..660)
+        if tm.height() >= 620 {
+            // (icon_slot_index, native_x, native_y) aligned directly above each open road
+            const OPEN_NPC_MARKERS: [(u32, f32, f32); 8] = [
+                (0, 306.0, 267.0), // 赛丽亚 (SeriaRoom)
+                (1, 282.0, 232.0), // 奥兰 (Alley)
+                (2, 320.0, 232.0), // 辛达 (Alley)
+                (3, 344.0, 232.0), // G.S.D (Alley)
+                (4, 252.0, 290.0), // 火罐 (Plaza)
+                (5, 326.0, 290.0), // 卡妮娜 (Plaza)
+                (6, 376.0, 290.0), // 风振 (Plaza)
+                (7, 568.0, 184.0), // 莎兰 (WestCoastNorth / 海岸三番街)
+            ];
+            let icon_w = 15.0 / s;
+            let icon_h = 15.0 / s;
+            for (slot, nx, ny) in OPEN_NPC_MARKERS {
+                let ix = nx_to_vx(nx - 7.5);
+                let iy = ny_to_vy(ny - 7.5);
                 c.fill_rect(
-                    icon_cx - native_size(2.0),
-                    icon_cy - native_size(6.0),
-                    native_size(4.0),
-                    native_size(3.0),
-                    ac,
+                    ix - 1.0 / s,
+                    iy - 1.0 / s,
+                    icon_w + 2.0 / s,
+                    icon_h + 2.0 / s,
+                    Rgba::new(22, 16, 10, 235),
+                );
+                c.draw_image(
+                    tm,
+                    100 + slot * 20,
+                    600,
+                    15,
+                    15,
+                    ix,
+                    iy,
+                    icon_w,
+                    icon_h,
+                    false,
+                    1.0,
+                    0.0,
                 );
             }
         }
 
-        // Crisp outlined label to the right of the icon
-        c.fill_text(
-            label,
-            native_x(726.0),
-            native_y(row_ny + 18.0),
-            native_size(13.0),
-            Rgba::new(255, 248, 224, 255),
-            TextAlign::Left,
-            Some(Rgba::new(0, 0, 0, 255)),
-        );
+        // 3. Player's native blue location marker (pulse ring + cyan glow + blue pin)
+        let (px_n, py_n) = town_map_marker_native_pos(current_zone, player_x);
+        if tm.height() >= 648 {
+            // Cyan pulse ring (44x44 at 48, 600)
+            c.draw_image(
+                tm,
+                48,
+                600,
+                44,
+                44,
+                nx_to_vx(px_n - 22.0),
+                ny_to_vy(py_n - 22.0),
+                44.0 / s,
+                44.0 / s,
+                false,
+                0.85,
+                0.0,
+            );
+            // Cyan glow (24x30 at 16, 600)
+            c.draw_image(
+                tm,
+                16,
+                600,
+                24,
+                30,
+                nx_to_vx(px_n - 12.0),
+                ny_to_vy(py_n - 16.0),
+                24.0 / s,
+                30.0 / s,
+                false,
+                0.95,
+                0.0,
+            );
+            // Native blue pin (10x16 at 0, 600)
+            c.draw_image(
+                tm,
+                0,
+                600,
+                10,
+                16,
+                nx_to_vx(px_n - 5.0),
+                ny_to_vy(py_n - 10.0),
+                10.0 / s,
+                16.0 / s,
+                false,
+                1.0,
+                0.0,
+            );
+        } else {
+            let px = nx_to_vx(px_n);
+            let py = ny_to_vy(py_n);
+            c.fill_ellipse(px, py, 9.0, 9.0, Rgba::new(40, 210, 255, 160));
+            c.fill_ellipse(px, py, 4.5, 6.5, Rgba::new(56, 178, 255, 255));
+        }
     }
+
+    // Subtle right-aligned hint in the native top bar (clear of Town Map badge & icons)
+    c.fill_text(
+        "阿拉德大陆 · 按 N / Esc 关闭",
+        nx_to_vx(788.0),
+        ny_to_vy(19.0),
+        10.5,
+        Rgba::new(246, 224, 156, 235),
+        TextAlign::Right,
+        Some(Rgba::new(0, 0, 0, 235)),
+    );
 }

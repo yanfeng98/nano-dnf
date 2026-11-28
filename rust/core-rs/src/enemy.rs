@@ -151,6 +151,7 @@ pub fn create_enemy(
         sight_range,
         activated: !use_ref,
         activation_delay: 0.0,
+        speech_cooldown: 0.0,
     }
 }
 
@@ -944,26 +945,74 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
         }
     }
 
+    if state.enemies[enemy_idx].kind == "throwerElite"
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        const RALLY_LINES: [&str; 3] = ["兄弟们抄家伙啊！", "有人砸场子啦!!", "就要群殴你？怎样？"];
+        let line = RALLY_LINES[(state.enemies[enemy_idx].id as usize) % RALLY_LINES.len()];
+        let e_snap = state.enemies[enemy_idx].clone();
+        crate::combat::push_speech_bubble(state, &e_snap, line);
+        state.enemies[enemy_idx].speech_cooldown = 8.0;
+    } else if state.enemies[enemy_idx].kind == "coward"
+        && state.enemies[enemy_idx].hp < state.enemies[enemy_idx].max_hp
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        let e_snap = state.enemies[enemy_idx].clone();
+        crate::combat::push_speech_bubble(state, &e_snap, "不要死在我之前！");
+        state.enemies[enemy_idx].speech_cooldown = 6.0;
+    }
+
     if state.enemies[enemy_idx].kind == "kinolBoss" && state.enemies[enemy_idx].beam_cooldown <= 0.0
     {
         let px = state.player.x;
         let pz = state.player.z;
         let dmg = (state.enemies[enemy_idx].damage * 1.35).round().max(1.0) as u32;
-        state.fields.push(Field {
-            skill_id: "kinolLightning".to_string(),
-            from: 0.0,
-            x: px,
-            y: ARENA_GROUND_Y,
-            z: pz,
-            facing: state.enemies[enemy_idx].facing,
-            clock: 0.0,
-            span: 0.85,
-            life: 1.05,
-            tick_at: 0.85,
-            ticks: 0,
-            tier: dmg,
-        });
-        state.enemies[enemy_idx].beam_cooldown = 2.8 * state.difficulty.cooldown_mult();
+        let phase2 = state.enemies[enemy_idx].hp <= state.enemies[enemy_idx].max_hp * 0.5;
+        let bolt_count = if phase2 { 2 } else { 1 };
+        for b in 0..bolt_count {
+            let offset_x = if b == 0 {
+                0.0
+            } else {
+                f64::from(state.enemies[enemy_idx].facing) * 76.0
+            };
+            state.fields.push(Field {
+                skill_id: "kinolLightning".to_string(),
+                from: 0.0,
+                x: (px + offset_x).clamp(
+                    64.0,
+                    (state.room.as_ref().map(|r| r.width).unwrap_or(ARENA_WIDTH) - 64.0).max(128.0),
+                ),
+                y: ARENA_GROUND_Y,
+                z: pz,
+                facing: state.enemies[enemy_idx].facing,
+                clock: -(b as f64) * 0.22,
+                span: 0.85,
+                life: 1.05,
+                tick_at: 0.85,
+                ticks: 0,
+                tier: dmg,
+            });
+        }
+        // Trigger Kinol's raised-blade casting animation & speech callout
+        state.enemies[enemy_idx].attack_kind = "sweep".to_string();
+        state.enemies[enemy_idx].attack_duration = 0.52;
+        state.enemies[enemy_idx].attack_timer = 0.52;
+        state.enemies[enemy_idx].attack_hit_done = true;
+        if state.enemies[enemy_idx].speech_cooldown <= 0.0 {
+            let e_snap = state.enemies[enemy_idx].clone();
+            crate::combat::push_speech_bubble(
+                state,
+                &e_snap,
+                if phase2 {
+                    "感受雷暴的怒火吧！"
+                } else {
+                    "尝尝落雷的滋味吧！"
+                },
+            );
+            state.enemies[enemy_idx].speech_cooldown = 5.5;
+        }
+        state.enemies[enemy_idx].beam_cooldown =
+            (if phase2 { 2.1 } else { 2.8 }) * state.difficulty.cooldown_mult();
     }
 
     let row_gap = state.player.z - state.enemies[enemy_idx].z;
@@ -1378,6 +1427,7 @@ pub fn update_enemies(state: &mut State, dt: f64, previous_player_position: Opti
         state.enemies[e_idx].hit_flash_timer = (state.enemies[e_idx].hit_flash_timer - dt).max(0.0);
         state.enemies[e_idx].activation_delay =
             (state.enemies[e_idx].activation_delay - dt).max(0.0);
+        state.enemies[e_idx].speech_cooldown = (state.enemies[e_idx].speech_cooldown - dt).max(0.0);
         state.enemies[e_idx].attack_cooldown = (state.enemies[e_idx].attack_cooldown - dt).max(0.0);
         if state.enemies[e_idx].slam.is_some() {
             state.enemies[e_idx].slam_cooldown = (state.enemies[e_idx].slam_cooldown - dt).max(0.0);

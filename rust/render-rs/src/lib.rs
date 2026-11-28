@@ -12,12 +12,18 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    draw_loadout_panel, draw_progress_panel, draw_title_test_mode_toggle, hit_test_loadout_panel,
-    hit_test_minimap, hit_test_progress_panel, hit_test_title_test_mode, minimap_window_box,
-    radar_button_box, radar_disc_bounds, MapMode, MapRect, PanelAction, ProgressPanelKind,
-    RenderMeta, TITLE_TEST_MODE_RECT,
+    bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
+    hit_test_inventory_equip_slot_for, hit_test_loadout_library, hit_test_loadout_panel,
+    hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
+    hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
+    minimap_window_box, point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for,
+    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
+    resolve_sell_bag_slot, shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction,
+    PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
+    DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
-pub use hud_classic::hit_test_consumable_slot;
+pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
 pub use region_select::{
     difficulty_arrow_rects, draw_region_select, draw_region_select_with_difficulty,
     hit_test_region_select, RegionSelectAction,
@@ -25,11 +31,13 @@ pub use region_select::{
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
-    draw_town_hud, step_town_motion, town_interact_action, TownMotion, TownNpcAction,
-    TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH,
-    TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X,
-    TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
-    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH,
+    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, step_town_motion,
+    town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView, TownZone,
+    ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
+    TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z,
+    TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
+    WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
 };
 
 use core_rs::constants::*;
@@ -148,6 +156,213 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
 
 pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
     hud::render_loading(c, loaded, total);
+}
+
+/// Shared modal overlay & pointer state drawn on top of any active scene.
+pub struct ModalOverlay<'a> {
+    pub progress_panel: ProgressPanelKind,
+    pub bag_tab: usize,
+    pub confirm_repair_all: bool,
+    pub loadout_open: bool,
+    pub loadout_slot: usize,
+    pub town_map_open: bool,
+    pub hint: Option<&'a str>,
+    pub hover_view: Option<(f32, f32)>,
+    pub drag_payload: Option<&'a DragPayload>,
+}
+
+/// Tagged scene payload rendered by [`render_frame`].
+pub enum SceneContent<'a> {
+    Title {
+        attract_state: &'a State,
+        test_mode: bool,
+    },
+    Town {
+        view: TownView<'a>,
+        state: &'a State,
+    },
+    Region {
+        selected_stage: &'a str,
+        difficulty: core_rs::types::StageDifficulty,
+        max_unlocked_difficulty: u8,
+        test_mode: bool,
+        abyss: bool,
+    },
+    Dungeon {
+        state: &'a State,
+        paused: bool,
+        show_help: bool,
+        reward: Option<&'a reward_rs::RewardState>,
+    },
+}
+
+/// Single deep input describing one complete frame for [`render_frame`].
+pub struct SceneFrame<'a> {
+    pub scene: SceneContent<'a>,
+    pub progress: &'a progress_rs::ProgressProfile,
+    pub records: &'a records_rs::RecordStore,
+    pub loadout: &'a [Option<String>],
+    pub map_mode: MapMode,
+    pub region_selected: &'a str,
+    pub overlay: ModalOverlay<'a>,
+}
+
+/// Single deep rendering entry point for Title, 赫顿玛尔 Town, 地区地图 Region, and 关卡 Dungeon.
+///
+/// Handles scene-specific hover hit-testing and renders the shared modal overlays
+/// (`progress_panel` + `loadout_panel`) in one place.
+pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFrame<'_>) {
+    let ov = &frame.overlay;
+    match &frame.scene {
+        SceneContent::Town { view, state } => {
+            world::draw_town_view(c, view, sprites);
+            let town_meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: false,
+                show_help: false,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: None,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: None,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            world::draw_town_hud(c, state, sprites, &town_meta);
+            if ov.town_map_open {
+                world::draw_town_map_overlay(c, sprites, view.zone, view.player_x);
+            }
+            if let Some(hint_text) = ov.hint {
+                hud::draw_hint_bar(c, hint_text);
+            }
+        }
+        SceneContent::Region {
+            selected_stage,
+            difficulty,
+            max_unlocked_difficulty,
+            test_mode,
+            abyss,
+        } => {
+            let region_hover = if ov.progress_panel == ProgressPanelKind::None && !ov.loadout_open {
+                ov.hover_view.and_then(|(ax, ay)| {
+                    region_select::hit_test_region_select(selected_stage, ax, ay)
+                })
+            } else {
+                None
+            };
+            region_select::draw_region_select_with_difficulty(
+                c,
+                sprites,
+                selected_stage,
+                *difficulty,
+                *max_unlocked_difficulty,
+                *test_mode,
+                Some(frame.progress),
+                region_hover,
+                *abyss,
+            );
+        }
+        SceneContent::Title {
+            attract_state,
+            test_mode,
+        } => {
+            let meta = RenderMeta {
+                title: true,
+                attract: true,
+                paused: false,
+                show_help: false,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: None,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: ov.hint,
+                seed: attract_state.seed,
+                stage_id: &attract_state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            render(c, attract_state, sprites, &meta);
+            let test_hover = ov
+                .hover_view
+                .is_some_and(|(ax, ay)| hud::hit_test_title_test_mode(ax, ay));
+            hud::draw_title_test_mode_toggle(c, *test_mode, test_hover);
+        }
+        SceneContent::Dungeon {
+            state,
+            paused,
+            show_help,
+            reward,
+        } => {
+            let continue_hover = if state.post_clear
+                && !*paused
+                && !*show_help
+                && ov.progress_panel == ProgressPanelKind::None
+            {
+                ov.hover_view
+                    .and_then(|(ax, ay)| results::hit_test_continue(ax, ay))
+            } else {
+                None
+            };
+            let reward_card_hover = if state.victory && !state.post_clear {
+                ov.hover_view
+                    .and_then(|(ax, ay)| results::hit_test_reward_card(ax, ay))
+            } else {
+                None
+            };
+            let meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: *paused,
+                show_help: *show_help,
+                loadout: frame.loadout,
+                loadout_open: ov.loadout_open,
+                progress_panel: ProgressPanelKind::None,
+                progress: frame.progress,
+                records: frame.records,
+                reward: *reward,
+                region_open: false,
+                region_selected: frame.region_selected,
+                hint: ov.hint,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: frame.map_mode,
+                continue_hover,
+                reward_card_hover,
+            };
+            render(c, state, sprites, &meta);
+        }
+    }
+
+    if ov.progress_panel != ProgressPanelKind::None {
+        hud::draw_progress_panel_with_state(
+            c,
+            sprites,
+            ov.progress_panel,
+            frame.progress,
+            ov.bag_tab,
+            ov.confirm_repair_all,
+            ov.hover_view,
+        );
+    }
+    if ov.loadout_open {
+        hud::draw_loadout_panel(c, sprites, frame.loadout, ov.loadout_slot, ov.hover_view);
+    }
+    if let (Some(payload), Some(cursor)) = (ov.drag_payload, ov.hover_view) {
+        hud::draw_drag_ghost(c, sprites, payload, cursor);
+    }
 }
 
 pub fn draw_town(
@@ -691,21 +906,32 @@ mod tests {
             "loadout panel should render native gui.png frame"
         );
 
-        // Hit-testing Shop: origin (334, 80), 7x6 grid at (334+27, 80+134) = (361, 214)
+        // Hit-testing Shop (side-by-side left pane): origin (183, 80), 7x6 grid at (183+27, 80+134)
+        let (shop_ox, shop_oy) = shop_panel_origin();
         assert_eq!(
-            hit_test_progress_panel(ProgressPanelKind::Shop, &progress, 370.0, 224.0),
+            hit_test_progress_panel(
+                ProgressPanelKind::Shop,
+                &progress,
+                shop_ox + 36.0,
+                shop_oy + 144.0
+            ),
             Some(PanelAction::InteractSlot(0))
         );
         assert_eq!(
-            hit_test_progress_panel(ProgressPanelKind::Shop, &progress, 370.0 + 32.0, 224.0),
+            hit_test_progress_panel(
+                ProgressPanelKind::Shop,
+                &progress,
+                shop_ox + 36.0 + 32.0,
+                shop_oy + 144.0
+            ),
             Some(PanelAction::InteractSlot(1))
         );
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Shop,
                 &progress,
-                334.0 + 150.0,
-                80.0 + 340.0
+                shop_ox + 150.0,
+                shop_oy + 340.0
             ),
             Some(PanelAction::Close)
         );
@@ -713,7 +939,7 @@ mod tests {
         // Hit-testing Bag: origin (334, 65), 8x4 grid at (334+19, 65+176) = (353, 241)
         assert_eq!(
             hit_test_progress_panel(ProgressPanelKind::Bag, &progress, 362.0, 250.0),
-            Some(PanelAction::InteractSlot(0))
+            Some(PanelAction::InteractBagSlot(0))
         );
         assert_eq!(
             hit_test_progress_panel(
@@ -737,7 +963,7 @@ mod tests {
         // Hit-testing Equip: weapon slot at (334+210, 65+78) = (544, 143)
         assert_eq!(
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
-            Some(PanelAction::InteractSlot(0))
+            Some(PanelAction::InteractEquipSlot(0))
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)
@@ -762,6 +988,331 @@ mod tests {
         assert_eq!(
             hit_test_loadout_panel(334.0 + 240.0, 80.0 + 84.0),
             Some(PanelAction::CycleLoadoutSkill(1))
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_bag_tabs_and_rich_tooltip() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        progress_rs::add_item(&mut progress, "material", 3);
+        progress_rs::add_item(&mut progress, "frostCrystal", 2);
+
+        // Verify bag_entries_for_tab filters cleanly by ItemCategory across all 4 tabs
+        assert_eq!(
+            bag_entries_for_tab(&progress, 0),
+            vec![("ironGreatsword", 1)]
+        );
+        assert!(bag_entries_for_tab(&progress, 1)
+            .iter()
+            .any(|&(id, _)| id == "hpPotion"));
+        assert_eq!(bag_entries_for_tab(&progress, 2), vec![("material", 3)]);
+        assert_eq!(bag_entries_for_tab(&progress, 3), vec![("frostCrystal", 2)]);
+
+        // Clicking each of the 4 tabs inside Bag panel (origin 334, 65; tab y = 65 + 152 = 217)
+        for tab_idx in 0..4usize {
+            let tx = 334.0 + 16.0 + tab_idx as f32 * 65.0 + 20.0;
+            let ty = 65.0 + 152.0 + 9.0;
+            assert_eq!(
+                hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, tx, ty,),
+                Some(PanelAction::SelectBagTab(tab_idx))
+            );
+        }
+
+        // Slot 0 in tab 0 (Equipment) hits ironGreatsword; slot 1 is empty -> None
+        assert_eq!(
+            hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, 362.0, 250.0,),
+            Some(PanelAction::InteractBagSlot(0))
+        );
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                362.0 + 32.0,
+                250.0,
+            ),
+            None
+        );
+
+        // Hovering slot 0 renders a floating rich tooltip card to the right of the inventory window
+        let mut pix_no_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_no_hover, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                false,
+                None,
+            );
+        }
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Bag,
+                &progress,
+                0,
+                false,
+                Some((362.0, 250.0)),
+            );
+        }
+        let mut tooltip_diff = 0usize;
+        for y in 100..260 {
+            for x in 635..800 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_no_hover.data()[i..i + 4] != pix_hover.data()[i..i + 4] {
+                    tooltip_diff += 1;
+                }
+            }
+        }
+        assert!(
+            tooltip_diff > 500,
+            "expected rich floating tooltip card to render on item hover, got {tooltip_diff} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_shop_two_pane_sell_repair_and_confirm() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_gold(&mut progress, 1000);
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        assert!(progress_rs::equip(
+            &mut progress,
+            "ironGreatsword",
+            "swordman",
+            9
+        ));
+        progress_rs::degrade_weapon_durability(&mut progress, 10);
+
+        let (shop_ox, shop_oy) = shop_panel_origin();
+        let (inv_ox, inv_oy) = inventory_panel_origin(true);
+        // Left pane RepairAll button hit-test
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                shop_ox + 40.0,
+                shop_oy + 340.0,
+            ),
+            Some(PanelAction::RepairAll)
+        );
+        // Right pane: full inventory panel (weapon equip slot & bag slot)
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                inv_ox + 210.0 + 14.0,
+                inv_oy + 78.0 + 14.0,
+            ),
+            Some(PanelAction::InteractEquipSlot(0))
+        );
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                1,
+                inv_ox + 19.0 + 14.0,
+                inv_oy + 176.0 + 14.0,
+            ),
+            Some(PanelAction::InteractBagSlot(0))
+        );
+
+        // Confirm state renders visibly different RepairAll button
+        let mut pix_idle = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_idle, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                false,
+                None,
+            );
+        }
+        let mut pix_confirm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_confirm, &mut fonts);
+            draw_progress_panel_with_state(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                true,
+                None,
+            );
+        }
+        assert_ne!(
+            pix_idle.data(),
+            pix_confirm.data(),
+            "Shop confirm_repair_all=true should render a distinct confirmation state"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_hud_quest_tracker_renders_active_quest() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let records = records_rs::empty_store();
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let mut state = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderland"),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.transition = 0.0;
+        state.intro_t = None;
+
+        let idle_progress = progress_rs::defaults();
+        let mut active_progress = progress_rs::defaults();
+        assert!(progress_rs::accept(
+            &mut active_progress,
+            "repairMagicCircle"
+        ));
+        progress_rs::add_item(&mut active_progress, "frostCrystal", 2);
+        progress_rs::sync_collect_quests(&mut active_progress);
+
+        let render_with = |prog: &progress_rs::ProgressProfile, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let meta = RenderMeta {
+                title: false,
+                attract: false,
+                paused: false,
+                show_help: false,
+                loadout: &loadout,
+                loadout_open: false,
+                progress_panel: ProgressPanelKind::None,
+                progress: prog,
+                records: &records,
+                reward: None,
+                region_open: false,
+                region_selected: "sunderland",
+                hint: None,
+                seed: state.seed,
+                stage_id: &state.stage_id,
+                map_mode: MapMode::Radar,
+                continue_hover: None,
+                reward_card_hover: None,
+            };
+            render(&mut c, &state, &sprites, &meta);
+            pix
+        };
+
+        let pix_idle = render_with(&idle_progress, &mut fonts);
+        let pix_active = render_with(&active_progress, &mut fonts);
+
+        let mut tracker_diff = 0usize;
+        for y in 145..200 {
+            for x in 585..795 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_idle.data()[i..i + 3] != pix_active.data()[i..i + 3] {
+                    tracker_diff += 1;
+                }
+            }
+        }
+        assert!(
+            tracker_diff > 400,
+            "expected HUD quest tracker strip to render active quest, got {tracker_diff} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_native_gui_panels_danji_menu_render_and_hit_test() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let progress = progress_rs::defaults();
+
+        // Render DanjiMenu without hover and with hover on first button ("对话")
+        let mut pix_idle = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_idle, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::DanjiMenu,
+                &progress,
+                None,
+            );
+        }
+        let non_zero = pix_idle
+            .data()
+            .chunks_exact(4)
+            .filter(|px| px[3] > 0 && (px[0] > 0 || px[1] > 0 || px[2] > 0))
+            .count();
+        assert!(
+            non_zero > 20_000,
+            "DanjiMenu should render compact DNF popup frame, got {non_zero} pixels"
+        );
+
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::DanjiMenu,
+                &progress,
+                Some((480.0, 262.0)),
+            );
+        }
+        let hover_diff = pix_idle
+            .data()
+            .chunks_exact(4)
+            .zip(pix_hover.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            hover_diff > 500,
+            "Hovering a DanjiMenu button should highlight it, got {hover_diff} diff pixels"
+        );
+
+        // Hit-test all 4 stacked buttons: 对话 / 商店 / 任务 / 关闭
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 262.0),
+            Some(PanelAction::DanjiDialog)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 290.0),
+            Some(PanelAction::DanjiOpenShop)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 318.0),
+            Some(PanelAction::DanjiOpenQuest)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 346.0),
+            Some(PanelAction::Close)
+        );
+        // Outside button bounds returns None
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 480.0, 220.0),
+            None
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::DanjiMenu, &progress, 100.0, 100.0),
+            None
         );
     }
 
@@ -1113,6 +1664,251 @@ mod tests {
         assert!(
             diff_pixels > 80,
             "expected active buff icon to render in right-side buff slot, got {diff_pixels} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_inventory_panel_is_fully_opaque_across_background_shifts() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let records = records_rs::empty_store();
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_gold(&mut progress, 1234);
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let state = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("mirkwood"),
+            ..Default::default()
+        });
+
+        let render_town_bag = |player_x: f64, camera_x: f64, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let view = TownView {
+                zone: TownZone::Plaza,
+                player_x,
+                player_z: 18.0,
+                facing: 1,
+                walk: 0.2,
+                moving: false,
+                camera_x,
+                player_level: 10,
+                player_name: "红眼剑士",
+                zone_fade_alpha: 0.0,
+                title_alpha: 0.0,
+                time: 1.0,
+            };
+            let frame = SceneFrame {
+                scene: SceneContent::Town {
+                    view,
+                    state: &state,
+                },
+                progress: &progress,
+                records: &records,
+                loadout: &loadout,
+                map_mode: MapMode::Radar,
+                region_selected: "mirkwood",
+                overlay: ModalOverlay {
+                    progress_panel: ProgressPanelKind::Bag,
+                    bag_tab: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix
+        };
+
+        let pix_a = render_town_bag(140.0, 0.0, &mut fonts);
+        let pix_b = render_town_bag(520.0, 280.0, &mut fonts);
+
+        // Confirm town background outside the inventory actually shifted
+        let mut outside_diff = 0usize;
+        for y in 60..480 {
+            for x in 10..150 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_a.data()[i..i + 4] != pix_b.data()[i..i + 4] {
+                    outside_diff += 1;
+                }
+            }
+        }
+        assert!(
+            outside_diff > 2000,
+            "town background should shift visibly outside inventory, got {outside_diff}"
+        );
+
+        // Map inventory interior (ox+4..ox+287, oy+34..oy+406) to 800x600 pixel coords.
+        // Covers top equip area, 8x4 grid, bottom-left cutout, bottom-right resurrect coin bar,
+        // and bottom skirt.
+        let (ox, oy) = inventory_panel_origin(false);
+        let sx = RENDER_WIDTH as f32 / core_rs::constants::VIEW_WIDTH as f32;
+        let sy = RENDER_HEIGHT as f32 / core_rs::constants::VIEW_HEIGHT as f32;
+        let x0 = ((ox + 4.0 - core_rs::constants::VIEW_LEFT as f32) * sx).ceil() as u32;
+        let x1 = ((ox + 287.0 - core_rs::constants::VIEW_LEFT as f32) * sx).floor() as u32;
+        let y0 = ((oy + 34.0) * sy).ceil() as u32;
+        let y1 = ((oy + 406.0) * sy).floor() as u32;
+
+        let mut leak_pixels = 0usize;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_a.data()[i..i + 4] != pix_b.data()[i..i + 4] {
+                    leak_pixels += 1;
+                }
+            }
+        }
+        assert_eq!(
+            leak_pixels, 0,
+            "inventory interior must be 100% opaque with zero background leakage, found {leak_pixels} leaking pixels"
+        );
+    }
+
+    #[test]
+    fn test_shop_and_inventory_render_side_by_side_without_overlap() {
+        let (shop_ox, shop_oy) = shop_panel_origin();
+        let (inv_ox, inv_oy) = inventory_panel_origin(true);
+
+        // Non-overlapping horizontal layout inside the 4:3 visible viewport [120..840]
+        assert!(shop_ox >= core_rs::constants::VIEW_LEFT as f32);
+        assert!(
+            shop_ox + 291.0 < inv_ox,
+            "shop right edge ({}) must be strictly left of inventory left edge ({})",
+            shop_ox + 291.0,
+            inv_ox
+        );
+        assert!(
+            inv_ox + 291.0
+                <= (core_rs::constants::VIEW_LEFT + core_rs::constants::VIEW_WIDTH) as f32
+        );
+
+        // Shop drop zone covers left panel and excludes right inventory panel
+        assert!(point_in_shop_drop_area(shop_ox + 120.0, shop_oy + 180.0));
+        assert!(!point_in_shop_drop_area(inv_ox + 60.0, inv_oy + 200.0));
+
+        // Side-by-side hit testing hits shop slot 0 on left and inventory bag slot 0 on right
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                shop_ox + 27.0 + 10.0,
+                shop_oy + 134.0 + 10.0,
+            ),
+            Some(PanelAction::InteractSlot(0))
+        );
+        assert_eq!(
+            hit_test_inventory_bag_slot_for(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                inv_ox + 19.0 + 10.0,
+                inv_oy + 176.0 + 10.0,
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            hit_test_inventory_equip_slot_for(
+                ProgressPanelKind::Shop,
+                inv_ox + 210.0 + 14.0,
+                inv_oy + 78.0 + 14.0,
+            ),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn test_sunderland_boss_room_renders_kinol_portrait_pink_name_and_tau_guard() {
+        let mut fonts = [
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok())
+        .map(|b| GlyphCache::new(Some(&b)))
+        .unwrap_or_else(|| GlyphCache::new(None));
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let mut state = create_state(&CreateStateOptions {
+            seed: Some(7),
+            stage: Some("sunderland"),
+            cell: Some(10),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.transition = 0.0;
+        state.intro_t = None;
+        let kinol_idx = state
+            .enemies
+            .iter()
+            .position(|e| e.kind == "kinolBoss")
+            .expect("kinolBoss");
+        // Position camera and boss+guard cleanly inside viewport
+        state.player.x = 500.0;
+        state.camera_x = 320.0;
+        state.enemies[kinol_idx].x = 760.0;
+        state.enemies[kinol_idx].z = 120.0;
+        if let Some(tau) = state.enemies.iter_mut().find(|e| e.kind == "tauVanguard") {
+            tau.x = 620.0;
+            tau.z = 110.0;
+        }
+        core_rs::combat::set_target(&mut state, kinol_idx);
+
+        let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        let mut c = Canvas::new(&mut pix, &mut fonts);
+        let frame = SceneFrame {
+            scene: SceneContent::Dungeon {
+                state: &state,
+                paused: false,
+                show_help: false,
+                reward: None,
+            },
+            loadout: &loadout,
+            progress: &progress,
+            records: &records,
+            region_selected: "sunderland",
+            map_mode: MapMode::Radar,
+            overlay: ModalOverlay {
+                progress_panel: ProgressPanelKind::None,
+                bag_tab: 0,
+                confirm_repair_all: false,
+                loadout_open: false,
+                loadout_slot: 0,
+                town_map_open: false,
+                hint: None,
+                hover_view: None,
+                drag_payload: None,
+            },
+        };
+        render_frame(&mut c, &sprites, &frame);
+
+        // Pink overhead boss title (`Rgba(221, 4, 195)`): check magenta pixels in world band
+        let mut pink_pixels = 0usize;
+        for y in 120..420u32 {
+            for x in 200..780u32 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                let (r, g, b) = (pix.data()[i], pix.data()[i + 1], pix.data()[i + 2]);
+                if r > 170 && b > 140 && g < 70 {
+                    pink_pixels += 1;
+                }
+            }
+        }
+        assert!(
+            pink_pixels >= 20,
+            "expected pink boss overhead name pixels for 领主 - 落雷凯诺, got {pink_pixels}"
         );
     }
 }

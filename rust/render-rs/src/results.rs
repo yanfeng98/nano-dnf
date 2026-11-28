@@ -80,6 +80,7 @@ const UI_REWARD_MAGIC_PANEL: [u32; 4] = [1020, 4080, 527, 270];
 const PORTRAIT_PLAYER: [u32; 4] = [0, 0, 24, 26];
 const PORTRAIT_BOSS: [u32; 4] = [24, 0, 24, 24];
 const PORTRAIT_LUGARU_BOSS: [u32; 4] = [48, 0, 24, 24];
+const PORTRAIT_KINOL_BOSS: [u32; 4] = [3125, 0, 24, 24];
 const PORTRAIT_NAME_PLATE: [u32; 4] = [108, 0, 147, 58];
 const PORTRAIT_CASTER: [u32; 4] = [303, 0, 24, 24];
 const PORTRAIT_GOBLIN_RED: [u32; 4] = [399, 0, 24, 24];
@@ -1039,7 +1040,9 @@ fn draw_reward_list(
     let deep = rw.stage == "mirkwooddeep";
     let t = snap.t;
     let end = chest_duration(&rw.stage);
-    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if deep {
+    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if rw.stage == "sunderland" {
+        &[(PORTRAIT_KINOL_BOSS, "领主- 落雷凯诺", 150.0, None)]
+    } else if deep {
         &[(PORTRAIT_LUGARU_BOSS, "领主- 暗咒猫妖", 150.0, None)]
     } else {
         &[
@@ -1437,25 +1440,41 @@ fn draw_reward_page_content(
                 1.0,
                 0.0,
             );
-            let icon = if rw.item_id == "kunicTotem" || snap.item.contains("图腾") {
-                ART_TOTEM_ICON
+            let icon_x = 194.25 + prize_shift;
+            let icon_y = 204.875;
+            if snap.item_id == "kunicTotem" || snap.item.contains("图腾") {
+                c.draw_image(
+                    res_sheet,
+                    ART_TOTEM_ICON[0],
+                    ART_TOTEM_ICON[1],
+                    ART_TOTEM_ICON[2],
+                    ART_TOTEM_ICON[3],
+                    icon_x,
+                    icon_y,
+                    31.5,
+                    31.5,
+                    false,
+                    1.0,
+                    0.0,
+                );
+            } else if snap.item_id == "ancientStaff" || snap.item.contains("法杖") {
+                c.draw_image(
+                    res_sheet,
+                    ART_STAFF_ICON[0],
+                    ART_STAFF_ICON[1],
+                    ART_STAFF_ICON[2],
+                    ART_STAFF_ICON[3],
+                    icon_x,
+                    icon_y,
+                    31.5,
+                    31.5,
+                    false,
+                    1.0,
+                    0.0,
+                );
             } else {
-                ART_STAFF_ICON
-            };
-            c.draw_image(
-                res_sheet,
-                icon[0],
-                icon[1],
-                icon[2],
-                icon[3],
-                194.25 + prize_shift,
-                204.875,
-                31.5,
-                31.5,
-                false,
-                1.0,
-                0.0,
-            );
+                crate::hud::draw_item_icon(c, sprites, &snap.item_id, icon_x, icon_y, 31.5);
+            }
         }
         let text_outline = Some(Rgba::new(7, 18, 28, 255));
         let text_color = Rgba::new(241, 245, 248, 255);
@@ -1983,6 +2002,49 @@ mod tests {
         assert!(
             card_luma(&pm_reveal, 2) > card_luma(&pm_reveal, 0) + 50_000,
             "selecting card 2 must render prize frame in column 2"
+        );
+    }
+
+    #[test]
+    fn test_sunderland_revealed_card_renders_item_native_icon_not_ancient_staff() {
+        let sprites = SpriteStore::load_from_root(&repo_root());
+        let mut fonts = GlyphCache::new(None);
+
+        let mut render_revealed_icon = |stage: &str, item_id: &str, item_name: &str| -> Pixmap {
+            let state = make_victory_state(stage);
+            let mut rw = reward_rs::create(Some(1), Some(stage)).expect("reward");
+            rw.item_id = item_id.to_string();
+            rw.item = item_name.to_string();
+            rw.phase = RewardPhase::Reveal;
+            rw.picked = Some(0);
+            rw.face_up = true;
+            rw.t = 1.0;
+            rw.elapsed = 18.0;
+            let mut pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pm, &mut fonts);
+                c.clear(Rgba::new(0, 0, 0, 255));
+                draw_reward_page(&mut c, &state, &rw, &sprites, None);
+            }
+            pm
+        };
+
+        let pm_staff = render_revealed_icon("mirkwood", "ancientStaff", "古老的法杖");
+        let pm_sword = render_revealed_icon("sunderland", "ironGreatsword", "铁质巨剑");
+
+        // Revealed-card icon region for card 0: logical (194.25..225.75, 204.875..236.375)
+        let mut diff_px = 0usize;
+        for y in view_to_native_y(205.0)..view_to_native_y(236.0) {
+            for x in view_to_native_x(194.0)..view_to_native_x(226.0) {
+                let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pm_staff.data()[idx..idx + 3] != pm_sword.data()[idx..idx + 3] {
+                    diff_px += 1;
+                }
+            }
+        }
+        assert!(
+            diff_px > 200,
+            "Sunderland ironGreatsword revealed card must render its native weapon icon instead of ancientStaff (diff_px={diff_px})"
         );
     }
 

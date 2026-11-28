@@ -4,7 +4,7 @@
 Output: `assets/sunderland-npcs.png`
 Layout: 4 columns x 2 rows of 96x128 cells (bottom-center anchored):
   - row 0: Delilah (`sprite/map/npc/delilah.img`, 4 frames)
-  - row 1: Sharan  (`sprite/map/npc/xmas_2012_npc_sharan.img`, 4 frames)
+  - row 1: Sharan  (`sprite/map/npc/npc_sr.img`, 4 frames, canonical blue/purple mage robe)
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def main() -> int:
 
     rows = [
         extract_frames(npk_path, "sprite/map/npc/delilah.img", COLS),
-        extract_frames(npk_path, "sprite/map/npc/xmas_2012_npc_sharan.img", COLS),
+        extract_frames(npk_path, "sprite/map/npc/npc_sr.img", COLS),
     ]
     sheet = Image.new("RGBA", (CELL_W * COLS, CELL_H * len(rows)), (0, 0, 0, 0))
     for r, frames in enumerate(rows):

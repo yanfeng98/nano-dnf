@@ -7,6 +7,7 @@ pub mod enemy;
 pub mod player;
 pub mod pvf_truth;
 pub mod tables;
+pub mod town;
 pub mod types;
 
 pub use constants::*;
@@ -175,6 +176,38 @@ pub fn drain_sounds(state: &mut State) -> Vec<SoundEvent> {
     std::mem::take(&mut state.sounds)
 }
 
+pub fn push_run_event(state: &mut State, event: RunEvent) {
+    state.run_events.push(event);
+}
+
+pub fn drain_run_events(state: &mut State) -> Vec<RunEvent> {
+    std::mem::take(&mut state.run_events)
+}
+
+/// Symmetrically project effective equipment stats onto `player`.
+///
+/// Uses `PROG_MAX_HP_PER_LEVEL` / `PROG_MAX_MP_PER_LEVEL` (matching `advance_player_level`),
+/// so equipping, unequipping, level-ups, and 0-durability breaks all agree on exact caps.
+pub fn apply_equipment_loadout(player: &mut Player, loadout: &EquipmentLoadout<'_>) {
+    player.equip_attack_bonus =
+        f64::from(loadout.phys_atk) * 0.25 + f64::from(loadout.mag_atk) * 0.12;
+    player.equip_defense = f64::from(loadout.phys_def);
+    player.equip_speed_mult = f64::from(loadout.atk_speed_mult);
+    player.weapon_kind = loadout.weapon_kind.to_string();
+
+    let extra_levels = f64::from(player.level.saturating_sub(1));
+    player.max_hp =
+        PLAYER_MAX_HP + extra_levels * PROG_MAX_HP_PER_LEVEL + f64::from(loadout.bonus_hp);
+    player.max_mp =
+        PLAYER_MAX_MP + extra_levels * PROG_MAX_MP_PER_LEVEL + f64::from(loadout.bonus_mp);
+    if !player.dead {
+        player.hp = player.hp.min(player.max_hp).max(1.0);
+    } else {
+        player.hp = player.hp.min(player.max_hp);
+    }
+    player.mp = player.mp.min(player.max_mp).max(0.0);
+}
+
 pub fn create_player(x: f64) -> Player {
     let mut skill_cooldowns = indexmap::IndexMap::new();
     let mut skill_ranks = indexmap::IndexMap::new();
@@ -222,6 +255,11 @@ pub fn create_player(x: f64) -> Player {
         jump_buffer: 0.0,
         triple_slash_stage: 0,
         triple_slash_window: 0.0,
+        dashing: false,
+        dash_tap_dir: 0,
+        dash_tap_timer: 0.0,
+        prev_left: false,
+        prev_right: false,
         skill_id: None,
         skill_timer: 0.0,
         skill_hit_done: false,
@@ -344,6 +382,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         pickups: Vec::new(),
         effects: Vec::new(),
         sounds: Vec::new(),
+        run_events: Vec::new(),
         fields: Vec::new(),
         shots: Vec::new(),
         next_enemy_id: 1,
@@ -738,6 +777,52 @@ mod tests {
     }
 
     #[test]
+    fn test_apply_equipment_loadout_is_symmetric_and_uses_prog_constants() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            reference_profile: true,
+            ..Default::default()
+        });
+        // Level 3: base max_hp = PLAYER_MAX_HP + 2*12, base max_mp = PLAYER_MAX_MP + 2*5
+        let base_hp = PLAYER_MAX_HP + 2.0 * PROG_MAX_HP_PER_LEVEL;
+        let base_mp = PLAYER_MAX_MP + 2.0 * PROG_MAX_MP_PER_LEVEL;
+        assert!((s.player.max_hp - base_hp).abs() < 1e-6);
+        assert!((s.player.max_mp - base_mp).abs() < 1e-6);
+
+        let equipped = EquipmentLoadout {
+            phys_atk: 20,
+            mag_atk: 10,
+            phys_def: 15,
+            atk_speed_mult: 0.90,
+            bonus_hp: 40,
+            bonus_mp: 25,
+            weapon_kind: "greatsword",
+        };
+        apply_equipment_loadout(&mut s.player, &equipped);
+        assert!((s.player.max_hp - (base_hp + 40.0)).abs() < 1e-6);
+        assert!((s.player.max_mp - (base_mp + 25.0)).abs() < 1e-6);
+        assert_eq!(s.player.weapon_kind, "greatsword");
+
+        // Fill HP/MP to boosted caps, then unequip -> caps shrink symmetrically and clamp hp/mp
+        s.player.hp = s.player.max_hp;
+        s.player.mp = s.player.max_mp;
+        let empty = EquipmentLoadout {
+            phys_atk: 0,
+            mag_atk: 0,
+            phys_def: 0,
+            atk_speed_mult: 1.0,
+            bonus_hp: 0,
+            bonus_mp: 0,
+            weapon_kind: "katana",
+        };
+        apply_equipment_loadout(&mut s.player, &empty);
+        assert!((s.player.max_hp - base_hp).abs() < 1e-6);
+        assert!((s.player.max_mp - base_mp).abs() < 1e-6);
+        assert!((s.player.hp - base_hp).abs() < 1e-6);
+        assert!((s.player.mp - base_mp).abs() < 1e-6);
+    }
+
+    #[test]
     fn test_sound_events_result_rank_on_victory() {
         let mut s = create_state(&CreateStateOptions::default());
         let _ = drain_sounds(&mut s);
@@ -883,15 +968,21 @@ mod tests {
     }
 
     #[test]
-    fn test_sunderland_6_room_layout_champion_gating_and_kinol_lightning() {
+    fn test_sunderland_11_room_layout_champion_gating_and_kinol_lightning() {
         let s_norm = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(3),
+            cell: Some(6),
             ..Default::default()
         });
         let dun = s_norm.dungeon.as_ref().expect("sunderland dungeon");
-        assert_eq!(dun.cells.len(), 6, "sunderland must have 6 linear rooms");
+        assert_eq!(dun.cols, 5);
+        assert_eq!(dun.rows, 3);
+        assert_eq!(
+            dun.cells.len(),
+            11,
+            "sunderland must have 11 PVF rooms (5x3)"
+        );
         assert!(
             !s_norm
                 .enemies
@@ -903,7 +994,7 @@ mod tests {
         let s_exp = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(3),
+            cell: Some(6),
             ..Default::default()
         });
         assert!(
@@ -917,7 +1008,7 @@ mod tests {
         let mut s_boss = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(5),
+            cell: Some(10),
             ..Default::default()
         });
         assert!(s_boss.enemies.iter().any(|e| e.kind == "kinolBoss"));
@@ -949,6 +1040,70 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderland_boss_room_lineup_and_clear_triggers_victory() {
+        let mut s_boss = create_state(&CreateStateOptions {
+            seed: Some(7),
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(10),
+            ..Default::default()
+        });
+        let kinol = s_boss
+            .enemies
+            .iter()
+            .find(|e| e.kind == "kinolBoss")
+            .expect("kinolBoss in sunderland boss room");
+        assert_eq!(kinol.label, "领主 - 落雷凯诺");
+        assert_eq!(kinol.behavior, "boss");
+        assert_eq!(kinol.race, "人型");
+        assert_eq!(kinol.level, 8);
+
+        let tau = s_boss
+            .enemies
+            .iter()
+            .find(|e| e.kind == "tauVanguard")
+            .expect("tauVanguard guard in sunderland boss room");
+        assert_eq!(tau.race, "野兽");
+        assert_eq!(tau.level, 8);
+
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "throwerElite"),
+            "sunderland boss room must include throwerElite goblin"
+        );
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "goblinBlue"),
+            "sunderland boss room must include goblinBlue"
+        );
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "coward"),
+            "sunderland boss room must include coward goblin per 00005 reference"
+        );
+
+        // Defeat all enemies in the boss room and step to verify victory triggers cleanly
+        for i in 0..s_boss.enemies.len() {
+            let lethal = s_boss.enemies[i].max_hp + 50.0;
+            crate::combat::damage_enemy(
+                &mut s_boss,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &crate::combat::DamageEnemyOptions::default(),
+            );
+        }
+        for _ in 0..120 {
+            step(&mut s_boss, &Input::default(), None);
+            if s_boss.victory {
+                break;
+            }
+        }
+        assert!(
+            s_boss.victory,
+            "clearing sunderland boss room must trigger stage victory"
+        );
+    }
+
+    #[test]
     fn test_backstep_cancels_attack_and_supports_down_jump() {
         let mut s = create_state(&CreateStateOptions::default());
         s.player.x = 300.0;
@@ -971,20 +1126,30 @@ mod tests {
         assert_eq!(s.player.skill_id.as_deref(), Some("backstep"));
         assert_eq!(s.player.attack_timer, 0.0, "backstep cancels normal attack");
         assert!(
-            s.player.invuln > 0.0,
-            "backstep grants brief invulnerability"
+            s.player.invuln <= 0.0,
+            "authentic DNF backstep has no full invulnerability window"
         );
         assert!(
             s.player.vx < 0.0,
             "backstep moves backward along front/back axis"
         );
         let start_x = s.player.x;
-        for _ in 0..8 {
+        for _ in 0..4 {
             step(&mut s, &Input::default(), None);
         }
         assert!(
             s.player.x < start_x,
             "player displaced backward during backstep"
+        );
+        // Pressing X mid-backstep triggers Backstep Cutter (`后跳斩`)
+        let cutter = Input {
+            attack: true,
+            ..Default::default()
+        };
+        step(&mut s, &cutter, None);
+        assert!(
+            s.player.attack_timer > 0.0 && s.player.skill_id.is_none(),
+            "pressing X mid-backstep cancels into Backstep Cutter air slash"
         );
     }
 
@@ -999,10 +1164,14 @@ mod tests {
         assert_eq!(s.player.skill_id.as_deref(), Some("tripleSlash"));
         assert_eq!(s.player.triple_slash_stage, 1);
 
-        // Advance to chain window near end of hit 1
-        for _ in 0..16 {
+        // Advance to chain window near end of hit 1 -> verify forward advance (no rubber-band)
+        for _ in 0..14 {
             step(&mut s, &Input::default(), None);
         }
+        assert!(
+            s.player.x > 360.0,
+            "tripleSlash hit 1 advances forward without snapping back"
+        );
         // Reverse direction (left) + press tripleSlash for hit 2
         let mut inp2 = Input {
             left: true,
@@ -1017,7 +1186,7 @@ mod tests {
         assert_eq!(s.player.triple_slash_stage, 2);
 
         // Advance to chain window near end of hit 2 -> press for hit 3
-        for _ in 0..16 {
+        for _ in 0..14 {
             step(&mut s, &Input::default(), None);
         }
         let mut inp3 = Input {
@@ -1027,7 +1196,10 @@ mod tests {
         inp3.set_skill("tripleSlash", true);
         step(&mut s, &inp3, None);
         assert_eq!(s.player.facing, 1);
-        assert_eq!(s.player.triple_slash_stage, 0, "hit 3 finishes the chain");
+        assert_eq!(
+            s.player.triple_slash_stage, 3,
+            "hit 3 preserves stage 3 while active for pose & finisher hit"
+        );
         assert!(
             s.player
                 .skill_cooldowns
@@ -1035,7 +1207,17 @@ mod tests {
                 .copied()
                 .unwrap_or(0.0)
                 > 1.0,
-            "full cooldown begins after 3rd hit"
+            "full cooldown begins on 3rd hit"
+        );
+        // Finish hit 3 -> stage resets to 0 and player stays at advanced X (no snap back)
+        let x_before_end = s.player.x;
+        for _ in 0..30 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert_eq!(s.player.triple_slash_stage, 0);
+        assert!(
+            s.player.x > x_before_end + 60.0,
+            "tripleSlash hit 3 keeps forward displacement after finishing"
         );
     }
 
@@ -1067,6 +1249,89 @@ mod tests {
         assert!(
             (player::buff_scale(&s.player, "attackPower") - 1.0).abs() < 1e-6,
             "stepping outside kazan circle removes attackPower buff"
+        );
+    }
+
+    #[test]
+    fn test_coward_and_thrower_elite_speech_bubbles() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            cell: Some(1),
+            ..Default::default()
+        });
+        s.enemies.clear();
+        s.effects.clear();
+
+        // 1. Coward goblin ("胆小哥布林") hit -> speechBubble "不要死在我之前！" with life 2.0
+        let coward = enemy::create_enemy(&mut s, "coward", 420.0, 40.0, Some(8), None);
+        s.enemies.push(coward);
+        let dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            5.0,
+            20.0,
+            380.0,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert!(dealt > 0);
+        let coward_bubbles: Vec<&Effect> = s
+            .effects
+            .iter()
+            .filter(|e| e.kind == "speechBubble")
+            .collect();
+        assert_eq!(coward_bubbles.len(), 1);
+        assert_eq!(coward_bubbles[0].text, "不要死在我之前！");
+        assert!((coward_bubbles[0].life - 2.0).abs() < 1e-6);
+        assert!(coward_bubbles[0].x.is_finite() && coward_bubbles[0].y < ARENA_GROUND_Y);
+
+        // Immediate second hit should not spam another bubble while on cooldown
+        let _ = combat::damage_enemy(
+            &mut s,
+            0,
+            3.0,
+            10.0,
+            380.0,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            s.effects
+                .iter()
+                .filter(|e| e.kind == "speechBubble")
+                .count(),
+            1,
+            "coward speech bubble should respect cooldown"
+        );
+
+        // 2. throwerElite ("十夫长") engaging -> rallying speechBubble from the 3 lines
+        s.enemies.clear();
+        s.effects.clear();
+        let mut elite = enemy::create_enemy(&mut s, "throwerElite", 460.0, 40.0, Some(8), None);
+        elite.activated = true;
+        s.enemies.push(elite);
+        s.player.x = 320.0;
+        s.player.z = 40.0;
+
+        step(&mut s, &Input::default(), None);
+        let elite_bubbles: Vec<&Effect> = s
+            .effects
+            .iter()
+            .filter(|e| e.kind == "speechBubble")
+            .collect();
+        assert_eq!(
+            elite_bubbles.len(),
+            1,
+            "throwerElite should emit a rallying speech bubble on engage"
+        );
+        let valid_lines = ["兄弟们抄家伙啊！", "有人砸场子啦!!", "就要群殴你？怎样？"];
+        assert!(
+            valid_lines.contains(&elite_bubbles[0].text.as_str()),
+            "unexpected throwerElite speech line: {}",
+            elite_bubbles[0].text
+        );
+        assert!(
+            (elite_bubbles[0].life - 2.0).abs() < 1e-6,
+            "speech bubble starts at 2.0s life (got {})",
+            elite_bubbles[0].life
         );
     }
 }

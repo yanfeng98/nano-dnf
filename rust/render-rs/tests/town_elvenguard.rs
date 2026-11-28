@@ -4,8 +4,9 @@ use core_rs::types::CreateStateOptions;
 use render_rs::{
     draw_town_hud, draw_town_view, step_town_motion, town_interact_action, Canvas, GlyphCache,
     MapMode, ProgressPanelKind, RenderMeta, SpriteStore, TownMotion, TownNpcAction, TownStepEvent,
-    TownView, TownZone, RENDER_HEIGHT, RENDER_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
-    TOWN_DEPTH_SPEED_RATIO, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH,
+    TownView, TownZone, PLAZA_WIDTH, RENDER_HEIGHT, RENDER_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_MAX_Z, TOWN_WALK_ROW, TOWN_WALK_SPEED,
+    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
 };
 use std::path::Path;
 use tiny_skia::Pixmap;
@@ -256,46 +257,103 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
         "walking west off WestBridge must trigger OpenRegion"
     );
 
-    // 7. Verify authentic NPC interaction mappings across all 4 zones
+    // 7. Verify authentic NPC interaction mappings across all zones (and None on empty ground)
     assert_eq!(
         town_interact_action(TownZone::SeriaRoom, 360.0, 102.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
     assert_eq!(
         town_interact_action(TownZone::SeriaRoom, 185.0, 92.0),
-        TownNpcAction::Bag
+        Some(TownNpcAction::Bag)
     );
+    assert_eq!(town_interact_action(TownZone::SeriaRoom, 520.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::Alley, 365.0, 74.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
     assert_eq!(
         town_interact_action(TownZone::Alley, 1075.0, 74.0),
-        TownNpcAction::Bag
+        Some(TownNpcAction::Bag)
     );
     assert_eq!(
         town_interact_action(TownZone::Alley, 1385.0, 74.0),
-        TownNpcAction::Loadout
+        Some(TownNpcAction::Loadout)
     );
+    assert_eq!(town_interact_action(TownZone::Alley, 700.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::Plaza, 344.0, 74.0),
-        TownNpcAction::Shop
+        Some(TownNpcAction::DanjiMenu)
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1227.0, 74.0),
-        TownNpcAction::Shop
+        Some(TownNpcAction::Shop)
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1627.0, 74.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
+    assert_eq!(town_interact_action(TownZone::Plaza, 800.0, 20.0), None);
     assert_eq!(
-        town_interact_action(TownZone::WestCoast, 840.0, 74.0),
-        TownNpcAction::Quest
+        town_interact_action(TownZone::WestCoastNorth, 760.0, 74.0),
+        Some(TownNpcAction::Quest)
     );
+    assert_eq!(town_interact_action(TownZone::WestCoast, 300.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::WestBridge, 100.0, 30.0),
-        TownNpcAction::Region
+        Some(TownNpcAction::Region)
+    );
+    assert_eq!(
+        town_interact_action(TownZone::WestBridge, 600.0, 30.0),
+        None
+    );
+
+    // 8. Plaza -> WestCoast -> WestCoastNorth (Sharan) -> WestCoast -> Plaza round trip
+    let mut m_wc = TownMotion::enter_alley();
+    m_wc.zone = TownZone::Plaza;
+    m_wc.x = PLAZA_WIDTH - 92.0;
+    m_wc.z = 40.0;
+    let mut entered_wc = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 1, 0, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+        {
+            entered_wc = true;
+        }
+    }
+    assert!(entered_wc, "Plaza east edge must enter WestCoast");
+    for _ in 0..30 {
+        step_town_motion(&mut m_wc, 0, 0, 1.0 / 60.0);
+    }
+    m_wc.x = WEST_COAST_NORTH_ARCH_X;
+    m_wc.z = TOWN_MAX_Z - 4.0;
+    let mut entered_wcn = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 0, 1, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoastNorth)
+        {
+            entered_wcn = true;
+        }
+    }
+    assert!(
+        entered_wcn,
+        "WestCoast north archway must enter WestCoastNorth (Sharan)"
+    );
+    for _ in 0..30 {
+        step_town_motion(&mut m_wc, 0, 0, 1.0 / 60.0);
+    }
+    m_wc.x = WEST_COAST_NORTH_SOUTH_ARCH_X;
+    m_wc.z = 2.0;
+    let mut returned_wc = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 0, -1, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+        {
+            returned_wc = true;
+        }
+    }
+    assert!(
+        returned_wc,
+        "WestCoastNorth south archway must return to WestCoast"
     );
 }
 
@@ -354,6 +412,17 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
         (TownZone::Alley, 432.0, 46.0, 110.0, false, 0.0, 1, 1.0),
         (TownZone::Plaza, 312.0, 32.0, 122.0, true, 0.35, -1, 0.0),
         (TownZone::WestBridge, 390.0, 26.0, 90.0, true, 0.72, -1, 0.0),
+        (TownZone::WestCoast, 960.0, 50.0, 600.0, false, 0.0, 1, 0.0),
+        (
+            TownZone::WestCoastNorth,
+            760.0,
+            50.0,
+            400.0,
+            false,
+            0.0,
+            1,
+            0.0,
+        ),
     ];
 
     for (zone, px, pz, cam_x, moving, walk, facing, title_alpha) in cases {
@@ -395,12 +464,78 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
             mp_px
         );
 
-        // Verify top-right channel banner is darkened relative to sky
-        let banner_px = pixmap.pixel(720, 12).expect("banner pixel");
+        // Verify no online channel banner is drawn at top-right (564..685, 0..24)
+        // and the single-player 城镇地图(N) button is present at top-right.
+        let mut base_pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+        {
+            let mut canvas = Canvas::new(&mut base_pixmap, &mut fonts);
+            draw_town_view(
+                &mut canvas,
+                &TownView {
+                    zone,
+                    player_x: px,
+                    player_z: pz,
+                    facing,
+                    camera_x: cam_x,
+                    time: 1.5,
+                    moving,
+                    walk,
+                    player_level: 3,
+                    player_name: "阿努纳奇",
+                    zone_fade_alpha: 0.0,
+                    title_alpha,
+                },
+                &sprites,
+            );
+        }
+
+        let mut channel_diff = 0usize;
+        for y in 0..24u32 {
+            for x in 564..685u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    channel_diff += 1;
+                }
+            }
+        }
+        assert_eq!(
+            channel_diff, 0,
+            "online channel banner must be removed from town top-right HUD for {zone:?}"
+        );
+
+        let mut social_menu_diff = 0usize;
+        for y in 52..200u32 {
+            for x in 690..799u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    social_menu_diff += 1;
+                }
+            }
+        }
+        assert_eq!(
+            social_menu_diff, 0,
+            "multiplayer/social menu entries (决斗场/推荐好友/队伍信息/社区) must be removed for {zone:?}"
+        );
+
+        let mut map_btn_diff = 0usize;
+        for y in 12..40u32 {
+            for x in 690..796u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    map_btn_diff += 1;
+                }
+            }
+        }
         assert!(
-            banner_px.red() < 90 && banner_px.green() < 90 && banner_px.blue() < 120,
-            "expected dark channel banner at top-right for {zone:?}, got {:?}",
-            banner_px
+            map_btn_diff > 100,
+            "single-player 城镇地图(N) button must be rendered at top-right for {zone:?}, got {map_btn_diff} diff px"
+        );
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        assert!(
+            render_rs::hit_test_town_map_button(btn_ax, btn_ay),
+            "hit_test_town_map_button must match top-right 城镇地图(N) button"
+        );
+        assert!(
+            !render_rs::hit_test_town_map_button(btn_ax, 180.0 / render_rs::VIEW_TO_RENDER_SCALE),
+            "old 5th-row multiplayer slot must no longer trigger town map button"
         );
 
         // Verify bright neon-green foot ring under player boots
@@ -425,4 +560,244 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
             "expected bright neon-green oval foot ring under player in {zone:?} near ({foot_nx},{foot_ny}), found {bright_green_count} pixels"
         );
     }
+}
+
+#[test]
+fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let sprites = SpriteStore::load_from_root(&repo_root);
+    assert!(
+        sprites.get("townmap").is_some(),
+        "townmap.png must be loaded by SpriteStore"
+    );
+    let mut fonts = GlyphCache::new(None);
+    let progress = progress_rs::defaults();
+    let records = records_rs::empty_store();
+    let loadout = vec![None; 6];
+    let state = create_state(&CreateStateOptions {
+        seed: Some(1),
+        stage: Some("mirkwooddeep"),
+        reference_profile: true,
+        ..Default::default()
+    });
+    let meta = RenderMeta {
+        title: false,
+        attract: false,
+        paused: false,
+        show_help: false,
+        loadout: &loadout,
+        loadout_open: false,
+        progress_panel: ProgressPanelKind::None,
+        progress: &progress,
+        records: &records,
+        reward: None,
+        region_open: false,
+        region_selected: "mirkwooddeep",
+        hint: None,
+        seed: state.seed,
+        stage_id: &state.stage_id,
+        map_mode: MapMode::Radar,
+        continue_hover: None,
+        reward_card_hover: None,
+    };
+
+    let mut render_zone_map = |zone: TownZone, player_x: f64| -> Pixmap {
+        let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+        let cam_x = (player_x - 360.0).clamp(0.0, (zone.width() - 720.0).max(0.0));
+        let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
+        draw_town_view(
+            &mut canvas,
+            &TownView {
+                zone,
+                player_x,
+                player_z: 36.0,
+                facing: 1,
+                camera_x: cam_x,
+                time: 1.5,
+                moving: false,
+                walk: 0.0,
+                player_level: 3,
+                player_name: "阿努纳奇",
+                zone_fade_alpha: 0.0,
+                title_alpha: 0.0,
+            },
+            &sprites,
+        );
+        draw_town_hud(&mut canvas, &state, &sprites, &meta);
+        render_rs::draw_town_map_overlay(&mut canvas, &sprites, zone, player_x);
+        pixmap
+    };
+
+    let zones = [
+        TownZone::WestBridge,
+        TownZone::SeriaRoom,
+        TownZone::Alley,
+        TownZone::Plaza,
+        TownZone::WestCoast,
+        TownZone::WestCoastNorth,
+    ];
+    let maps: Vec<(TownZone, Pixmap)> = zones
+        .iter()
+        .map(|&z| {
+            let mid_x = (z.min_x() + z.max_x()) * 0.5;
+            (z, render_zone_map(z, mid_x))
+        })
+        .collect();
+
+    let plaza_map = &maps[3].1;
+
+    // 1. Full-viewport native 800x600 Town Map: native top-left blue `Town Map` badge at y=4..26
+    //    and no dark letterbox frame around x=20..780, y=45..555.
+    let mut top_badge_blue = 0usize;
+    for y in 4..26u32 {
+        for x in 6..96u32 {
+            let p = plaza_map.pixel(x, y).expect("badge pixel");
+            if p.blue() > p.red().saturating_add(25) && p.blue() >= 65 {
+                top_badge_blue += 1;
+            }
+        }
+    }
+    assert!(
+        top_badge_blue >= 180,
+        "native 800x600 Town Map top-left blue badge must sit at y=4..26, found {top_badge_blue} px"
+    );
+
+    // Warm parchment fill across the outer left & right map regions (no dark 80px letterbox margins)
+    let mut left_r = 0u64;
+    let mut left_b = 0u64;
+    let mut left_n = 0u64;
+    for y in 420..520u32 {
+        for x in 18..58u32 {
+            let p = plaza_map.pixel(x, y).expect("left parchment");
+            left_r += u64::from(p.red());
+            left_b += u64::from(p.blue());
+            left_n += 1;
+        }
+    }
+    let mut right_r = 0u64;
+    let mut right_b = 0u64;
+    let mut right_n = 0u64;
+    for y in 200..260u32 {
+        for x in 740..782u32 {
+            let p = plaza_map.pixel(x, y).expect("right parchment");
+            right_r += u64::from(p.red());
+            right_b += u64::from(p.blue());
+            right_n += 1;
+        }
+    }
+    assert!(
+        left_r / left_n >= 120 && (left_r / left_n) > (left_b / left_n) + 25,
+        "left outer map margin must show warm Arad parchment, not dark letterbox"
+    );
+    assert!(
+        right_r / right_n >= 110 && (right_r / right_n) > (right_b / right_n) + 20,
+        "right outer map margin must show warm Arad parchment, not dark letterbox"
+    );
+
+    // 2. Verify NO dark abstract box diagram remains over the road corridors
+    //    (WestCoast road & Alley road must show warm beige parchment road, not dark box fills)
+    let mut warm_road_px = 0usize;
+    for &(rx, ry) in &[
+        (480u32, 278u32), // 西海岸 main road
+        (560u32, 278u32), // 西海岸 east road
+        (300u32, 248u32), // 赫顿玛尔 upper alley road
+        (520u32, 202u32), // 海岸三番街 north road (Sharan)
+    ] {
+        let p = plaza_map.pixel(rx, ry).expect("road pixel");
+        if p.red() >= 165 && p.green() >= 135 && p.blue() >= 80 && p.red() > p.blue() + 25 {
+            warm_road_px += 1;
+        }
+    }
+    assert_eq!(
+        warm_road_px, 4,
+        "open road corridors must show authentic warm parchment roads, not dark abstract boxes"
+    );
+
+    // 3. Locate the player blue marker centroid in each of the 6 zones by diffing against
+    //    a map whose player is in a distant zone, filtering to bright blue/cyan marker pixels.
+    let marker_centroid = |target: &Pixmap, reference: &Pixmap| -> (f32, f32, usize) {
+        let mut sx = 0.0f64;
+        let mut sy = 0.0f64;
+        let mut count = 0usize;
+        for y in 34..566u32 {
+            for x in 10..790u32 {
+                let pt = target.pixel(x, y).expect("pt");
+                let pr = reference.pixel(x, y).expect("pr");
+                let diff = (pt.red() as i32 - pr.red() as i32).abs()
+                    + (pt.green() as i32 - pr.green() as i32).abs()
+                    + (pt.blue() as i32 - pr.blue() as i32).abs();
+                if diff > 60 && pt.blue() >= 145 && pt.blue() > pt.red().saturating_add(30) {
+                    sx += x as f64;
+                    sy += y as f64;
+                    count += 1;
+                }
+            }
+        }
+        assert!(
+            count >= 25,
+            "expected visible blue player marker (>=25 blue/cyan diff px), got {count}"
+        );
+        (
+            (sx / count as f64) as f32,
+            (sy / count as f64) as f32,
+            count,
+        )
+    };
+
+    let mut centroids = Vec::new();
+    for (idx, &(zone, ref pm)) in maps.iter().enumerate() {
+        // Use a distant zone as clean reference so the two markers never overlap
+        let ref_idx = if idx < 3 { 5 } else { 0 };
+        let (cx, cy, cnt) = marker_centroid(pm, &maps[ref_idx].1);
+        centroids.push((zone, cx, cy, cnt));
+    }
+
+    // All 6 zone markers must be mutually distinct
+    for i in 0..centroids.len() {
+        for j in (i + 1)..centroids.len() {
+            let (za, xa, ya, _) = centroids[i];
+            let (zb, xb, yb, _) = centroids[j];
+            let dist = ((xa - xb).powi(2) + (ya - yb).powi(2)).sqrt();
+            assert!(
+                dist >= 18.0,
+                "player markers for {za:?} ({xa:.1},{ya:.1}) and {zb:?} ({xb:.1},{yb:.1}) must be distinct (dist={dist:.1})"
+            );
+        }
+    }
+
+    let pos_of = |z: TownZone| -> (f32, f32) {
+        centroids
+            .iter()
+            .find(|(tz, _, _, _)| *tz == z)
+            .map(|&(_, x, y, _)| (x, y))
+            .expect("zone centroid")
+    };
+    let (wb_x, _wb_y) = pos_of(TownZone::WestBridge);
+    let (al_x, al_y) = pos_of(TownZone::Alley);
+    let (pl_x, pl_y) = pos_of(TownZone::Plaza);
+    let (wc_x, wc_y) = pos_of(TownZone::WestCoast);
+    let (wcn_x, wcn_y) = pos_of(TownZone::WestCoastNorth);
+
+    assert!(
+        wb_x < pl_x && pl_x < wc_x,
+        "west-to-east topology must hold: WestBridge({wb_x:.1}) < Plaza({pl_x:.1}) < WestCoast({wc_x:.1})"
+    );
+    assert!(
+        al_y < pl_y - 30.0,
+        "Alley({al_x:.1},{al_y:.1}) must sit north of Plaza({pl_x:.1},{pl_y:.1})"
+    );
+    assert!(
+        wcn_y < wc_y - 45.0,
+        "WestCoastNorth Sharan branch({wcn_x:.1},{wcn_y:.1}) must sit clearly north of WestCoast({wc_x:.1},{wc_y:.1})"
+    );
+
+    // 4. Walking east inside Plaza must move the blue marker smoothly east along the road
+    let plaza_west = render_zone_map(TownZone::Plaza, TownZone::Plaza.min_x() + 20.0);
+    let plaza_east = render_zone_map(TownZone::Plaza, TownZone::Plaza.max_x() - 20.0);
+    let (pw_x, _, _) = marker_centroid(&plaza_west, &maps[5].1);
+    let (pe_x, _, _) = marker_centroid(&plaza_east, &maps[5].1);
+    assert!(
+        pe_x > pw_x + 80.0,
+        "walking east across Plaza must shift blue marker east: west={pw_x:.1}, east={pe_x:.1}"
+    );
 }

@@ -64,6 +64,7 @@ pub struct RewardSnapshot {
     pub prompt_visible: bool,
     pub countdown_visible: bool,
     pub flash: f64,
+    pub item_id: String,
     pub item: String,
     pub gold: u32,
     pub claimed: bool,
@@ -77,16 +78,70 @@ pub fn chest_duration(stage: &str) -> f64 {
     }
 }
 
+const SUNDERLAND_POOL: [&str; 6] = [
+    "leatherNecklace",
+    "ironGreatsword",
+    "syaShoulder",
+    "copperRing",
+    "kunicTotem",
+    "ancientStaff",
+];
+
+const GENERAL_STAGE_POOL: [&str; 8] = [
+    "leatherNecklace",
+    "ironGreatsword",
+    "syaShoulder",
+    "copperRing",
+    "clothArmor",
+    "rustyBlade",
+    "ancientStaff",
+    "kunicTotem",
+];
+
+fn reward_hash(seed: u32, stage: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ u64::from(seed);
+    for b in stage.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    h ^ (h >> 33)
+}
+
+fn seeded_stage_reward(seed: u32, stage: &str) -> (&'static str, u32) {
+    let pool: &[&str] = if stage == "sunderland" {
+        &SUNDERLAND_POOL
+    } else {
+        &GENERAL_STAGE_POOL
+    };
+    let h = reward_hash(seed, stage);
+    let item_id = pool[(h as usize) % pool.len()];
+    let [min_lv, max_lv] = core_rs::tables::TABLES
+        .stages
+        .get(stage)
+        .map(|s| s.level)
+        .filter(|&[lo, hi]| lo > 0 || hi > 0)
+        .unwrap_or([6, 9]);
+    let lv_sum = min_lv.saturating_add(max_lv);
+    let base_gold = 1200u32.saturating_add(lv_sum.saturating_mul(450));
+    let jitter = ((h >> 16) as u32) % 800;
+    (item_id, base_gold.saturating_add(jitter))
+}
+
 pub fn create(seed: Option<u32>, stage: Option<&str>) -> Option<RewardState> {
     let st = stage.unwrap_or(DEFAULT_STAGE);
+    let resolved_seed = seed.unwrap_or(DEFAULT_SEED);
     let (item_id, gold) = match st {
         "mirkwood" => ("ancientStaff", 3526),
         "mirkwooddeep" => ("kunicTotem", 6094),
-        _ => return None,
+        _ => seeded_stage_reward(resolved_seed, st),
     };
     let item_name = item_spec(item_id).map(|s| s.name).unwrap_or(item_id);
     Some(RewardState {
-        seed: seed.unwrap_or(DEFAULT_SEED),
+        seed: resolved_seed,
         stage: st.to_string(),
         item_id: item_id.to_string(),
         item: item_name.to_string(),
@@ -105,6 +160,17 @@ fn sync_cards(reward: &mut RewardState) {
     reward.face_up = reward.t + 1e-9 >= TIME_FLIP;
     let left = TIME_COUNTDOWN - (reward.t - TIME_COUNTDOWN_AT).max(0.0);
     reward.countdown = (left - 1e-9).ceil().max(0.0) as u32;
+}
+
+pub fn fast_forward_stats(reward: &mut RewardState) -> bool {
+    if reward.phase != RewardPhase::Stats {
+        return false;
+    }
+    let remaining = (TIME_STATS - reward.t).max(0.0);
+    reward.elapsed += remaining;
+    reward.phase = RewardPhase::Chest;
+    reward.t = 0.0;
+    true
 }
 
 pub fn pick(reward: &mut RewardState, index: usize) -> bool {
@@ -214,6 +280,7 @@ pub fn snapshot(reward: &RewardState) -> RewardSnapshot {
         countdown_visible: reward.phase == RewardPhase::Cards
             && reward.t + 1e-9 >= TIME_COUNTDOWN_AT,
         flash,
+        item_id: reward.item_id.clone(),
         item: reward.item.clone(),
         gold: reward.gold,
         claimed: reward.claimed,
@@ -240,5 +307,99 @@ mod tests {
         let p = take_prize(&mut r).expect("prize");
         assert_eq!(p.gold, 3526);
         assert!(take_prize(&mut r).is_none());
+    }
+
+    #[test]
+    fn test_all_stages_generate_seeded_card_flip_rewards_and_preserve_reference_stages() {
+        let mw = create(Some(42), Some("mirkwood")).expect("mirkwood reward");
+        assert_eq!(mw.item_id, "ancientStaff");
+        assert_eq!(mw.item, "古老的法杖");
+        assert_eq!(mw.gold, 3526);
+
+        let mwd = create(Some(99), Some("mirkwooddeep")).expect("mirkwooddeep reward");
+        assert_eq!(mwd.item_id, "kunicTotem");
+        assert_eq!(mwd.item, "古老的库尼族图腾");
+        assert_eq!(mwd.gold, 6094);
+
+        for stage_id in core_rs::tables::TABLES.stages.keys() {
+            let rw = create(Some(1234), Some(stage_id))
+                .unwrap_or_else(|| panic!("stage {stage_id} must generate a card-flip reward"));
+            let spec = item_spec(&rw.item_id)
+                .unwrap_or_else(|| panic!("reward item_id {} must exist in ITEMS", rw.item_id));
+            assert_eq!(rw.item, spec.name);
+            assert!(rw.gold > 0, "stage {stage_id} reward gold must be positive");
+            assert_eq!(rw.phase, RewardPhase::Stats);
+
+            // Deterministic for the same (seed, stage)
+            let rw_repeat = create(Some(1234), Some(stage_id)).expect("repeat reward");
+            assert_eq!(rw.item_id, rw_repeat.item_id);
+            assert_eq!(rw.gold, rw_repeat.gold);
+        }
+
+        // Sunderland and higher-level stages scale gold with stage level
+        let sun = create(Some(7), Some("sunderland")).expect("sunderland reward");
+        let dark = create(Some(7), Some("sunderlanddark")).expect("sunderlanddark reward");
+        assert!(
+            sun.gold > mw.gold,
+            "sunderland gold ({}) should exceed mirkwood ({})",
+            sun.gold,
+            mw.gold
+        );
+        assert!(
+            dark.gold > sun.gold,
+            "sunderlanddark gold ({}) should exceed sunderland ({})",
+            dark.gold,
+            sun.gold
+        );
+
+        // Different seeds produce varied Sunderland rewards
+        let distinct_items: std::collections::HashSet<String> = (1..=32)
+            .map(|seed| {
+                create(Some(seed), Some("sunderland"))
+                    .expect("sunderland reward")
+                    .item_id
+            })
+            .collect();
+        assert!(
+            distinct_items.len() >= 2,
+            "sunderland reward pool should vary across seeds, got: {distinct_items:?}"
+        );
+    }
+
+    #[test]
+    fn test_fast_forward_stats_advances_only_from_stats_to_chest() {
+        let mut r = create(Some(17), Some("sunderland")).expect("sunderland reward");
+        step(&mut r, 1.5);
+        assert_eq!(r.phase, RewardPhase::Stats);
+
+        assert!(fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Chest);
+        assert!((r.t - 0.0).abs() < 1e-9);
+        assert!((r.elapsed - TIME_STATS).abs() < 1e-9);
+
+        // Calling again in Chest, Cards, Reveal, Fade, Done must be a no-op.
+        assert!(!fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Chest);
+
+        step(&mut r, TIME_CHEST);
+        assert_eq!(r.phase, RewardPhase::Cards);
+        assert!(!fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Cards);
+
+        step(&mut r, TIME_FLIP);
+        assert!(pick(&mut r, 1));
+        assert_eq!(r.phase, RewardPhase::Reveal);
+        assert!(!fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Reveal);
+
+        step(&mut r, TIME_REVEAL);
+        assert_eq!(r.phase, RewardPhase::Fade);
+        assert!(!fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Fade);
+
+        step(&mut r, TIME_FADE);
+        assert_eq!(r.phase, RewardPhase::Done);
+        assert!(!fast_forward_stats(&mut r));
+        assert_eq!(r.phase, RewardPhase::Done);
     }
 }

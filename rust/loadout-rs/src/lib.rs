@@ -38,6 +38,9 @@ pub fn create(valid_skill_ids: &[&str], stage_id: Option<&str>) -> Loadout {
     let mut defaults: [&str; SLOT_COUNT] = DEFAULT_SLOTS;
     if stage_id == Some("mirkwooddeep") {
         defaults[2] = "normalWave";
+    } else if stage_id == Some("sunderland") {
+        defaults[1] = "tripleSlash";
+        defaults[4] = "kazan";
     }
     defaults
         .iter()

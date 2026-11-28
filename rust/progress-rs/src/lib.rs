@@ -12,12 +12,12 @@ pub const EQUIP_SLOTS: [&str; 10] = [
 ];
 
 /// Fixed binding of the bottom-left 6 consumable quickbar slots (`1`–`6`).
-/// Slot 1 = HP potion, Slot 2 = MP potion, Slot 6 = Resurrect Coin (`复活币`).
+/// Slot 1 = HP potion, Slot 2 = MP potion, Slot 4 = Magic Flower (`魔力之花`), Slot 6 = Resurrect Coin (`复活币`).
 pub const CONSUMABLE_QUICKBAR_SLOTS: [Option<&str>; 6] = [
     Some("hpPotion"),
     Some("mpPotion"),
     None,
-    None,
+    Some("magicFlower"),
     None,
     Some("resurrectCoin"),
 ];
@@ -1115,11 +1115,30 @@ pub fn repair_all(profile: &mut ProgressProfile) -> Option<u32> {
     Some(cost)
 }
 
-pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
-    let spec = item_spec(id)?;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SellError {
+    UnknownItem,
+    NotInBag,
+    UnsellableResurrectCoin,
+    UnsellableQuestItem,
+}
+
+pub fn can_sell_item(id: &str) -> Result<&'static ItemSpec, SellError> {
+    let spec = item_spec(id).ok_or(SellError::UnknownItem)?;
+    if id == "resurrectCoin" {
+        return Err(SellError::UnsellableResurrectCoin);
+    }
+    if spec.category == ItemCategory::Quest {
+        return Err(SellError::UnsellableQuestItem);
+    }
+    Ok(spec)
+}
+
+pub fn try_sell_item(profile: &mut ProgressProfile, id: &str) -> Result<u32, SellError> {
+    let spec = can_sell_item(id)?;
     let count = profile.items.get(id).copied().unwrap_or(0);
     if count == 0 {
-        return None;
+        return Err(SellError::NotInBag);
     }
     let sell_price = (spec.price / 2).max(1);
     if count <= 1 {
@@ -1128,7 +1147,11 @@ pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
         profile.items.insert(id.to_string(), count - 1);
     }
     add_gold(profile, i64::from(sell_price));
-    Some(sell_price)
+    Ok(sell_price)
+}
+
+pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
+    try_sell_item(profile, id).ok()
 }
 
 /// Danji (`火罐`) random equipment pot: costs 600 gold, awards one Lv.5–9 equipment item.
@@ -1198,6 +1221,96 @@ pub fn turn_in_sharan_quest(profile: &mut ProgressProfile) -> Option<QuestReward
     Some(reward)
 }
 
+pub const WEAPON_DURABILITY_SWING_INTERVAL: u32 = 16;
+
+/// Map a dungeon pickup's display name to its canonical bag item ID.
+pub fn bag_item_id_for_loot_name(name: &str) -> &'static str {
+    match name {
+        "诺顿的新手HP药剂" | "HP 药水" | "野生草莓" | "越桔" | "烤硬的黑面包" => {
+            "hpPotion"
+        }
+        "MP 药水" | "冰冻水" | "魔力之花" => "mpPotion",
+        "复活币" | "命运硬币" => "resurrectCoin",
+        "古老的法杖" => "ancientStaff",
+        "古老的库尼族图腾" => "kunicTotem",
+        "粗布上衣" => "clothArmor",
+        "锈蚀短剑" => "rustyBlade",
+        "生锈的铁剑" => "starterBlade",
+        "铜戒指" => "copperRing",
+        _ => "material",
+    }
+}
+
+/// Apply an item+gold pickup collected in a dungeon run.
+pub fn note_loot_collected(profile: &mut ProgressProfile, item_name: &str, gold: u32) {
+    if gold > 0 {
+        add_gold(profile, i64::from(gold));
+    }
+    add_item(profile, bag_item_id_for_loot_name(item_name), 1);
+}
+
+/// Apply a pure gold coin pickup collected in a dungeon run (never grants a bag item).
+pub fn note_gold_collected(profile: &mut ProgressProfile, gold: u32) {
+    if gold > 0 {
+        add_gold(profile, i64::from(gold));
+    }
+}
+
+/// Record a monster kill in `stage_id`, including stage-specific quest material drops.
+pub fn note_stage_kill(
+    profile: &mut ProgressProfile,
+    stage_id: &str,
+    enemy_type: &str,
+    count: u32,
+) {
+    if count == 0 {
+        return;
+    }
+    note_kill(profile, enemy_type, count);
+    if stage_id == "sunderland" {
+        let mat = match enemy_type {
+            "goblinBlue" | "frostGoblinChampion" => Some("frostCrystal"),
+            "throwerElite" => Some("goblinGlue"),
+            "cat" => Some("catFluid"),
+            _ => None,
+        };
+        if let Some(mat_id) = mat {
+            add_item(profile, mat_id, count);
+            sync_collect_quests(profile);
+        }
+    }
+}
+
+/// Tracks intra-run combat wear counts so weapon/armor durability rules stay inside `progress-rs`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RunWearTracker {
+    swings_since_wear: u32,
+    armor_hits_taken: u32,
+}
+
+impl RunWearTracker {
+    pub fn reset(&mut self) {
+        self.swings_since_wear = 0;
+        self.armor_hits_taken = 0;
+    }
+
+    /// Record one landed player swing. Returns `true` if equipped weapon durability just reached 0.
+    pub fn note_swing_landed(&mut self, profile: &mut ProgressProfile) -> bool {
+        self.swings_since_wear += 1;
+        if self.swings_since_wear >= WEAPON_DURABILITY_SWING_INTERVAL {
+            self.swings_since_wear = 0;
+            return degrade_weapon_durability(profile, 1);
+        }
+        false
+    }
+
+    /// Record one hit taken by the player. Returns `true` if any equipped armor piece just reached 0.
+    pub fn note_hit_taken(&mut self, profile: &mut ProgressProfile) -> bool {
+        self.armor_hits_taken += 1;
+        degrade_armor_durability(profile, self.armor_hits_taken as usize, 1)
+    }
+}
+
 pub fn turn_in(profile: &mut ProgressProfile, id: &str) -> Option<QuestReward> {
     let spec = quest_spec(id)?;
     let q = profile.quests.get_mut(id)?;
@@ -1253,6 +1366,7 @@ mod tests {
         let mut p = defaults();
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[0], Some("hpPotion"));
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[1], Some("mpPotion"));
+        assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[3], Some("magicFlower"));
         assert_eq!(CONSUMABLE_QUICKBAR_SLOTS[5], Some("resurrectCoin"));
 
         assert_eq!(consumable_count(&p, "hpPotion"), 5);
@@ -1281,6 +1395,42 @@ mod tests {
             consumable_count(&normalize(Some(&legacy_json)), "resurrectCoin"),
             3
         );
+    }
+
+    #[test]
+    fn test_loot_name_mapping_sunderland_drops_and_wear_tracker() {
+        assert_eq!(bag_item_id_for_loot_name("野生草莓"), "hpPotion");
+        assert_eq!(bag_item_id_for_loot_name("魔力之花"), "mpPotion");
+        assert_eq!(bag_item_id_for_loot_name("命运硬币"), "resurrectCoin");
+        assert_eq!(bag_item_id_for_loot_name("古老的库尼族图腾"), "kunicTotem");
+        assert_eq!(bag_item_id_for_loot_name("铜戒指"), "copperRing");
+        assert_eq!(bag_item_id_for_loot_name("苎麻花叶"), "material");
+
+        let mut p = defaults();
+        assert!(accept(&mut p, "repairMagicCircle"));
+        note_stage_kill(&mut p, "sunderland", "goblinBlue", 2);
+        note_stage_kill(&mut p, "sunderland", "throwerElite", 2);
+        note_stage_kill(&mut p, "sunderland", "cat", 2);
+        assert_eq!(p.items.get("frostCrystal").copied(), Some(2));
+        assert_eq!(p.items.get("goblinGlue").copied(), Some(2));
+        assert_eq!(p.items.get("catFluid").copied(), Some(2));
+        assert!(p.quests["repairMagicCircle"].done);
+
+        let before_items = p.items.clone();
+        note_gold_collected(&mut p, 75);
+        assert_eq!(p.gold, 75);
+        assert_eq!(p.items, before_items);
+
+        // Wear tracker triggers weapon wear exactly every WEAPON_DURABILITY_SWING_INTERVAL swings
+        assert!(add_item(&mut p, "ironGreatsword", 1));
+        assert!(equip(&mut p, "ironGreatsword", "swordman", 10));
+        p.durability.insert("weapon".to_string(), 1);
+        let mut wear = RunWearTracker::default();
+        for _ in 0..(WEAPON_DURABILITY_SWING_INTERVAL - 1) {
+            assert!(!wear.note_swing_landed(&mut p));
+        }
+        assert!(wear.note_swing_landed(&mut p));
+        assert_eq!(p.durability.get("weapon").copied(), Some(0));
     }
 
     #[test]
@@ -1379,5 +1529,53 @@ mod tests {
         let rw = turn_in_sharan_quest(&mut p).expect("sharan reward");
         assert_eq!(rw.xp, 775);
         assert_eq!(items_in_category(&p, ItemCategory::Quest).len(), 0);
+    }
+
+    #[test]
+    fn test_sell_item_rules_single_unit_and_protected_items() {
+        let mut p = defaults();
+        p.gold = 100;
+        add_item(&mut p, "ironGreatsword", 1);
+        add_item(&mut p, "material", 4);
+        add_item(&mut p, "frostCrystal", 2);
+
+        // Single equipment sells immediately and removes entry from bag
+        let expected_sword_gold = item_spec("ironGreatsword").unwrap().price / 2;
+        assert_eq!(
+            try_sell_item(&mut p, "ironGreatsword"),
+            Ok(expected_sword_gold)
+        );
+        assert_eq!(p.items.get("ironGreatsword").copied().unwrap_or(0), 0);
+        assert_eq!(p.gold, 100 + expected_sword_gold);
+
+        // Stacked consumable sells exactly 1 unit per call
+        let expected_pot_gold = item_spec("hpPotion").unwrap().price / 2;
+        assert_eq!(p.items.get("hpPotion").copied(), Some(5));
+        assert_eq!(try_sell_item(&mut p, "hpPotion"), Ok(expected_pot_gold));
+        assert_eq!(p.items.get("hpPotion").copied(), Some(4));
+
+        // Stacked material sells exactly 1 unit per call
+        let expected_mat_gold = item_spec("material").unwrap().price / 2;
+        assert_eq!(try_sell_item(&mut p, "material"), Ok(expected_mat_gold));
+        assert_eq!(p.items.get("material").copied(), Some(3));
+
+        // Resurrect coin is unsellable
+        let gold_before = p.gold;
+        assert_eq!(
+            try_sell_item(&mut p, "resurrectCoin"),
+            Err(SellError::UnsellableResurrectCoin)
+        );
+        assert_eq!(sell_item(&mut p, "resurrectCoin"), None);
+        assert_eq!(p.items.get("resurrectCoin").copied(), Some(3));
+        assert_eq!(p.gold, gold_before);
+
+        // Quest items are unsellable
+        assert_eq!(
+            try_sell_item(&mut p, "frostCrystal"),
+            Err(SellError::UnsellableQuestItem)
+        );
+        assert_eq!(sell_item(&mut p, "frostCrystal"), None);
+        assert_eq!(p.items.get("frostCrystal").copied(), Some(2));
+        assert_eq!(p.gold, gold_before);
     }
 }

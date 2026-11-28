@@ -256,6 +256,39 @@ pub fn update_player(
     let was_frozen = state.player.freeze_timer > 0.0;
     let rooted =
         state.player.attack_timer > 0.0 || state.player.skill_timer > 0.0 || was_hurt || was_frozen;
+
+    // Classic DNF double-tap dash (`←←` / `→→`) vs single-press walk
+    if state.player.dash_tap_timer > 0.0 {
+        state.player.dash_tap_timer = (state.player.dash_tap_timer - dt).max(0.0);
+        if state.player.dash_tap_timer <= 0.0 {
+            state.player.dash_tap_dir = 0;
+        }
+    }
+    let fresh_left = input.left && !state.player.prev_left;
+    let fresh_right = input.right && !state.player.prev_right;
+    state.player.prev_left = input.left;
+    state.player.prev_right = input.right;
+    let fresh_dir = if fresh_right && !fresh_left {
+        1
+    } else if fresh_left && !fresh_right {
+        -1
+    } else {
+        0
+    };
+    if fresh_dir != 0 && !rooted {
+        if state.player.dash_tap_timer > 0.0 && state.player.dash_tap_dir == fresh_dir {
+            state.player.dashing = true;
+            state.player.dash_tap_timer = 0.0;
+            state.player.dash_tap_dir = 0;
+        } else {
+            state.player.dash_tap_dir = fresh_dir;
+            state.player.dash_tap_timer = 0.26;
+        }
+    }
+    if rooted || direction == 0 || (state.player.dashing && direction != state.player.facing) {
+        state.player.dashing = false;
+    }
+
     let active_spec = state
         .player
         .skill_id
@@ -279,7 +312,8 @@ pub fn update_player(
         state.player.vx *= 0.25;
         state.player.vz *= 0.25;
     } else if !rooted {
-        let move_scale = buff_scale(&state.player, "moveSpeed");
+        let dash_mult = if state.player.dashing { 1.55 } else { 1.0 };
+        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult;
         state.player.vx = f64::from(direction) * PHYSICS_MOVE_SPEED * move_scale;
         state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
     }
@@ -454,6 +488,19 @@ pub fn update_player(
         }
     }
 
+    // Buffer rapid Triple Slash presses during active dash so follow-up hits never drop
+    if state.player.skill_id.as_deref() == Some("tripleSlash")
+        && state.player.triple_slash_stage > 0
+        && state.player.triple_slash_stage < 3
+        && input.skill_pressed("tripleSlash")
+        && state.player.skill_timer <= 0.22
+    {
+        state.skill_buffer = Some(SkillBuffer {
+            id: "tripleSlash".to_string(),
+            ttl: 0.25,
+        });
+    }
+
     // Backstep (`后跳`): triggered by quickbar slot OR classic `↓ + C`, cancels normal attack recovery!
     let wants_backstep = (input.skill_pressed("backstep") || (input.down && input.jump))
         && state.player.on_ground
@@ -470,8 +517,12 @@ pub fn update_player(
     let wants_triple_followup = state.player.triple_slash_stage > 0
         && state.player.triple_slash_stage < 3
         && state.player.triple_slash_window > 0.0
-        && state.player.skill_timer <= 0.14
-        && input.skill_pressed("tripleSlash");
+        && state.player.skill_timer <= 0.16
+        && (input.skill_pressed("tripleSlash")
+            || state
+                .skill_buffer
+                .as_ref()
+                .is_some_and(|b| b.id == "tripleSlash"));
 
     let cast_skill: Option<String> = if wants_backstep {
         Some("backstep".to_string())
@@ -545,7 +596,6 @@ pub fn update_player(
                 state.player.triple_slash_stage = next_stage;
                 if next_stage >= 3 {
                     state.player.triple_slash_window = 0.0;
-                    state.player.triple_slash_stage = 0;
                     state
                         .player
                         .skill_cooldowns
@@ -561,8 +611,8 @@ pub fn update_player(
                     .insert(sid.clone(), skill_spec.cooldown);
             }
             if sid == "backstep" {
-                state.player.vx = -f64::from(state.player.facing) * 260.0;
-                state.player.vy = -210.0;
+                state.player.vx = -f64::from(state.player.facing) * 235.0;
+                state.player.vy = -220.0;
                 state.player.on_ground = false;
             }
             if skill_spec.invuln > 0.0 {
@@ -583,6 +633,27 @@ pub fn update_player(
                 }
             }
         }
+    } else if state.player.skill_id.as_deref() == Some("backstep")
+        && !state.player.on_ground
+        && (input.attack || state.player.attack_buffer > 0.0)
+        && state.player.attack_timer <= 0.0
+    {
+        // Backstep Cutter (`后跳斩`): pressing X while airborne in backstep immediately performs a low air-slash!
+        state.player.skill_timer = 0.0;
+        state.player.skill_id = None;
+        let dur = swing_duration(&state.player);
+        let spd = attack_speed_of(&state.player);
+        state.player.attack_duration = dur;
+        state.player.attack_timer = dur;
+        state.swing_seq += 1;
+        state.stats.swings += 1;
+        state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
+        state.player.attack_cooldown = state.player.attack_cycle;
+        state.player.combo_index = 0;
+        state.player.combo_timer = 0.0;
+        state.player.attack_hit_done = false;
+        state.player.attack_buffer = 0.0;
+        crate::push_attack_sound(state, 0, state.player.x, state.player.z);
     } else if (input.attack || state.player.attack_buffer > 0.0)
         && state.player.attack_timer <= 0.0
         && state.player.skill_timer <= 0.0
@@ -853,14 +924,28 @@ pub fn update_player(
                             };
                             if hit {
                                 struck_ids.push(state.enemies[e_idx].id);
-                                apply_skill_hit(
-                                    state,
-                                    e_idx,
-                                    skill_damage,
-                                    active,
-                                    hit_index,
-                                    None,
-                                );
+                                if active.id == "tripleSlash"
+                                    && state.player.triple_slash_stage >= 3
+                                {
+                                    let finisher_dmg = (skill_damage * 1.35 + 0.5).floor();
+                                    let opts = DamageEnemyOptions {
+                                        juggle: true,
+                                        launch: -220.0,
+                                        knockdown: 0.45,
+                                        hit_stop: 0.06,
+                                        ..Default::default()
+                                    };
+                                    damage_enemy(state, e_idx, finisher_dmg, 220.0, px, &opts);
+                                } else {
+                                    apply_skill_hit(
+                                        state,
+                                        e_idx,
+                                        skill_damage,
+                                        active,
+                                        hit_index,
+                                        None,
+                                    );
+                                }
                             }
                         }
                     }
@@ -962,12 +1047,21 @@ pub fn update_player(
                 }
 
                 state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+                // Backstep ends immediately upon touching the ground for snappy DNF recovery
+                if active.id == "backstep" && skill_elapsed > 0.08 && state.player.on_ground {
+                    state.player.skill_timer = 0.0;
+                }
                 if state.player.skill_timer == 0.0 {
-                    if active.advance != 0.0 {
+                    // Only snap back to cast_origin_x for recoil skills like Cross Slash (`advance_back > 0`),
+                    // NEVER for forward-dashing Triple Slash!
+                    if active.advance != 0.0 && active.advance_back.unwrap_or(0.0) > 0.0 {
                         if let Some(origin) = state.player.cast_origin_x {
                             state.player.x = origin;
                             previous_position[0] = state.player.x;
                         }
+                    }
+                    if active.id == "tripleSlash" && state.player.triple_slash_stage >= 3 {
+                        state.player.triple_slash_stage = 0;
                     }
                     if !state.player.field_spawned {
                         spawn_field(state, &active.id, 1.0);

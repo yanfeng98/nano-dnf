@@ -99,6 +99,11 @@ pub struct Player {
     pub jump_buffer: f64,
     pub triple_slash_stage: u8,
     pub triple_slash_window: f64,
+    pub dashing: bool,
+    pub dash_tap_dir: i32,
+    pub dash_tap_timer: f64,
+    pub prev_left: bool,
+    pub prev_right: bool,
     pub skill_id: Option<String>,
     pub skill_timer: f64,
     pub skill_hit_done: bool,
@@ -221,6 +226,7 @@ pub struct Enemy {
     pub sight_range: f64,
     pub activated: bool,
     pub activation_delay: f64,
+    pub speech_cooldown: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -683,6 +689,27 @@ impl StageDifficulty {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunEvent {
+    EnemyKilled { enemy_type: String },
+    LootCollected { item_name: String, gold: u32 },
+    GoldCollected { gold: u32 },
+    BreakableDestroyed,
+    SwingLanded,
+    PlayerHitTaken,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EquipmentLoadout<'a> {
+    pub phys_atk: u32,
+    pub mag_atk: u32,
+    pub phys_def: u32,
+    pub atk_speed_mult: f32,
+    pub bonus_hp: u32,
+    pub bonus_mp: u32,
+    pub weapon_kind: &'a str,
+}
+
 #[derive(Debug, Clone)]
 pub struct State {
     pub seed: u32,
@@ -711,6 +738,7 @@ pub struct State {
     pub pickups: Vec<Pickup>,
     pub effects: Vec<Effect>,
     pub sounds: Vec<SoundEvent>,
+    pub run_events: Vec<RunEvent>,
     pub fields: Vec<Field>,
     pub shots: Vec<Shot>,
     pub next_enemy_id: u32,
