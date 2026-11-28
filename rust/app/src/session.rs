@@ -542,26 +542,30 @@ impl GameSession {
             },
             ScreenMode::Town => match key {
                 SessionKey::Enter | SessionKey::Space => {
-                    if !self.loadout_open && self.progress_panel == ProgressPanelKind::None {
+                    if !self.town_map_open
+                        && !self.loadout_open
+                        && self.progress_panel == ProgressPanelKind::None
+                    {
                         match town_interact_action(self.town.zone, self.town.x, self.town.z) {
-                            TownNpcAction::Quest => {
+                            Some(TownNpcAction::Quest) => {
                                 self.progress_panel = ProgressPanelKind::Quest;
                             }
-                            TownNpcAction::Loadout => {
+                            Some(TownNpcAction::Loadout) => {
                                 self.loadout_open = true;
                             }
-                            TownNpcAction::Shop => {
+                            Some(TownNpcAction::Shop) => {
                                 self.progress_panel = ProgressPanelKind::Shop;
                             }
-                            TownNpcAction::DanjiMenu => {
+                            Some(TownNpcAction::DanjiMenu) => {
                                 self.progress_panel = ProgressPanelKind::DanjiMenu;
                             }
-                            TownNpcAction::Bag => {
+                            Some(TownNpcAction::Bag) => {
                                 self.progress_panel = ProgressPanelKind::Bag;
                             }
-                            TownNpcAction::Region => {
+                            Some(TownNpcAction::Region) => {
                                 self.mode = ScreenMode::Region;
                             }
+                            None => {}
                         }
                     }
                 }
@@ -599,8 +603,6 @@ impl GameSession {
                     } else if self.progress_panel != ProgressPanelKind::None {
                         self.progress_panel = ProgressPanelKind::None;
                         self.confirm_repair_all = false;
-                    } else {
-                        self.mode = ScreenMode::Region;
                     }
                 }
                 _ => {}
@@ -684,7 +686,9 @@ impl GameSession {
                 SessionKey::Enter | SessionKey::Space
                     if self.state.victory && !self.state.post_clear =>
                 {
-                    core_rs::resume_after_clear(&mut self.state);
+                    if let Some(ref mut rw) = self.reward {
+                        reward_rs::fast_forward_stats(rw);
+                    }
                 }
                 _ => {}
             },
@@ -1402,6 +1406,7 @@ pub fn should_play_chest_open_sfx(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core_rs::town::TownZone;
 
     #[test]
     fn test_alt_enter_fullscreen_toggle_detection() {
@@ -1438,8 +1443,15 @@ mod tests {
         assert!(!session.town_map_open);
         assert_eq!(session.mode, ScreenMode::Town);
 
-        // Escape in town (with no modal open) -> opens 地区地图
+        // Escape in town (with no modal open) -> stays in Town (no accidental Region jump)
         let _ = session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+
+        // Stand at Gran Floris West Bridge gate and press Space -> opens 地区地图
+        session.town.zone = TownZone::WestBridge;
+        session.town.x = 100.0;
+        session.town.z = 30.0;
+        let _ = session.on_key(SessionKey::Space, true);
         assert_eq!(session.mode, ScreenMode::Region);
 
         // Enter in region -> starts default 关卡
@@ -1904,5 +1916,262 @@ mod tests {
             saw_save,
             "clearing sunderland boss room must emit SessionEffect::Save for settlement"
         );
+    }
+
+    #[test]
+    fn test_sunderland_clear_card_flip_fast_forward_and_key_selection() {
+        use reward_rs::{RewardPhase, TIME_CHEST, TIME_FADE, TIME_FLIP, TIME_REVEAL};
+
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderland", 2026);
+        let gold_before = s.progress.gold;
+
+        // Trigger victory and record clear on first tick
+        s.state.victory = true;
+        s.tick(DT);
+
+        let rw = s
+            .reward
+            .as_ref()
+            .expect("sunderland clear must create a card-flip reward");
+        let reward_item_id = rw.item_id.clone();
+        let reward_gold = rw.gold;
+        let item_count_before = s.progress.items.get(&reward_item_id).copied().unwrap_or(0);
+        assert_eq!(rw.phase, RewardPhase::Stats);
+        assert!(!s.state.post_clear);
+        assert!(reward_gold > 0);
+        assert!(progress_rs::item_spec(&reward_item_id).is_some());
+
+        // Space on Stats fast-forwards to Chest without skipping into post_clear
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        // Space / Enter during Chest must NOT skip card flip
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        // Advance through Chest into Cards and flip face-up
+        s.tick(TIME_CHEST + 0.05);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        s.tick(TIME_FLIP + 0.05);
+        assert!(s.reward.as_ref().unwrap().face_up);
+
+        // Space / Enter during Cards must NOT skip card flip
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        assert_eq!(s.reward.as_ref().unwrap().picked, None);
+        assert!(!s.state.post_clear);
+
+        // Press Digit3 (key '3') to pick card index 2 and claim prize
+        let effs = s.on_key(SessionKey::Digit3, true);
+        s.on_key(SessionKey::Digit3, false);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.reward.as_ref().unwrap().picked, Some(2));
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s.progress.gold, gold_before + reward_gold);
+        assert_eq!(
+            s.progress.items.get(&reward_item_id).copied().unwrap_or(0),
+            item_count_before + 1
+        );
+
+        // Space during Reveal must NOT skip early
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert!(!s.state.post_clear);
+
+        // Complete Reveal + Fade -> Done -> enters post_clear
+        s.tick(TIME_REVEAL + TIME_FADE + 0.1);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Done);
+        assert!(s.state.post_clear);
+    }
+
+    #[test]
+    fn test_card_flip_enter_fast_forward_mouse_click_and_timeout_auto_pick() {
+        use reward_rs::{
+            RewardPhase, TIME_CHEST, TIME_COUNTDOWN, TIME_COUNTDOWN_AT, TIME_FADE, TIME_FLIP,
+            TIME_REVEAL,
+        };
+
+        // 1. Enter fast-forwards Stats -> Chest, then mouse click picks card 1
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderland", 77);
+        let gold_before = s.progress.gold;
+        s.state.victory = true;
+        s.tick(DT);
+        let rw_item = s.reward.as_ref().unwrap().item_id.clone();
+        let rw_gold = s.reward.as_ref().unwrap().gold;
+        let item_before = s.progress.items.get(&rw_item).copied().unwrap_or(0);
+
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        s.tick(TIME_CHEST + TIME_FLIP + 0.1);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        assert!(s.reward.as_ref().unwrap().face_up);
+
+        let (click_x, click_y) = (0..960)
+            .step_by(8)
+            .find_map(|x| {
+                (0..540).step_by(8).find_map(|y| {
+                    (hit_test_reward_card(x as f32, y as f32) == Some(1))
+                        .then_some((x as f32, y as f32))
+                })
+            })
+            .expect("card 1 hit area");
+        let effs = s.on_mouse_down(click_x, click_y);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.reward.as_ref().unwrap().picked, Some(1));
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s.progress.gold, gold_before + rw_gold);
+        assert_eq!(
+            s.progress.items.get(&rw_item).copied().unwrap_or(0),
+            item_before + 1
+        );
+
+        // 2. Timeout auto-picks card 0 on mirkwood (reference prize: ancientStaff + 3526 gold)
+        let mut s2 = GameSession::default_headless();
+        s2.restart_run("mirkwood", 42);
+        let gold_before2 = s2.progress.gold;
+        let staff_before = s2.progress.items.get("ancientStaff").copied().unwrap_or(0);
+        s2.state.victory = true;
+        s2.tick(DT);
+        s2.on_key(SessionKey::Space, true);
+        s2.on_key(SessionKey::Space, false);
+        assert_eq!(s2.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+
+        // Let Chest + Cards countdown expire without clicking or pressing 1-4
+        s2.tick(TIME_CHEST + TIME_COUNTDOWN_AT + TIME_COUNTDOWN + 0.05);
+        assert_eq!(s2.reward.as_ref().unwrap().picked, Some(0));
+        assert_eq!(s2.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s2.progress.gold, gold_before2 + 3526);
+        assert_eq!(
+            s2.progress.items.get("ancientStaff").copied().unwrap_or(0),
+            staff_before + 1
+        );
+
+        s2.tick(TIME_REVEAL + TIME_FADE + 0.1);
+        assert!(s2.state.post_clear);
+    }
+
+    #[test]
+    fn test_town_empty_ground_space_enter_and_esc_stay_in_town() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Empty ground spots far from NPCs and WestBridge gate across every town zone
+        let empty_spots = [
+            (TownZone::SeriaRoom, 520.0, 20.0),
+            (TownZone::Alley, 700.0, 20.0),
+            (TownZone::Plaza, 800.0, 20.0),
+            (TownZone::WestBridge, 600.0, 30.0),
+            (TownZone::WestCoast, 300.0, 20.0),
+        ];
+
+        for (zone, x, z) in empty_spots {
+            s.town.zone = zone;
+            s.town.x = x;
+            s.town.z = z;
+            s.progress_panel = ProgressPanelKind::None;
+            s.loadout_open = false;
+            s.town_map_open = false;
+
+            for key in [SessionKey::Space, SessionKey::Enter, SessionKey::Escape] {
+                let _ = s.on_key(key, true);
+                assert_eq!(
+                    s.mode,
+                    ScreenMode::Town,
+                    "pressing {key:?} on empty ground in {zone:?} ({x},{z}) must stay in Town"
+                );
+                assert_eq!(
+                    s.progress_panel,
+                    ProgressPanelKind::None,
+                    "pressing {key:?} on empty ground in {zone:?} must not open any panel"
+                );
+                assert!(!s.loadout_open);
+                assert!(!s.town_map_open);
+            }
+        }
+    }
+
+    #[test]
+    fn test_town_near_npc_or_west_bridge_gate_space_enter_interacts_and_esc_only_closes_modals() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Near Seria in SeriaRoom -> Space opens Quest panel, Esc closes it and stays in Town
+        s.town.zone = TownZone::SeriaRoom;
+        s.town.x = 360.0;
+        s.town.z = 95.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.mode, ScreenMode::Town);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Pressing Esc again with no modal open stays in Town
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Open town map via N -> Esc closes town map and stays in Town
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert!(!s.town_map_open);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Near Kanna in Plaza -> Enter opens Shop
+        s.town.zone = TownZone::Plaza;
+        s.town.x = 1227.0;
+        s.town.z = 74.0;
+        let _ = s.on_key(SessionKey::Enter, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Near Gran Floris West Bridge gate -> Space opens Region Select
+        s.town.zone = TownZone::WestBridge;
+        s.town.x = 100.0;
+        s.town.z = 30.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.mode, ScreenMode::Region);
+    }
+
+    #[test]
+    fn test_town_map_button_click_toggles_town_map() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        assert!(!s.town_map_open);
+
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            s.town_map_open,
+            "clicking top-right 城镇地图(N) button must open town map"
+        );
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            !s.town_map_open,
+            "clicking again while town map is open must close town map"
+        );
+        assert_eq!(s.mode, ScreenMode::Town);
     }
 }

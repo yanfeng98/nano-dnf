@@ -520,9 +520,10 @@ pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
 }
 
 /// Resolve which town interaction occurs when the player presses Enter/Space at `(zone, player_x, player_z)`.
-pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> TownNpcAction {
+/// Returns `None` when standing on empty ground away from NPCs and the West Bridge dungeon gate.
+pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> Option<TownNpcAction> {
     if zone == TownZone::WestBridge && (player_x - TOWN_GATE_X).abs() < 110.0 {
-        return TownNpcAction::Region;
+        return Some(TownNpcAction::Region);
     }
     let mut best: Option<(f64, &TownNpcPlacement)> = None;
     for npc in town_npcs_for_zone(zone) {
@@ -535,7 +536,7 @@ pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> Tow
             }
         }
     }
-    best.map(|(_, n)| n.action).unwrap_or(TownNpcAction::Region)
+    best.map(|(_, n)| n.action)
 }
 
 #[cfg(test)]
@@ -546,7 +547,12 @@ mod tests {
     fn test_danji_firepot_resolves_directly_to_danji_menu_and_zone_bgms() {
         assert_eq!(
             town_interact_action(TownZone::Plaza, 344.0, 74.0),
-            TownNpcAction::DanjiMenu
+            Some(TownNpcAction::DanjiMenu)
+        );
+        assert_eq!(town_interact_action(TownZone::Plaza, 800.0, 20.0), None);
+        assert_eq!(
+            town_interact_action(TownZone::WestBridge, 600.0, 30.0),
+            None
         );
         assert_eq!(TownZone::SeriaRoom.bgm_path(), "assets/music/gate_new.ogg");
         assert_eq!(

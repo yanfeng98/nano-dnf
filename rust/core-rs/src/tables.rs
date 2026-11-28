@@ -590,6 +590,8 @@ pub struct StageSpec {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub level: [u32; 2],
+    #[serde(default)]
     pub boss_banner: Option<String>,
     #[serde(default)]
     pub props_are_measured: bool,
