@@ -698,3 +698,17 @@ fn draw_skill_rank_badge(
         nx += dw;
     }
 }
+
+/// Hit-test the 6 bottom-HUD skill quickbar slots (`A..H`) in view coordinates `(ax, ay)`.
+pub fn hit_test_hud_skill_slot(ax: f32, ay: f32) -> Option<usize> {
+    for (idx, r) in SKILL_SLOT_RECTS.iter().enumerate() {
+        let x = native_x(r[0]);
+        let y = native_y(r[1]);
+        let w = native_size(r[2]);
+        let h = native_size(r[3]);
+        if ax >= x && ax <= x + w && ay >= y && ay <= y + h {
+            return Some(idx);
+        }
+    }
+    None
+}

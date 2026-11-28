@@ -1182,9 +1182,12 @@ pub fn update_field_ticks(state: &mut State, fields: &mut [Field]) {
         }
     }
     if inside_kazan {
-        state.player.buffs.insert("kazan".to_string(), 5.0);
-    } else if state.player.buffs.contains_key("kazan") {
-        state.player.buffs.shift_remove("kazan");
+        state.player.buffs.insert("kazan".to_string(), 0.25);
+    } else if let Some(rem) = state.player.buffs.get_mut("kazan") {
+        *rem = (*rem - DT).max(0.0);
+        if *rem <= 0.0 {
+            state.player.buffs.shift_remove("kazan");
+        }
     }
 }
 

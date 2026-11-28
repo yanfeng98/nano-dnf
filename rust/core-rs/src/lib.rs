@@ -1062,20 +1062,30 @@ mod tests {
         assert_eq!(s.player.skill_id.as_deref(), Some("backstep"));
         assert_eq!(s.player.attack_timer, 0.0, "backstep cancels normal attack");
         assert!(
-            s.player.invuln > 0.0,
-            "backstep grants brief invulnerability"
+            s.player.invuln <= 0.0,
+            "authentic DNF backstep has no full invulnerability window"
         );
         assert!(
             s.player.vx < 0.0,
             "backstep moves backward along front/back axis"
         );
         let start_x = s.player.x;
-        for _ in 0..8 {
+        for _ in 0..4 {
             step(&mut s, &Input::default(), None);
         }
         assert!(
             s.player.x < start_x,
             "player displaced backward during backstep"
+        );
+        // Pressing X mid-backstep triggers Backstep Cutter (`后跳斩`)
+        let cutter = Input {
+            attack: true,
+            ..Default::default()
+        };
+        step(&mut s, &cutter, None);
+        assert!(
+            s.player.attack_timer > 0.0 && s.player.skill_id.is_none(),
+            "pressing X mid-backstep cancels into Backstep Cutter air slash"
         );
     }
 
@@ -1090,10 +1100,14 @@ mod tests {
         assert_eq!(s.player.skill_id.as_deref(), Some("tripleSlash"));
         assert_eq!(s.player.triple_slash_stage, 1);
 
-        // Advance to chain window near end of hit 1
-        for _ in 0..16 {
+        // Advance to chain window near end of hit 1 -> verify forward advance (no rubber-band)
+        for _ in 0..14 {
             step(&mut s, &Input::default(), None);
         }
+        assert!(
+            s.player.x > 360.0,
+            "tripleSlash hit 1 advances forward without snapping back"
+        );
         // Reverse direction (left) + press tripleSlash for hit 2
         let mut inp2 = Input {
             left: true,
@@ -1108,7 +1122,7 @@ mod tests {
         assert_eq!(s.player.triple_slash_stage, 2);
 
         // Advance to chain window near end of hit 2 -> press for hit 3
-        for _ in 0..16 {
+        for _ in 0..14 {
             step(&mut s, &Input::default(), None);
         }
         let mut inp3 = Input {
@@ -1118,7 +1132,10 @@ mod tests {
         inp3.set_skill("tripleSlash", true);
         step(&mut s, &inp3, None);
         assert_eq!(s.player.facing, 1);
-        assert_eq!(s.player.triple_slash_stage, 0, "hit 3 finishes the chain");
+        assert_eq!(
+            s.player.triple_slash_stage, 3,
+            "hit 3 preserves stage 3 while active for pose & finisher hit"
+        );
         assert!(
             s.player
                 .skill_cooldowns
@@ -1126,7 +1143,17 @@ mod tests {
                 .copied()
                 .unwrap_or(0.0)
                 > 1.0,
-            "full cooldown begins after 3rd hit"
+            "full cooldown begins on 3rd hit"
+        );
+        // Finish hit 3 -> stage resets to 0 and player stays at advanced X (no snap back)
+        let x_before_end = s.player.x;
+        for _ in 0..30 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert_eq!(s.player.triple_slash_stage, 0);
+        assert!(
+            s.player.x > x_before_end + 60.0,
+            "tripleSlash hit 3 keeps forward displacement after finishing"
         );
     }
 

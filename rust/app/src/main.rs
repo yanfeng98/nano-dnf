@@ -350,6 +350,7 @@ impl AppState {
                     town_map_open: s.town_map_open,
                     hint: s.active_hint.as_ref().map(|(t, _)| t.as_str()),
                     hover_view,
+                    drag_payload: s.drag_payload.as_ref(),
                 },
             };
             render_frame(&mut canvas, &self.sprites, &frame);
@@ -441,7 +442,25 @@ impl ApplicationHandler for AppState {
                 ..
             } => {
                 let (ax, ay) = render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1);
-                let effects = self.session.on_click(ax, ay);
+                let effects = self.session.on_mouse_down(ax, ay);
+                self.apply_effects(effects);
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: winit::event::MouseButton::Left,
+                ..
+            } => {
+                let (ax, ay) = render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1);
+                let effects = self.session.on_mouse_up(ax, ay);
+                self.apply_effects(effects);
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: winit::event::MouseButton::Right,
+                ..
+            } => {
+                let (ax, ay) = render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1);
+                let effects = self.session.on_right_click(ax, ay);
                 self.apply_effects(effects);
             }
             WindowEvent::KeyboardInput {

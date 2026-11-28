@@ -12,15 +12,17 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    bag_entries_for_tab, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_loadout_panel,
-    hit_test_minimap, hit_test_progress_panel, hit_test_progress_panel_with_state,
-    hit_test_title_test_mode, minimap_window_box, radar_button_box, radar_disc_bounds,
-    resolve_panel_slot, resolve_sell_bag_slot, MapMode, MapRect, PanelAction, PanelSlotTarget,
-    ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING,
-    TITLE_TEST_MODE_RECT,
+    bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot,
+    hit_test_inventory_equip_slot, hit_test_loadout_library, hit_test_loadout_panel,
+    hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
+    hit_test_progress_panel_with_state, hit_test_title_test_mode, minimap_window_box,
+    point_in_inventory_bag_grid, point_in_inventory_equip_area, radar_button_box,
+    radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot, DragPayload, MapMode, MapRect,
+    PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES,
+    BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
-pub use hud_classic::hit_test_consumable_slot;
+pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
 pub use region_select::{
     difficulty_arrow_rects, draw_region_select, draw_region_select_with_difficulty,
     hit_test_region_select, RegionSelectAction,
@@ -164,6 +166,7 @@ pub struct ModalOverlay<'a> {
     pub town_map_open: bool,
     pub hint: Option<&'a str>,
     pub hover_view: Option<(f32, f32)>,
+    pub drag_payload: Option<&'a DragPayload>,
 }
 
 /// Tagged scene payload rendered by [`render_frame`].
@@ -354,6 +357,9 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     }
     if ov.loadout_open {
         hud::draw_loadout_panel(c, sprites, frame.loadout, ov.loadout_slot, ov.hover_view);
+    }
+    if let (Some(payload), Some(cursor)) = (ov.drag_payload, ov.hover_view) {
+        hud::draw_drag_ghost(c, sprites, payload, cursor);
     }
 }
 
@@ -920,7 +926,7 @@ mod tests {
         // Hit-testing Bag: origin (334, 65), 8x4 grid at (334+19, 65+176) = (353, 241)
         assert_eq!(
             hit_test_progress_panel(ProgressPanelKind::Bag, &progress, 362.0, 250.0),
-            Some(PanelAction::InteractSlot(0))
+            Some(PanelAction::InteractBagSlot(0))
         );
         assert_eq!(
             hit_test_progress_panel(
@@ -944,7 +950,7 @@ mod tests {
         // Hit-testing Equip: weapon slot at (334+210, 65+78) = (544, 143)
         assert_eq!(
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
-            Some(PanelAction::InteractSlot(0))
+            Some(PanelAction::InteractEquipSlot(0))
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)
@@ -994,10 +1000,10 @@ mod tests {
         assert_eq!(bag_entries_for_tab(&progress, 2), vec![("material", 3)]);
         assert_eq!(bag_entries_for_tab(&progress, 3), vec![("frostCrystal", 2)]);
 
-        // Clicking each of the 4 tabs inside Bag panel (origin 334, 65; tab y = 65 + 136 = 201)
+        // Clicking each of the 4 tabs inside Bag panel (origin 334, 65; tab y = 65 + 152 = 217)
         for tab_idx in 0..4usize {
-            let tx = 334.0 + 18.0 + tab_idx as f32 * 64.0 + 20.0;
-            let ty = 65.0 + 136.0 + 9.0;
+            let tx = 334.0 + 16.0 + tab_idx as f32 * 65.0 + 20.0;
+            let ty = 65.0 + 152.0 + 9.0;
             assert_eq!(
                 hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, tx, ty,),
                 Some(PanelAction::SelectBagTab(tab_idx))
@@ -1007,7 +1013,7 @@ mod tests {
         // Slot 0 in tab 0 (Equipment) hits ironGreatsword; slot 1 is empty -> None
         assert_eq!(
             hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, 362.0, 250.0,),
-            Some(PanelAction::InteractSlot(0))
+            Some(PanelAction::InteractBagSlot(0))
         );
         assert_eq!(
             hit_test_progress_panel_with_state(

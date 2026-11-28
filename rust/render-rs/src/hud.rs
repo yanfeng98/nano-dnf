@@ -133,6 +133,8 @@ pub fn draw_title_test_mode_toggle(c: &mut Canvas<'_>, test_mode: bool, hovered:
 pub enum PanelAction {
     Close,
     InteractSlot(usize),
+    InteractBagSlot(usize),
+    InteractEquipSlot(usize),
     SalvageFirst,
     RepairAll,
     BuyDanjiPot,
@@ -145,6 +147,15 @@ pub enum PanelAction {
     SelectBagTab(usize),
     SellBagSlot(usize),
     RepairEquipSlot(usize),
+}
+
+/// Active mouse drag payload for skill quickbar & inventory drag-and-drop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DragPayload {
+    SkillFromLibrary(String),
+    SkillFromSlot(usize, String),
+    BagItem(String),
+    EquipSlot(&'static str, String),
 }
 
 /// Domain-resolved target for a panel slot click or digit shortcut.
@@ -1621,11 +1632,11 @@ fn shop_items() -> Vec<&'static progress_rs::ItemSpec> {
         .collect()
 }
 
-// 4-tab inventory header buttons inside `iteminventorywindow.img`
-const BAG_TAB_Y: f32 = 136.0;
-const BAG_TAB_H: f32 = 18.0;
-const BAG_TAB_X0: f32 = 18.0;
-const BAG_TAB_W: f32 = 61.0;
+// 4-tab inventory header buttons seated inside `iteminventorywindow.img`'s dark brown tab strip (y=151..173)
+const BAG_TAB_Y: f32 = 152.0;
+const BAG_TAB_H: f32 = 19.0;
+const BAG_TAB_X0: f32 = 16.0;
+const BAG_TAB_W: f32 = 63.0;
 
 // Classic compact DNF NPC popup menu for 火罐 (Danji)
 pub const DANJI_GREETING: &str = "谢谢，选一个吧，幸运正等着你呢！";
@@ -1642,7 +1653,7 @@ const DANJI_MENU_BUTTONS: [(&str, PanelAction); 4] = [
     ("任务", PanelAction::DanjiOpenQuest),
     ("关闭", PanelAction::Close),
 ];
-const BAG_TAB_PITCH: f32 = 64.0;
+const BAG_TAB_PITCH: f32 = 65.0;
 
 pub const BAG_TAB_CATEGORIES: [progress_rs::ItemCategory; 4] = [
     progress_rs::ItemCategory::Equipment,
@@ -1973,37 +1984,13 @@ pub fn hit_test_progress_panel_with_state(
 ) -> Option<PanelAction> {
     match panel {
         ProgressPanelKind::None => None,
-        ProgressPanelKind::Bag => {
+        ProgressPanelKind::Bag | ProgressPanelKind::Equip => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
-            if point_in_rect(ax, ay, ox + 210.0, oy + 344.0, 56.0, 22.0) {
+            if point_in_rect(ax, ay, ox + 212.0, oy + 345.0, 58.0, 22.0) {
                 return Some(PanelAction::Close);
             }
-            if point_in_rect(ax, ay, ox + 146.0, oy + 344.0, 56.0, 22.0) {
+            if point_in_rect(ax, ay, ox + 148.0, oy + 345.0, 58.0, 22.0) {
                 return Some(PanelAction::SalvageFirst);
-            }
-            for tab_idx in 0..BAG_TAB_CATEGORIES.len() {
-                let tx = ox + BAG_TAB_X0 + tab_idx as f32 * BAG_TAB_PITCH;
-                let ty = oy + BAG_TAB_Y;
-                if point_in_rect(ax, ay, tx, ty, BAG_TAB_W, BAG_TAB_H) {
-                    return Some(PanelAction::SelectBagTab(tab_idx));
-                }
-            }
-            let entries = bag_entries_for_tab(progress, bag_tab);
-            for idx in 0..entries.len().min(INV_GRID_COLS * INV_GRID_ROWS) {
-                let col = idx % INV_GRID_COLS;
-                let row = idx / INV_GRID_COLS;
-                let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
-                let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
-                if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
-                    return Some(PanelAction::InteractSlot(idx));
-                }
-            }
-            None
-        }
-        ProgressPanelKind::Equip => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
-            if point_in_rect(ax, ay, ox + 210.0, oy + 344.0, 56.0, 22.0) {
-                return Some(PanelAction::Close);
             }
             for tab_idx in 0..BAG_TAB_CATEGORIES.len() {
                 let tx = ox + BAG_TAB_X0 + tab_idx as f32 * BAG_TAB_PITCH;
@@ -2014,7 +2001,17 @@ pub fn hit_test_progress_panel_with_state(
             }
             for (idx, &(sx, sy, _)) in EQUIP_SLOT_RECTS.iter().enumerate() {
                 if point_in_rect(ax, ay, ox + sx, oy + sy, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE) {
-                    return Some(PanelAction::InteractSlot(idx));
+                    return Some(PanelAction::InteractEquipSlot(idx));
+                }
+            }
+            let entries = bag_entries_for_tab(progress, bag_tab);
+            for idx in 0..entries.len().min(INV_GRID_COLS * INV_GRID_ROWS) {
+                let col = idx % INV_GRID_COLS;
+                let row = idx / INV_GRID_COLS;
+                let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
+                let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
+                if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
+                    return Some(PanelAction::InteractBagSlot(idx));
                 }
             }
             None
@@ -2098,6 +2095,142 @@ pub fn hit_test_progress_panel_with_state(
     }
 }
 
+pub fn hit_test_loadout_slot(ax: f32, ay: f32) -> Option<usize> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    for i in 0..6usize {
+        let sx = ox + 32.0 + i as f32 * 38.0;
+        let sy = oy + 34.0;
+        if point_in_rect(ax, ay, sx, sy, 32.0, 32.0) {
+            return Some(i);
+        }
+    }
+    crate::hud_classic::hit_test_hud_skill_slot(ax, ay)
+}
+
+pub fn hit_test_loadout_library(ax: f32, ay: f32) -> Option<usize> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let skill_count = core_rs::TABLES
+        .skill_order
+        .len()
+        .min(SHOP_GRID_COLS * SHOP_GRID_ROWS);
+    for idx in 0..skill_count {
+        let col = idx % SHOP_GRID_COLS;
+        let row = idx / SHOP_GRID_COLS;
+        let gx = ox + SHOP_GRID_X + col as f32 * GRID_PITCH;
+        let gy = oy + SHOP_GRID_Y + row as f32 * GRID_PITCH;
+        if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+pub fn hit_test_inventory_equip_slot(ax: f32, ay: f32) -> Option<usize> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
+    for (idx, &(sx, sy, _)) in EQUIP_SLOT_RECTS.iter().enumerate() {
+        if point_in_rect(ax, ay, ox + sx, oy + sy, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+pub fn hit_test_inventory_bag_slot(
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    ax: f32,
+    ay: f32,
+) -> Option<usize> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
+    let entries = bag_entries_for_tab(progress, bag_tab);
+    for idx in 0..entries.len().min(INV_GRID_COLS * INV_GRID_ROWS) {
+        let col = idx % INV_GRID_COLS;
+        let row = idx / INV_GRID_COLS;
+        let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
+        let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
+        if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+pub fn point_in_inventory_bag_grid(ax: f32, ay: f32) -> bool {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
+    point_in_rect(
+        ax,
+        ay,
+        ox + INV_GRID_X - 4.0,
+        oy + INV_GRID_Y - 4.0,
+        INV_GRID_COLS as f32 * GRID_PITCH + 8.0,
+        INV_GRID_ROWS as f32 * GRID_PITCH + 8.0,
+    )
+}
+
+pub fn point_in_inventory_equip_area(ax: f32, ay: f32) -> bool {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
+    point_in_rect(ax, ay, ox + 12.0, oy + 36.0, 266.0, 108.0)
+}
+
+/// Draw the dragged skill or item icon following the cursor during mouse drag-and-drop.
+pub fn draw_drag_ghost(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    payload: &DragPayload,
+    cursor: (f32, f32),
+) {
+    let (cx, cy) = cursor;
+    let size = 30.0f32;
+    let x = cx - size * 0.5;
+    let y = cy - size * 0.5;
+    c.fill_round_rect(
+        x - 2.0,
+        y - 2.0,
+        size + 4.0,
+        size + 4.0,
+        3.0,
+        Rgba::new(14, 18, 28, 215),
+    );
+    match payload {
+        DragPayload::SkillFromLibrary(skill_id) | DragPayload::SkillFromSlot(_, skill_id) => {
+            if let Some(s_idx) = core_rs::TABLES
+                .skill_order
+                .iter()
+                .position(|id| id == skill_id)
+            {
+                if let Some(sheet) = sprites.get("skills") {
+                    c.draw_image(
+                        sheet,
+                        (s_idx as u32) * 32,
+                        0,
+                        32,
+                        32,
+                        x + 1.0,
+                        y + 1.0,
+                        28.0,
+                        28.0,
+                        false,
+                        0.92,
+                        0.0,
+                    );
+                }
+            }
+        }
+        DragPayload::BagItem(item_id) | DragPayload::EquipSlot(_, item_id) => {
+            draw_item_icon(c, sprites, item_id, x + 1.0, y + 1.0, 28.0);
+        }
+    }
+    c.stroke_round_rect(
+        x - 2.0,
+        y - 2.0,
+        size + 4.0,
+        size + 4.0,
+        3.0,
+        Rgba::new(255, 224, 118, 255),
+        1.8,
+    );
+}
+
 pub fn hit_test_loadout_panel(ax: f32, ay: f32) -> Option<PanelAction> {
     let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
     if point_in_rect(ax, ay, ox + 138.0, oy + 331.0, 46.0, 22.0) {
@@ -2162,28 +2295,28 @@ pub fn draw_progress_panel_with_state(
         ProgressPanelKind::Bag | ProgressPanelKind::Equip => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_INV_H);
             draw_gui_window(c, sprites, GUI_INVENTORY_RECT, ox, oy);
-            // Header tab title overlay
-            c.fill_rect(ox + 150.0, oy + 4.0, 96.0, 18.0, Rgba::new(28, 25, 19, 235));
-            let title = if panel == ProgressPanelKind::Bag {
-                "物品栏 (I)"
-            } else {
-                "装备栏 (K)"
-            };
+            // Mask native Korean header (`인벤토리`) cleanly with matching dark header tab fill
+            c.fill_rect(
+                ox + 154.0,
+                oy + 5.0,
+                118.0,
+                19.0,
+                Rgba::new(34, 29, 22, 255),
+            );
             c.fill_text(
-                title,
-                ox + 198.0,
-                oy + 17.0,
+                "物品栏 (I)",
+                ox + 213.0,
+                oy + 18.5,
                 11.0,
                 Rgba::new(245, 218, 140, 255),
                 TextAlign::Center,
                 None,
             );
 
-            // Top 10 native equipment slots
-            let mut hovered_info: Option<String> = None;
+            // Top 10 native equipment slots (directly clickable/draggable in unified inventory)
             let mut hovered_tooltip: Option<(&'static progress_rs::ItemSpec, Option<(u32, u32)>)> =
                 None;
-            for (idx, &(sx, sy, label)) in EQUIP_SLOT_RECTS.iter().enumerate() {
+            for (idx, &(sx, sy, _label)) in EQUIP_SLOT_RECTS.iter().enumerate() {
                 let x = ox + sx;
                 let y = oy + sy;
                 let slot_key = progress_rs::EQUIP_SLOTS[idx];
@@ -2204,17 +2337,6 @@ pub fn draw_progress_panel_with_state(
                         }
                     }
                 }
-                if panel == ProgressPanelKind::Equip && idx < 9 {
-                    c.fill_text(
-                        &format!("{}", idx + 1),
-                        x + 3.0,
-                        y + 10.0,
-                        9.0,
-                        Rgba::new(255, 224, 130, 230),
-                        TextAlign::Left,
-                        None,
-                    );
-                }
                 if hov {
                     c.stroke_rect(
                         x,
@@ -2225,26 +2347,14 @@ pub fn draw_progress_panel_with_state(
                         1.5,
                     );
                     let spec_opt = item_id.and_then(progress_rs::item_spec);
-                    let iname = spec_opt.map(|it| it.name).unwrap_or("空");
                     let dur = progress_rs::slot_durability(progress, slot_key);
-                    let dur_info = dur
-                        .filter(|&(_, max_d)| max_d > 0)
-                        .map(|(cur_d, max_d)| {
-                            if cur_d == 0 {
-                                format!(" 耐久 0/{max_d}(已损坏)")
-                            } else {
-                                format!(" 耐久 {cur_d}/{max_d}")
-                            }
-                        })
-                        .unwrap_or_default();
-                    hovered_info = Some(format!("{label}: {iname}{dur_info}"));
                     if let Some(sp) = spec_opt {
                         hovered_tooltip = Some((sp, dur));
                     }
                 }
             }
 
-            // Clickable 4-tab inventory category bar (`装备 / 消耗品 / 材料 / 任务`)
+            // Clickable 4-tab inventory category bar seated cleanly inside the native brown tab strip
             for (tab_idx, (&cat, &tab_label)) in BAG_TAB_CATEGORIES
                 .iter()
                 .zip(BAG_TAB_LABELS.iter())
@@ -2260,7 +2370,7 @@ pub fn draw_progress_panel_with_state(
                 } else if hov {
                     Rgba::new(52, 46, 34, 235)
                 } else {
-                    Rgba::new(24, 24, 30, 230)
+                    Rgba::new(26, 23, 19, 240)
                 };
                 let border = if active {
                     Rgba::new(255, 222, 128, 255)
@@ -2282,7 +2392,7 @@ pub fn draw_progress_panel_with_state(
                 c.fill_text(
                     &format!("{tab_label}({count})"),
                     tx + BAG_TAB_W * 0.5,
-                    ty + 12.5,
+                    ty + 13.0,
                     9.0,
                     if active {
                         Rgba::new(255, 236, 165, 255)
@@ -2294,7 +2404,7 @@ pub fn draw_progress_panel_with_state(
                 );
             }
 
-            // Middle 8x4 inventory grid (filtered by active tab when bag_tab < 4)
+            // Middle 8x4 inventory grid (filtered by active tab)
             let entries = bag_entries_for_tab(progress, bag_tab);
             for (idx, &(id, cnt)) in entries
                 .iter()
@@ -2314,18 +2424,7 @@ pub fn draw_progress_panel_with_state(
                         10.0,
                         Rgba::new(255, 245, 200, 255),
                         TextAlign::Right,
-                        None,
-                    );
-                }
-                if panel == ProgressPanelKind::Bag && idx < 9 {
-                    c.fill_text(
-                        &format!("{}", idx + 1),
-                        gx + 2.0,
-                        gy + 10.0,
-                        9.0,
-                        Rgba::new(255, 224, 130, 220),
-                        TextAlign::Left,
-                        None,
+                        Some(Rgba::new(0, 0, 0, 220)),
                     );
                 }
                 if is_hovered(gx, gy, GRID_CELL_W, GRID_CELL_H) {
@@ -2338,79 +2437,120 @@ pub fn draw_progress_panel_with_state(
                         1.5,
                     );
                     if let Some(spec) = progress_rs::item_spec(id) {
-                        let stat_str = if spec.phys_atk > 0 || spec.phys_def > 0 {
-                            format!(
-                                "[{}] 物攻+{} 物防+{} 耐久{}",
-                                spec.grade, spec.phys_atk, spec.phys_def, spec.max_durability
-                            )
-                        } else {
-                            spec.note.to_string()
-                        };
-                        hovered_info = Some(format!("{} x{cnt} · {}", spec.name, stat_str));
                         hovered_tooltip = Some((spec, None));
                     }
                 }
             }
 
-            // Status / tooltip bar above the grid
-            let status_text = hovered_info.unwrap_or_else(|| {
-                if panel == ProgressPanelKind::Bag {
-                    "点击分类页签筛选 · 点击或按 1-9 使用/穿戴 · Backspace 分解".to_string()
-                } else {
-                    "点击上方装备格或按 1-9 卸下装备".to_string()
-                }
-            });
-            c.fill_text(
-                &status_text,
-                ox + 145.0,
-                oy + 166.0,
-                9.5,
-                Rgba::new(235, 224, 190, 245),
-                TextAlign::Center,
-                None,
+            // Cleanly mask native white cutouts & Korean `무게` label in the bottom bar
+            c.fill_rect(
+                ox + 35.0,
+                oy + 312.0,
+                58.0,
+                20.0,
+                Rgba::new(20, 18, 15, 255),
+            );
+            c.fill_rect(
+                ox + 99.0,
+                oy + 312.0,
+                120.0,
+                20.0,
+                Rgba::new(20, 18, 15, 255),
+            );
+            c.fill_rect(
+                ox + 225.0,
+                oy + 310.0,
+                51.0,
+                24.0,
+                Rgba::new(24, 21, 17, 255),
+            );
+            c.stroke_rect(
+                ox + 225.0,
+                oy + 310.0,
+                51.0,
+                24.0,
+                Rgba::new(98, 86, 62, 220),
+                1.0,
+            );
+            c.fill_rect(
+                ox + 16.0,
+                oy + 342.0,
+                126.0,
+                26.0,
+                Rgba::new(20, 18, 15, 255),
+            );
+            c.fill_rect(
+                ox + 146.0,
+                oy + 342.0,
+                128.0,
+                26.0,
+                Rgba::new(20, 18, 15, 255),
+            );
+            c.fill_rect(
+                ox + 48.0,
+                oy + 382.0,
+                24.0,
+                24.0,
+                Rgba::new(38, 34, 27, 255),
             );
 
-            // Gold value + resurrect coin count in bottom gold bar
+            // Gold value + resurrect coin count + bag occupancy in bottom bar
             let coins = progress_rs::consumable_count(progress, "resurrectCoin");
             c.fill_text(
                 &format!("{}", progress.gold),
-                ox + 44.0,
-                oy + 324.0,
-                11.0,
+                ox + 39.0,
+                oy + 325.5,
+                10.5,
                 Rgba::new(255, 220, 110, 255),
                 TextAlign::Left,
                 None,
             );
             c.fill_text(
-                &format!("复活币x{coins}"),
-                ox + 268.0,
-                oy + 324.0,
+                &format!("复活币 x{coins}"),
+                ox + 159.0,
+                oy + 325.5,
                 9.5,
-                Rgba::new(196, 212, 232, 235),
-                TextAlign::Right,
+                Rgba::new(196, 216, 238, 245),
+                TextAlign::Center,
+                None,
+            );
+            c.fill_text(
+                &format!("{}/32", entries.len().min(32)),
+                ox + 250.5,
+                oy + 325.5,
+                9.5,
+                Rgba::new(214, 206, 182, 240),
+                TextAlign::Center,
                 None,
             );
 
-            // Action buttons
-            if panel == ProgressPanelKind::Bag {
-                draw_gui_button(
-                    c,
-                    ox + 146.0,
-                    oy + 344.0,
-                    56.0,
-                    22.0,
-                    "分解",
-                    is_hovered(ox + 146.0, oy + 344.0, 56.0, 22.0),
-                );
-            }
+            // Bottom action hint & buttons
+            c.fill_text(
+                "点击/右键/拖拽穿脱",
+                ox + 79.0,
+                oy + 358.5,
+                9.0,
+                Rgba::new(194, 186, 162, 230),
+                TextAlign::Center,
+                None,
+            );
             draw_gui_button(
                 c,
-                ox + 210.0,
-                oy + 344.0,
-                56.0,
+                ox + 148.0,
+                oy + 345.0,
+                58.0,
+                22.0,
+                "分解",
+                is_hovered(ox + 148.0, oy + 345.0, 58.0, 22.0),
+            );
+            draw_gui_button(
+                c,
+                ox + 212.0,
+                oy + 345.0,
+                58.0,
                 22.0,
                 "关闭",
-                is_hovered(ox + 210.0, oy + 344.0, 56.0, 22.0),
+                is_hovered(ox + 212.0, oy + 345.0, 58.0, 22.0),
             );
 
             // Rich floating item tooltip card to the right of the inventory window
@@ -3188,8 +3328,8 @@ pub fn draw_loadout_panel(
     }
 
     let hint = hovered_skill.map_or_else(
-        || "点击槽位/技能图标配置 · 1-6 / ←→ / Esc".to_string(),
-        |name| format!("点击装备技能: {name}"),
+        || "拖拽技能到快捷槽 · 槽间互换 · 拖出槽外清空".to_string(),
+        |name| format!("拖拽或点击装备: {name}"),
     );
     c.fill_text(
         &hint,

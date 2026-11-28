@@ -138,6 +138,8 @@ pub struct GameSession {
     recorded_finish: bool,
     wear_tracker: RunWearTracker,
     cmd_upslash_timer: f64,
+    pub drag_payload: Option<render_rs::DragPayload>,
+    drag_origin: (f32, f32),
 }
 
 impl GameSession {
@@ -185,6 +187,8 @@ impl GameSession {
             recorded_finish: false,
             wear_tracker: RunWearTracker::default(),
             cmd_upslash_timer: 0.0,
+            drag_payload: None,
+            drag_origin: (0.0, 0.0),
         };
         session.sync_equipment_to_player();
         session
@@ -204,6 +208,7 @@ impl GameSession {
 
     pub fn on_focus_lost(&mut self) {
         self.held_keys.clear();
+        self.drag_payload = None;
     }
 
     pub fn set_music_hint(&mut self, enabled: bool) {
@@ -217,11 +222,69 @@ impl GameSession {
         ));
     }
 
-    /// Handle a left mouse click in `render_rs` view coordinates `(ax, ay)`.
-    pub fn on_click(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
+    /// Handle left mouse button press in `render_rs` view coordinates `(ax, ay)`.
+    pub fn on_mouse_down(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
+        self.drag_payload = None;
+        self.drag_origin = (ax, ay);
+
         if self.loadout_open {
+            if let Some(skill_idx) = render_rs::hit_test_loadout_library(ax, ay) {
+                if let Some(skill_id) = TABLES.skill_order.get(skill_idx) {
+                    self.drag_payload =
+                        Some(render_rs::DragPayload::SkillFromLibrary(skill_id.clone()));
+                }
+                return effects;
+            }
+            if let Some(slot_idx) = render_rs::hit_test_loadout_slot(ax, ay) {
+                if slot_idx < 6 {
+                    self.loadout_slot = slot_idx;
+                    if let Some(skill_id) = self.loadout.get(slot_idx).and_then(|s| s.clone()) {
+                        self.drag_payload =
+                            Some(render_rs::DragPayload::SkillFromSlot(slot_idx, skill_id));
+                    }
+                }
+                return effects;
+            }
             if let Some(action) = hit_test_loadout_panel(ax, ay) {
+                self.apply_panel_action(action, &mut effects);
+            }
+            return effects;
+        }
+        if matches!(
+            self.progress_panel,
+            ProgressPanelKind::Bag | ProgressPanelKind::Equip
+        ) {
+            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot(ax, ay) {
+                if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
+                    if let Some(item_id) = self
+                        .progress
+                        .equipment
+                        .get(slot_key)
+                        .and_then(|v| v.clone())
+                    {
+                        self.drag_payload =
+                            Some(render_rs::DragPayload::EquipSlot(slot_key, item_id));
+                    }
+                }
+                return effects;
+            }
+            if let Some(bag_idx) =
+                render_rs::hit_test_inventory_bag_slot(&self.progress, self.bag_tab, ax, ay)
+            {
+                let entries = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab);
+                if let Some(&(id, _)) = entries.get(bag_idx) {
+                    self.drag_payload = Some(render_rs::DragPayload::BagItem(id.to_string()));
+                }
+                return effects;
+            }
+            if let Some(action) = hit_test_progress_panel_with_state(
+                self.progress_panel,
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
                 self.apply_panel_action(action, &mut effects);
             }
             return effects;
@@ -237,6 +300,20 @@ impl GameSession {
                 self.apply_panel_action(action, &mut effects);
             }
             return effects;
+        }
+        // Allow direct drag-swap / drag-off on the bottom HUD skill quickbar in Town or Playing
+        if matches!(self.mode, ScreenMode::Town | ScreenMode::Playing)
+            && !self.town_map_open
+            && !self.paused
+            && !self.show_help
+        {
+            if let Some(slot_idx) = render_rs::hit_test_hud_skill_slot(ax, ay) {
+                if let Some(skill_id) = self.loadout.get(slot_idx).and_then(|s| s.clone()) {
+                    self.drag_payload =
+                        Some(render_rs::DragPayload::SkillFromSlot(slot_idx, skill_id));
+                    return effects;
+                }
+            }
         }
         match self.mode {
             ScreenMode::Title => {
@@ -318,6 +395,105 @@ impl GameSession {
                     self.town_map_open = false;
                 } else if render_rs::hit_test_town_map_button(ax, ay) {
                     self.town_map_open = true;
+                }
+            }
+        }
+        effects
+    }
+
+    /// Handle left mouse button release (completes skill / inventory drag-and-drop).
+    pub fn on_mouse_up(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
+        let mut effects = Vec::new();
+        let Some(payload) = self.drag_payload.take() else {
+            return effects;
+        };
+        let dist = (ax - self.drag_origin.0).hypot(ay - self.drag_origin.1);
+        match payload {
+            render_rs::DragPayload::SkillFromLibrary(skill_id) => {
+                if let Some(target_slot) = render_rs::hit_test_loadout_slot(ax, ay) {
+                    self.loadout_slot = target_slot;
+                    self.loadout =
+                        loadout_rs::assign(&self.loadout, target_slot, Some(skill_id.as_str()));
+                    effects.push(SessionEffect::Save);
+                } else if dist < 6.0 && self.loadout_open {
+                    // Simple click on library skill still assigns to currently selected slot
+                    self.loadout = loadout_rs::assign(
+                        &self.loadout,
+                        self.loadout_slot,
+                        Some(skill_id.as_str()),
+                    );
+                    effects.push(SessionEffect::Save);
+                }
+            }
+            render_rs::DragPayload::SkillFromSlot(src_slot, _skill_id) => {
+                let target_slot = if self.loadout_open {
+                    render_rs::hit_test_loadout_slot(ax, ay)
+                } else {
+                    render_rs::hit_test_hud_skill_slot(ax, ay)
+                };
+                if let Some(dst_slot) = target_slot {
+                    if dst_slot != src_slot {
+                        self.loadout = loadout_rs::swap(&self.loadout, src_slot, dst_slot);
+                        self.loadout_slot = dst_slot;
+                        effects.push(SessionEffect::Save);
+                    }
+                } else if dist >= 12.0 {
+                    // Dragged outside all quickbar slots -> clear slot
+                    self.loadout = loadout_rs::clear_slot(&self.loadout, src_slot);
+                    effects.push(SessionEffect::Save);
+                }
+            }
+            render_rs::DragPayload::BagItem(item_id) => {
+                if dist < 6.0 || render_rs::point_in_inventory_equip_area(ax, ay) {
+                    self.use_or_equip_bag_item(&item_id, &mut effects);
+                    self.sync_equipment_to_player();
+                }
+            }
+            render_rs::DragPayload::EquipSlot(slot_key, _item_id) => {
+                if (dist < 6.0 || render_rs::point_in_inventory_bag_grid(ax, ay))
+                    && progress_rs::unequip(&mut self.progress, slot_key)
+                {
+                    self.sync_equipment_to_player();
+                    effects.push(SessionEffect::Save);
+                }
+            }
+        }
+        effects
+    }
+
+    /// Handle right mouse button click (quick equip/unequip/use in inventory, clear slot in loadout).
+    pub fn on_right_click(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
+        let mut effects = Vec::new();
+        self.drag_payload = None;
+        if self.loadout_open {
+            if let Some(slot_idx) = render_rs::hit_test_loadout_slot(ax, ay) {
+                self.loadout = loadout_rs::clear_slot(&self.loadout, slot_idx);
+                effects.push(SessionEffect::Save);
+            }
+            return effects;
+        }
+        if matches!(
+            self.progress_panel,
+            ProgressPanelKind::Bag | ProgressPanelKind::Equip
+        ) {
+            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot(ax, ay) {
+                if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
+                    if progress_rs::unequip(&mut self.progress, slot_key) {
+                        self.sync_equipment_to_player();
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+                return effects;
+            }
+            if let Some(bag_idx) =
+                render_rs::hit_test_inventory_bag_slot(&self.progress, self.bag_tab, ax, ay)
+            {
+                let item_id = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab)
+                    .get(bag_idx)
+                    .map(|&(id, _)| id.to_string());
+                if let Some(id) = item_id {
+                    self.use_or_equip_bag_item(&id, &mut effects);
+                    self.sync_equipment_to_player();
                 }
             }
         }
@@ -821,6 +997,25 @@ impl GameSession {
                 self.interact_panel_slot(idx, effects);
                 self.sync_equipment_to_player();
             }
+            PanelAction::InteractBagSlot(idx) => {
+                self.confirm_repair_all = false;
+                let item_id = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab)
+                    .get(idx)
+                    .map(|&(id, _)| id.to_string());
+                if let Some(id) = item_id {
+                    self.use_or_equip_bag_item(&id, effects);
+                    self.sync_equipment_to_player();
+                }
+            }
+            PanelAction::InteractEquipSlot(idx) => {
+                self.confirm_repair_all = false;
+                if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(idx) {
+                    if progress_rs::unequip(&mut self.progress, slot_key) {
+                        self.sync_equipment_to_player();
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
             PanelAction::SalvageFirst => {
                 self.confirm_repair_all = false;
                 self.salvage_first_equipment(effects);
@@ -1028,6 +1223,28 @@ impl GameSession {
         self.sync_equipment_to_player();
     }
 
+    fn use_or_equip_bag_item(&mut self, id: &str, effects: &mut Vec<SessionEffect>) {
+        if id == "resurrectCoin" {
+            return;
+        }
+        if let Some(eff) = progress_rs::use_item(&mut self.progress, id) {
+            if self.mode == ScreenMode::Playing && !self.state.defeat {
+                self.state.player.hp =
+                    (self.state.player.hp + f64::from(eff.hp)).min(self.state.player.max_hp);
+                self.state.player.mp =
+                    (self.state.player.mp + f64::from(eff.mp)).min(self.state.player.max_mp);
+            }
+            effects.push(SessionEffect::Save);
+        } else if progress_rs::equip(
+            &mut self.progress,
+            id,
+            "berserker",
+            self.state.player.level.max(1),
+        ) {
+            effects.push(SessionEffect::Save);
+        }
+    }
+
     fn interact_panel_slot(&mut self, slot_idx: usize, effects: &mut Vec<SessionEffect>) {
         let Some(target) = render_rs::resolve_panel_slot(
             self.progress_panel,
@@ -1039,25 +1256,7 @@ impl GameSession {
         };
         match target {
             render_rs::PanelSlotTarget::BagItem(id) => {
-                if id == "resurrectCoin" {
-                    return;
-                }
-                if let Some(eff) = progress_rs::use_item(&mut self.progress, &id) {
-                    if self.mode == ScreenMode::Playing && !self.state.defeat {
-                        self.state.player.hp = (self.state.player.hp + f64::from(eff.hp))
-                            .min(self.state.player.max_hp);
-                        self.state.player.mp = (self.state.player.mp + f64::from(eff.mp))
-                            .min(self.state.player.max_mp);
-                    }
-                    effects.push(SessionEffect::Save);
-                } else if progress_rs::equip(
-                    &mut self.progress,
-                    &id,
-                    "berserker",
-                    self.state.player.level.max(1),
-                ) {
-                    effects.push(SessionEffect::Save);
-                }
+                self.use_or_equip_bag_item(&id, effects);
             }
             render_rs::PanelSlotTarget::Quest(quest_id) => {
                 let Some(q) = progress_rs::quest_spec(quest_id) else {
@@ -1551,5 +1750,87 @@ mod tests {
             RewardPhase::Cards,
             RewardPhase::Reveal
         ));
+    }
+
+    #[test]
+    fn test_skill_drag_assign_swap_and_clear() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.loadout_open = true;
+
+        // Compute panel origin for loadout panel (291x380 centered in 960x540 -> ox=334, oy=80)
+        let ox = 334.0f32;
+        let oy = 80.0f32;
+
+        // 1. Drag skill_order[0] from library onto slot 2 (D)
+        let lib0_x = ox + 27.0 + 10.0;
+        let lib0_y = oy + 134.0 + 10.0;
+        let slot2_x = ox + 32.0 + 2.0 * 38.0 + 16.0;
+        let slot2_y = oy + 34.0 + 16.0;
+        let expected_skill = TABLES.skill_order[0].clone();
+
+        s.on_mouse_down(lib0_x, lib0_y);
+        assert!(matches!(
+            s.drag_payload,
+            Some(render_rs::DragPayload::SkillFromLibrary(_))
+        ));
+        s.on_mouse_up(slot2_x, slot2_y);
+        assert!(s.drag_payload.is_none());
+        assert_eq!(s.loadout[2].as_deref(), Some(expected_skill.as_str()));
+
+        // 2. Drag slot 2 onto slot 4 (G) -> swaps them
+        let slot4_x = ox + 32.0 + 4.0 * 38.0 + 16.0;
+        let prev_slot4 = s.loadout[4].clone();
+        s.on_mouse_down(slot2_x, slot2_y);
+        s.on_mouse_up(slot4_x, slot2_y);
+        assert_eq!(s.loadout[4].as_deref(), Some(expected_skill.as_str()));
+        assert_eq!(s.loadout[2], prev_slot4);
+
+        // 3. Drag slot 4 far outside the bar -> clears slot 4
+        s.on_mouse_down(slot4_x, slot2_y);
+        s.on_mouse_up(ox + 20.0, oy + 300.0);
+        assert!(s.loadout[4].is_none());
+    }
+
+    #[test]
+    fn test_unified_inventory_right_click_equip_and_unequip() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.state.player.level = 10;
+        progress_rs::add_item(&mut s.progress, "ironGreatsword", 1);
+        s.progress_panel = ProgressPanelKind::Bag;
+        s.bag_tab = 0; // Equipment tab
+
+        // Inventory panel origin (291x410 centered in 960x540 -> ox=334, oy=65)
+        let ox = 334.0f32;
+        let oy = 65.0f32;
+
+        // Right-click ironGreatsword in bag grid to equip
+        let entries = render_rs::bag_entries_for_tab(&s.progress, 0);
+        let gs_idx = entries
+            .iter()
+            .position(|&(id, _)| id == "ironGreatsword")
+            .expect("ironGreatsword in equipment tab");
+        let col = gs_idx % 8;
+        let row = gs_idx / 8;
+        let gx = ox + 19.0 + col as f32 * 32.0 + 14.0;
+        let gy = oy + 176.0 + row as f32 * 32.0 + 14.0;
+        s.on_right_click(gx, gy);
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("ironGreatsword")
+        );
+
+        // Right-click top weapon slot (210, 78) while STILL in Bag mode -> unequips!
+        s.on_right_click(ox + 210.0 + 14.0, oy + 78.0 + 14.0);
+        assert!(s
+            .progress
+            .equipment
+            .get("weapon")
+            .and_then(|v| v.as_deref())
+            .is_none());
     }
 }

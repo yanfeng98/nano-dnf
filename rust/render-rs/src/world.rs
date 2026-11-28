@@ -929,6 +929,20 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             );
         }
 
+        // Subtle pulsing crimson ground aura when buffed by 刀魂之卡赞 (`kazan`)
+        if p.buffs.get("kazan").copied().unwrap_or(0.0) > 0.0 {
+            let kpulse = ((state.time * 7.5).sin() * 0.5 + 0.5) as f32;
+            let foot_y = ARENA_GROUND_Y as f32 - p.z as f32 * DEPTH_SCALE as f32;
+            c.stroke_ellipse(
+                px,
+                foot_y,
+                26.0 + kpulse * 4.0,
+                9.0 + kpulse * 1.5,
+                Rgba::new(255, 76, 48, (145.0 + kpulse * 75.0) as u8),
+                1.8,
+            );
+        }
+
         // Native `.NPK` TripleSlash slash arcs (`sprite_character_swordman_effect_tripleslash.NPK`)
         if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("tripleSlash") {
             if let Some(vfx) = sprites.get("sunderlandVfx") {
@@ -1348,6 +1362,16 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
                     },
                 ],
             ),
+            "backstep" => (6, 15 + ((prog * 6.0) as u32).min(5)),
+            "tripleSlash" => {
+                let (first, frames) = match p.triple_slash_stage {
+                    1 => (0u32, 7u32),
+                    2 => (7, 9),
+                    _ => (16, 7),
+                };
+                (2, first + ((prog * frames as f64) as u32).min(frames - 1))
+            }
+            "kazan" => (5, 42 + ((prog * 9.0) as u32).min(8)),
             _ => (3, ((prog * 6.0) as u32).min(5)),
         };
     }
@@ -1393,7 +1417,7 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
 fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
-        "brute" | "boss" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
+        "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
         "cat" | "lugaruBoss" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
@@ -1555,6 +1579,26 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     }
 
     draw_champion_aura(c, state, enemy, sprites, true);
+
+    // Signature crackling cyan-blue lightning aura under 落雷凯诺 (`kinolBoss`)
+    if enemy.kind == "kinolBoss" && !enemy.dead {
+        let pulse = ((state.time * 9.0).sin() * 0.5 + 0.5) as f32;
+        c.fill_ellipse(
+            ex,
+            ground_y,
+            34.0 + pulse * 6.0,
+            12.0 + pulse * 2.0,
+            Rgba::new(72, 196, 255, (52.0 + pulse * 36.0) as u8),
+        );
+        c.stroke_ellipse(
+            ex,
+            ground_y,
+            30.0 + pulse * 5.0,
+            10.0 + pulse * 2.0,
+            Rgba::new(150, 236, 255, (140.0 + pulse * 70.0) as u8),
+            1.6,
+        );
+    }
 
     let custom_sheet = match enemy.kind.as_str() {
         "grunt" => sprites.get("goblinReference").map(|sh| (sh, 0u32, 76.0f32)),
@@ -1933,9 +1977,16 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     if let Some(kazan_sh) = sprites.get("sunderlandKazan") {
                         // Row 0: native .NPK crimson magic circle (`summonarea.img`, 4 x 512x128)
                         let ci = ((f.clock * 8.0) as u32) % 4;
-                        let cw = 300.0f32;
-                        let ch = 76.0f32;
-                        c.draw_image(
+                        let cw = 310.0f32;
+                        let ch = 82.0f32;
+                        c.fill_ellipse(
+                            fx,
+                            fy,
+                            cw * 0.46,
+                            ch * 0.44,
+                            Rgba::new(190, 24, 18, (46.0 * fade) as u8),
+                        );
+                        c.draw_image_additive(
                             kazan_sh,
                             ci * 512,
                             0,
@@ -1946,14 +1997,14 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                             cw,
                             ch,
                             false,
-                            (0.88 + pulse * 0.12) * fade,
+                            (0.86 + pulse * 0.14) * fade,
                             0.0,
                         );
                         // Row 1: native .NPK Kazan ghost apparition (`ghostkhazan1/2.img`, 8 x 128x128)
                         let gi = ((f.clock * 10.0) as u32) % 8;
-                        let hover = ((f.clock * 4.2).sin() * 4.0) as f32;
-                        let gw = 104.0f32;
-                        let gh = 104.0f32;
+                        let hover = ((f.clock * 4.2).sin() * 4.5) as f32;
+                        let gw = 108.0f32;
+                        let gh = 108.0f32;
                         c.draw_image(
                             kazan_sh,
                             gi * 128,
@@ -1961,11 +2012,11 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                             128,
                             128,
                             fx - gw * 0.5,
-                            fy - gh * 0.88 + hover,
+                            fy - gh * 0.92 + hover,
                             gw,
                             gh,
                             f.facing < 0,
-                            0.92 * fade,
+                            0.94 * fade,
                             0.0,
                         );
                     } else {
@@ -4812,7 +4863,7 @@ pub fn hit_test_town_map_button(ax: f32, ay: f32) -> bool {
     ax >= bx && ax <= bx + bw && ay >= by && ay <= by + bh
 }
 
-/// Render the native 城镇地图 (`assets/townmap.png`, `sprite_interface2_minimap_town.NPK`)
+/// Render the native 城镇地图 (`assets/townmap.png`: Arad parchment + `sprite_interface2_minimap_town.NPK`)
 /// overlay showing connected 赫顿玛尔 & 西海岸 zones, major NPCs, and the player's location.
 pub fn draw_town_map_overlay(
     c: &mut Canvas<'_>,
@@ -4823,28 +4874,29 @@ pub fn draw_town_map_overlay(
     let vl = VIEW_LEFT as f32;
     let vw = VIEW_WIDTH as f32;
     let vh = ARENA_HEIGHT as f32;
-    c.fill_rect(vl, 0.0, vw, vh, Rgba::new(4, 6, 12, 185));
+    c.fill_rect(vl, 0.0, vw, vh, Rgba::new(4, 6, 12, 195));
 
+    // Preserve native 800x600 (4:3) Town Map aspect ratio inside the 720x540 viewport
     let mw = 640.0f32;
-    let mh = 440.0f32;
+    let mh = 480.0f32;
     let mx = vl + (vw - mw) * 0.5;
-    let my = (vh - mh) * 0.5 - 8.0;
+    let my = (vh - mh) * 0.5;
 
     c.fill_round_rect(
-        mx - 6.0,
-        my - 6.0,
-        mw + 12.0,
-        mh + 12.0,
-        8.0,
-        Rgba::new(16, 20, 30, 245),
+        mx - 4.0,
+        my - 4.0,
+        mw + 8.0,
+        mh + 8.0,
+        6.0,
+        Rgba::new(16, 12, 8, 245),
     );
     c.stroke_round_rect(
-        mx - 6.0,
-        my - 6.0,
-        mw + 12.0,
-        mh + 12.0,
-        8.0,
-        Rgba::new(220, 186, 112, 235),
+        mx - 4.0,
+        my - 4.0,
+        mw + 8.0,
+        mh + 8.0,
+        6.0,
+        Rgba::new(212, 176, 102, 235),
         2.0,
     );
 
@@ -4865,99 +4917,118 @@ pub fn draw_town_map_overlay(
         );
     }
 
-    // Header bar
-    c.fill_rect(mx, my, mw, 32.0, Rgba::new(10, 14, 24, 210));
+    // Legend text aligned with the native top chrome icons (`Town Map` bar occupies top ~26px)
     c.fill_text(
-        "赫顿玛尔 · 西海岸 城镇地图 (按 N / Esc 关闭)",
-        mx + mw * 0.5,
-        my + 21.0,
-        14.0,
-        Rgba::new(246, 224, 156, 255),
-        TextAlign::Center,
-        Some(Rgba::new(0, 0, 0, 230)),
+        "阿拉德城镇地图  ·  当前位置高亮  ·  按 N / Esc 关闭",
+        mx + mw - 12.0,
+        my + 17.5,
+        10.5,
+        Rgba::new(246, 224, 156, 240),
+        TextAlign::Right,
+        Some(Rgba::new(0, 0, 0, 235)),
     );
 
+    // Geographic Arad Town Map node placements aligned to the parchment landmarks
+    // (格兰之森 trees upper-center-left, 赫顿玛尔 castle mid-left, 西海岸 harbor lower-left)
     const ZONE_NODES: [(TownZone, f32, f32, f32, f32, &str, &str); 5] = [
         (
             TownZone::WestBridge,
             0.06,
-            0.55,
-            0.18,
-            0.15,
+            0.39,
+            0.22,
+            0.125,
             "格兰之森西桥",
-            "← 副本入口",
+            "← 格兰之森副本入口",
         ),
         (
             TownZone::SeriaRoom,
-            0.34,
-            0.17,
-            0.22,
-            0.14,
+            0.36,
+            0.18,
+            0.23,
+            0.12,
             "赛丽亚的房间",
-            "赛丽亚 / 金库",
+            "赛丽亚 / 黄金金库",
         ),
         (
             TownZone::Alley,
-            0.31,
-            0.36,
-            0.28,
-            0.14,
+            0.35,
+            0.35,
+            0.25,
+            0.125,
             "赫顿玛尔小巷",
             "奥兰 / 辛达 / G.S.D",
         ),
         (
             TownZone::Plaza,
-            0.30,
-            0.55,
-            0.30,
-            0.15,
+            0.34,
+            0.53,
+            0.27,
+            0.13,
             "赫顿玛尔市区",
             "火罐 / 卡妮娜 / 风振",
         ),
         (
             TownZone::WestCoast,
-            0.66,
-            0.55,
-            0.28,
-            0.15,
+            0.34,
+            0.73,
+            0.27,
+            0.13,
             "西海岸",
             "莎兰 · 魔导师公会",
         ),
     ];
 
-    let line_col = Rgba::new(238, 212, 134, 220);
-    c.draw_line(
-        mx + mw * 0.45,
-        my + mh * 0.31,
-        mx + mw * 0.45,
-        my + mh * 0.36,
-        line_col,
-        3.0,
-    );
-    c.draw_line(
-        mx + mw * 0.45,
-        my + mh * 0.50,
-        mx + mw * 0.45,
-        my + mh * 0.55,
-        line_col,
-        3.0,
-    );
-    c.draw_line(
-        mx + mw * 0.24,
-        my + mh * 0.625,
-        mx + mw * 0.30,
-        my + mh * 0.625,
-        line_col,
-        3.0,
-    );
-    c.draw_line(
-        mx + mw * 0.60,
-        my + mh * 0.625,
-        mx + mw * 0.66,
-        my + mh * 0.625,
-        line_col,
-        3.0,
-    );
+    // Golden town-road connectors matching the real Arad topology
+    let road_shadow = Rgba::new(28, 18, 8, 200);
+    let road_gold = Rgba::new(246, 214, 124, 235);
+    let roads = [
+        // SeriaRoom -> Alley
+        (0.475f32, 0.30f32, 0.475f32, 0.35f32),
+        // Alley -> Plaza
+        (0.475, 0.475, 0.475, 0.53),
+        // WestBridge <-> Plaza (west exit to Gran Floris)
+        (0.28, 0.455, 0.34, 0.575),
+        // Plaza <-> WestCoast (south-east road to harbor)
+        (0.475, 0.66, 0.475, 0.73),
+    ];
+    for (x1, y1, x2, y2) in roads {
+        c.draw_line(
+            mx + mw * x1,
+            my + mh * y1,
+            mx + mw * x2,
+            my + mh * y2,
+            road_shadow,
+            5.0,
+        );
+        c.draw_line(
+            mx + mw * x1,
+            my + mh * y1,
+            mx + mw * x2,
+            my + mh * y2,
+            road_gold,
+            2.4,
+        );
+    }
+
+    // Subtle Arad reference landmarks (Elvenguard & Sky Tower) for geographic context
+    for (lx, ly, name) in [
+        (0.71f32, 0.48f32, "艾尔文防线"),
+        (0.67f32, 0.77f32, "天空之城"),
+    ] {
+        let bx = mx + mw * lx;
+        let by = my + mh * ly;
+        c.fill_round_rect(bx, by, 108.0, 26.0, 4.0, Rgba::new(24, 18, 12, 145));
+        c.stroke_round_rect(bx, by, 108.0, 26.0, 4.0, Rgba::new(168, 142, 92, 150), 1.0);
+        c.fill_text(
+            name,
+            bx + 54.0,
+            by + 16.5,
+            10.5,
+            Rgba::new(212, 194, 156, 200),
+            TextAlign::Center,
+            Some(Rgba::new(0, 0, 0, 180)),
+        );
+    }
 
     for (zone, rx, ry, rw, rh, title, npcs) in ZONE_NODES {
         let bx = mx + mw * rx;
@@ -4966,26 +5037,26 @@ pub fn draw_town_map_overlay(
         let bh = mh * rh;
         let active = zone == current_zone;
         let bg = if active {
-            Rgba::new(28, 66, 108, 228)
+            Rgba::new(22, 58, 104, 232)
         } else {
-            Rgba::new(14, 18, 28, 205)
+            Rgba::new(24, 19, 14, 208)
         };
         let border = if active {
-            Rgba::new(108, 236, 255, 255)
+            Rgba::new(116, 240, 255, 255)
         } else {
-            Rgba::new(196, 168, 108, 200)
+            Rgba::new(208, 174, 108, 215)
         };
-        c.fill_round_rect(bx, by, bw, bh, 6.0, bg);
-        c.stroke_round_rect(bx, by, bw, bh, 6.0, border, if active { 2.5 } else { 1.2 });
+        c.fill_round_rect(bx, by, bw, bh, 5.0, bg);
+        c.stroke_round_rect(bx, by, bw, bh, 5.0, border, if active { 2.4 } else { 1.3 });
         c.fill_text(
             title,
             bx + bw * 0.5,
-            by + 20.0,
-            12.5,
+            by + 19.0,
+            12.0,
             if active {
                 Rgba::new(255, 244, 178, 255)
             } else {
-                Rgba::new(236, 226, 204, 255)
+                Rgba::new(242, 230, 198, 255)
             },
             TextAlign::Center,
             Some(Rgba::new(0, 0, 0, 230)),
@@ -4993,9 +5064,9 @@ pub fn draw_town_map_overlay(
         c.fill_text(
             npcs,
             bx + bw * 0.5,
-            by + 39.0,
-            10.5,
-            Rgba::new(186, 214, 236, 240),
+            by + 37.0,
+            10.0,
+            Rgba::new(196, 222, 244, 240),
             TextAlign::Center,
             Some(Rgba::new(0, 0, 0, 210)),
         );
@@ -5004,19 +5075,20 @@ pub fn draw_town_map_overlay(
             let ratio = ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0))
                 .clamp(0.0, 1.0) as f32;
             let px = bx + 12.0 + ratio * (bw - 24.0);
-            let py = by + bh - 10.0;
-            c.fill_ellipse(px, py, 6.5, 6.5, Rgba::new(40, 210, 255, 140));
+            let py = by + bh - 8.5;
+            c.fill_ellipse(px, py, 6.8, 6.8, Rgba::new(40, 210, 255, 148));
             c.fill_ellipse(px, py, 3.8, 3.8, Rgba::new(255, 248, 120, 255));
         }
     }
 
+    // Bottom hint inside the native dark wood border
     c.fill_text(
-        "提示：向西走到格兰之森西桥尽头进入副本选关；向东穿过赫顿玛尔市区抵达西海岸找莎兰",
+        "向西走至格兰之森西桥进入副本选关 · 向东穿过赫顿玛尔市区抵达西海岸",
         mx + mw * 0.5,
-        my + mh - 14.0,
-        11.0,
-        Rgba::new(230, 218, 186, 240),
+        my + mh - 7.0,
+        10.5,
+        Rgba::new(236, 220, 182, 245),
         TextAlign::Center,
-        Some(Rgba::new(0, 0, 0, 230)),
+        Some(Rgba::new(0, 0, 0, 235)),
     );
 }
