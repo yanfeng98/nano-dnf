@@ -1115,11 +1115,30 @@ pub fn repair_all(profile: &mut ProgressProfile) -> Option<u32> {
     Some(cost)
 }
 
-pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
-    let spec = item_spec(id)?;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SellError {
+    UnknownItem,
+    NotInBag,
+    UnsellableResurrectCoin,
+    UnsellableQuestItem,
+}
+
+pub fn can_sell_item(id: &str) -> Result<&'static ItemSpec, SellError> {
+    let spec = item_spec(id).ok_or(SellError::UnknownItem)?;
+    if id == "resurrectCoin" {
+        return Err(SellError::UnsellableResurrectCoin);
+    }
+    if spec.category == ItemCategory::Quest {
+        return Err(SellError::UnsellableQuestItem);
+    }
+    Ok(spec)
+}
+
+pub fn try_sell_item(profile: &mut ProgressProfile, id: &str) -> Result<u32, SellError> {
+    let spec = can_sell_item(id)?;
     let count = profile.items.get(id).copied().unwrap_or(0);
     if count == 0 {
-        return None;
+        return Err(SellError::NotInBag);
     }
     let sell_price = (spec.price / 2).max(1);
     if count <= 1 {
@@ -1128,7 +1147,11 @@ pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
         profile.items.insert(id.to_string(), count - 1);
     }
     add_gold(profile, i64::from(sell_price));
-    Some(sell_price)
+    Ok(sell_price)
+}
+
+pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
+    try_sell_item(profile, id).ok()
 }
 
 /// Danji (`火罐`) random equipment pot: costs 600 gold, awards one Lv.5–9 equipment item.
@@ -1506,5 +1529,53 @@ mod tests {
         let rw = turn_in_sharan_quest(&mut p).expect("sharan reward");
         assert_eq!(rw.xp, 775);
         assert_eq!(items_in_category(&p, ItemCategory::Quest).len(), 0);
+    }
+
+    #[test]
+    fn test_sell_item_rules_single_unit_and_protected_items() {
+        let mut p = defaults();
+        p.gold = 100;
+        add_item(&mut p, "ironGreatsword", 1);
+        add_item(&mut p, "material", 4);
+        add_item(&mut p, "frostCrystal", 2);
+
+        // Single equipment sells immediately and removes entry from bag
+        let expected_sword_gold = item_spec("ironGreatsword").unwrap().price / 2;
+        assert_eq!(
+            try_sell_item(&mut p, "ironGreatsword"),
+            Ok(expected_sword_gold)
+        );
+        assert_eq!(p.items.get("ironGreatsword").copied().unwrap_or(0), 0);
+        assert_eq!(p.gold, 100 + expected_sword_gold);
+
+        // Stacked consumable sells exactly 1 unit per call
+        let expected_pot_gold = item_spec("hpPotion").unwrap().price / 2;
+        assert_eq!(p.items.get("hpPotion").copied(), Some(5));
+        assert_eq!(try_sell_item(&mut p, "hpPotion"), Ok(expected_pot_gold));
+        assert_eq!(p.items.get("hpPotion").copied(), Some(4));
+
+        // Stacked material sells exactly 1 unit per call
+        let expected_mat_gold = item_spec("material").unwrap().price / 2;
+        assert_eq!(try_sell_item(&mut p, "material"), Ok(expected_mat_gold));
+        assert_eq!(p.items.get("material").copied(), Some(3));
+
+        // Resurrect coin is unsellable
+        let gold_before = p.gold;
+        assert_eq!(
+            try_sell_item(&mut p, "resurrectCoin"),
+            Err(SellError::UnsellableResurrectCoin)
+        );
+        assert_eq!(sell_item(&mut p, "resurrectCoin"), None);
+        assert_eq!(p.items.get("resurrectCoin").copied(), Some(3));
+        assert_eq!(p.gold, gold_before);
+
+        // Quest items are unsellable
+        assert_eq!(
+            try_sell_item(&mut p, "frostCrystal"),
+            Err(SellError::UnsellableQuestItem)
+        );
+        assert_eq!(sell_item(&mut p, "frostCrystal"), None);
+        assert_eq!(p.items.get("frostCrystal").copied(), Some(2));
+        assert_eq!(p.gold, gold_before);
     }
 }
