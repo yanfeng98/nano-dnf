@@ -249,6 +249,18 @@ impl TownMotion {
     }
 }
 
+/// Proximity notice when standing near an unopened outer-continent boundary.
+pub fn town_unopened_boundary_hint(zone: TownZone, x: f64, _z: f64) -> Option<&'static str> {
+    match zone {
+        TownZone::Alley if x <= zone.min_x() + 60.0 => Some("万年雪山 / 诺斯玛尔：暂未开放"),
+        TownZone::WestCoast if x >= zone.max_x() - 60.0 => Some("亡者峡谷 / 天帷巨兽：暂未开放"),
+        TownZone::WestCoastNorth if x >= zone.max_x() - 60.0 => {
+            Some("天空之城 / 天帷巨兽：暂未开放")
+        }
+        _ => None,
+    }
+}
+
 fn queue_zone_switch(m: &mut TownMotion, dest: PendingTownSpawn) {
     m.zone_fade_timer = TOWN_ZONE_FADE_DUR;
     m.pending_spawn = Some(dest);
@@ -364,7 +376,9 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                     },
                 );
             } else if dx < 0 && m.x <= min_x + 4.0 {
-                return TownStepEvent::BlockedUnopened("万年雪山 / 诺斯玛尔：暂未开放");
+                if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
+                    return TownStepEvent::BlockedUnopened(msg);
+                }
             }
         }
         TownZone::Plaza => {
@@ -447,7 +461,9 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                     },
                 );
             } else if dx > 0 && m.x >= max_x - 4.0 {
-                return TownStepEvent::BlockedUnopened("亡者峡谷 / 天帷巨兽：暂未开放");
+                if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
+                    return TownStepEvent::BlockedUnopened(msg);
+                }
             }
         }
         TownZone::WestCoastNorth => {
@@ -463,7 +479,9 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                     },
                 );
             } else if dx > 0 && m.x >= max_x - 4.0 {
-                return TownStepEvent::BlockedUnopened("天空之城 / 天帷巨兽：暂未开放");
+                if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
+                    return TownStepEvent::BlockedUnopened(msg);
+                }
             }
         }
     }
@@ -740,5 +758,31 @@ mod tests {
             "expected BlockedUnopened at Alley west exit, got {ev_alley:?}"
         );
         assert!(alley.x >= TownZone::Alley.min_x());
+
+        // Shared proximity helper matches the exact notices and returns None in zone interiors
+        assert_eq!(
+            town_unopened_boundary_hint(TownZone::Alley, TownZone::Alley.min_x() + 10.0, 40.0),
+            Some("万年雪山 / 诺斯玛尔：暂未开放")
+        );
+        assert_eq!(
+            town_unopened_boundary_hint(TownZone::Alley, 500.0, 40.0),
+            None
+        );
+        assert_eq!(
+            town_unopened_boundary_hint(
+                TownZone::WestCoast,
+                TownZone::WestCoast.max_x() - 10.0,
+                40.0
+            ),
+            Some("亡者峡谷 / 天帷巨兽：暂未开放")
+        );
+        assert_eq!(
+            town_unopened_boundary_hint(
+                TownZone::WestCoastNorth,
+                TownZone::WestCoastNorth.max_x() - 10.0,
+                40.0
+            ),
+            Some("天空之城 / 天帷巨兽：暂未开放")
+        );
     }
 }

@@ -3500,18 +3500,6 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         "deathburst" => {
             let t = (effect.max_life - effect.life).max(0.0);
             let is_tau_boss = effect.enemy_type == "boss";
-            let is_boss = is_tau_boss
-                || effect.enemy_type == "deepBoss"
-                || effect.enemy_type == "lugaruBoss"
-                || effect.enemy_type == "kinolBoss";
-            let count = if is_boss { 12usize } else { 9usize };
-            let gravity = if is_boss { 560.0 } else { 680.0 };
-            let gib_row = monster_gib_row(&effect.enemy_type);
-            let sheet_key = if state.stage_id == "mirkwooddeep" {
-                "forestDeep"
-            } else {
-                "forest"
-            };
             let chunk_prefix = match effect.enemy_type.as_str() {
                 "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" => "boss",
                 "brute" | "tauVanguard" => "brute",
@@ -3519,6 +3507,15 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                 "coward" => "coward",
                 "elite" | "throwerElite" | "deepElite" => "elite",
                 _ => "grunt",
+            };
+            let is_boss = chunk_prefix == "boss";
+            let count = if is_boss { 12usize } else { 9usize };
+            let gravity = if is_boss { 560.0 } else { 680.0 };
+            let gib_row = monster_gib_row(&effect.enemy_type);
+            let sheet_key = if state.stage_id == "mirkwooddeep" {
+                "forestDeep"
+            } else {
+                "forest"
             };
             let body = effect.height * 0.45;
             let base_y = floor_y(effect.z);
@@ -4553,9 +4550,6 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             {
                 near_hint = Some("向下步入拱门 → 前往赫顿玛尔市区".to_string());
             }
-            TownZone::Alley if view.player_x <= TOWN_MIN_X + 60.0 => {
-                near_hint = Some("万年雪山 / 诺斯玛尔：暂未开放".to_string());
-            }
             TownZone::Plaza
                 if view.player_z >= 72.0 && (view.player_x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 =>
             {
@@ -4582,19 +4576,20 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             {
                 near_hint = Some("向上步入拱门 → 前往魔导师公会（莎兰）".to_string());
             }
-            TownZone::WestCoast if view.player_x >= WEST_COAST_WIDTH - 140.0 => {
-                near_hint = Some("亡者峡谷 / 天帷巨兽：暂未开放".to_string());
-            }
             TownZone::WestCoastNorth
                 if view.player_z <= 26.0
                     && (view.player_x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() <= 84.0 =>
             {
                 near_hint = Some("向下步入拱门 → 返回西海岸主街".to_string());
             }
-            TownZone::WestCoastNorth if view.player_x >= WEST_COAST_NORTH_WIDTH - 140.0 => {
-                near_hint = Some("天空之城 / 天帷巨兽：暂未开放".to_string());
+            _ => {
+                near_hint = core_rs::town::town_unopened_boundary_hint(
+                    view.zone,
+                    view.player_x,
+                    view.player_z,
+                )
+                .map(str::to_string);
             }
-            _ => {}
         }
     }
 

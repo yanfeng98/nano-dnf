@@ -64,6 +64,7 @@ pub struct RewardSnapshot {
     pub prompt_visible: bool,
     pub countdown_visible: bool,
     pub flash: f64,
+    pub item_id: String,
     pub item: String,
     pub gold: u32,
     pub claimed: bool,
@@ -279,6 +280,7 @@ pub fn snapshot(reward: &RewardState) -> RewardSnapshot {
         countdown_visible: reward.phase == RewardPhase::Cards
             && reward.t + 1e-9 >= TIME_COUNTDOWN_AT,
         flash,
+        item_id: reward.item_id.clone(),
         item: reward.item.clone(),
         gold: reward.gold,
         claimed: reward.claimed,

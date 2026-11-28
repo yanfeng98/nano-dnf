@@ -13,17 +13,15 @@ pub mod world;
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
     bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot,
-    hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
     hit_test_inventory_equip_slot_for, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
     hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
-    minimap_window_box, point_in_inventory_bag_grid, point_in_inventory_bag_grid_for,
-    point_in_inventory_equip_area, point_in_inventory_equip_area_for, point_in_shop_drop_area,
-    radar_button_box, radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot,
-    shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
-    ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING,
-    TITLE_TEST_MODE_RECT,
+    minimap_window_box, point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for,
+    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
+    resolve_sell_bag_slot, shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction,
+    PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
+    DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
 pub use region_select::{

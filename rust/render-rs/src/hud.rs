@@ -1880,7 +1880,7 @@ fn draw_gui_button(c: &mut Canvas<'_>, x: f32, y: f32, w: f32, h: f32, label: &s
     );
 }
 
-fn draw_item_icon(
+pub(crate) fn draw_item_icon(
     c: &mut Canvas<'_>,
     sprites: &SpriteStore,
     item_id: &str,
@@ -1991,13 +1991,13 @@ pub fn hit_test_progress_panel(
 }
 
 fn hit_test_inventory_at(
-    ox: f32,
-    oy: f32,
+    panel: ProgressPanelKind,
     progress: &ProgressProfile,
     bag_tab: usize,
     ax: f32,
     ay: f32,
 ) -> Option<PanelAction> {
+    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
     if point_in_rect(ax, ay, ox + 212.0, oy + 345.0, 58.0, 22.0) {
         return Some(PanelAction::Close);
     }
@@ -2011,20 +2011,11 @@ fn hit_test_inventory_at(
             return Some(PanelAction::SelectBagTab(tab_idx));
         }
     }
-    for (idx, &(sx, sy, _)) in EQUIP_SLOT_RECTS.iter().enumerate() {
-        if point_in_rect(ax, ay, ox + sx, oy + sy, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE) {
-            return Some(PanelAction::InteractEquipSlot(idx));
-        }
+    if let Some(idx) = hit_test_inventory_equip_slot_for(panel, ax, ay) {
+        return Some(PanelAction::InteractEquipSlot(idx));
     }
-    let entries = bag_entries_for_tab(progress, bag_tab);
-    for idx in 0..entries.len().min(INV_GRID_COLS * INV_GRID_ROWS) {
-        let col = idx % INV_GRID_COLS;
-        let row = idx / INV_GRID_COLS;
-        let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
-        let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
-        if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
-            return Some(PanelAction::InteractBagSlot(idx));
-        }
+    if let Some(idx) = hit_test_inventory_bag_slot_for(panel, progress, bag_tab, ax, ay) {
+        return Some(PanelAction::InteractBagSlot(idx));
     }
     None
 }
@@ -2039,8 +2030,7 @@ pub fn hit_test_progress_panel_with_state(
     match panel {
         ProgressPanelKind::None => None,
         ProgressPanelKind::Bag | ProgressPanelKind::Equip => {
-            let (ox, oy) = inventory_panel_origin(false);
-            hit_test_inventory_at(ox, oy, progress, bag_tab, ax, ay)
+            hit_test_inventory_at(panel, progress, bag_tab, ax, ay)
         }
         ProgressPanelKind::Quest => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
@@ -2078,8 +2068,7 @@ pub fn hit_test_progress_panel_with_state(
                 }
             }
             // Right pane: full side-by-side inventory window
-            let (inv_ox, inv_oy) = inventory_panel_origin(true);
-            hit_test_inventory_at(inv_ox, inv_oy, progress, bag_tab, ax, ay)
+            hit_test_inventory_at(panel, progress, bag_tab, ax, ay)
         }
         ProgressPanelKind::DanjiMenu => {
             let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);
@@ -2125,10 +2114,6 @@ pub fn hit_test_loadout_library(ax: f32, ay: f32) -> Option<usize> {
     None
 }
 
-pub fn hit_test_inventory_equip_slot(ax: f32, ay: f32) -> Option<usize> {
-    hit_test_inventory_equip_slot_for(ProgressPanelKind::Bag, ax, ay)
-}
-
 pub fn hit_test_inventory_equip_slot_for(
     panel: ProgressPanelKind,
     ax: f32,
@@ -2141,15 +2126,6 @@ pub fn hit_test_inventory_equip_slot_for(
         }
     }
     None
-}
-
-pub fn hit_test_inventory_bag_slot(
-    progress: &ProgressProfile,
-    bag_tab: usize,
-    ax: f32,
-    ay: f32,
-) -> Option<usize> {
-    hit_test_inventory_bag_slot_for(ProgressPanelKind::Bag, progress, bag_tab, ax, ay)
 }
 
 pub fn hit_test_inventory_bag_slot_for(
@@ -2173,10 +2149,6 @@ pub fn hit_test_inventory_bag_slot_for(
     None
 }
 
-pub fn point_in_inventory_bag_grid(ax: f32, ay: f32) -> bool {
-    point_in_inventory_bag_grid_for(ProgressPanelKind::Bag, ax, ay)
-}
-
 pub fn point_in_inventory_bag_grid_for(panel: ProgressPanelKind, ax: f32, ay: f32) -> bool {
     let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
     point_in_rect(
@@ -2187,10 +2159,6 @@ pub fn point_in_inventory_bag_grid_for(panel: ProgressPanelKind, ax: f32, ay: f3
         INV_GRID_COLS as f32 * GRID_PITCH + 8.0,
         INV_GRID_ROWS as f32 * GRID_PITCH + 8.0,
     )
-}
-
-pub fn point_in_inventory_equip_area(ax: f32, ay: f32) -> bool {
-    point_in_inventory_equip_area_for(ProgressPanelKind::Bag, ax, ay)
 }
 
 pub fn point_in_inventory_equip_area_for(panel: ProgressPanelKind, ax: f32, ay: f32) -> bool {

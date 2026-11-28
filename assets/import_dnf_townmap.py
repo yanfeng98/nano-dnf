@@ -27,6 +27,7 @@ Bottom icon strip (800x60, y=600..660):
 
 from __future__ import annotations
 
+import argparse
 import io
 import pathlib
 from PIL import Image
@@ -34,7 +35,7 @@ from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "townmap.png"
 
 # Crossed-swords dungeon entrance icons (native 800x600 coordinates matching 00003-过去的城镇1.mp4)
@@ -68,13 +69,13 @@ NPC_ICON_INDICES: list[tuple[str, int]] = [
 ]
 
 
-def locate_npk(candidates: list[str]) -> pathlib.Path:
+def locate_npk(client: pathlib.Path, candidates: list[str]) -> pathlib.Path:
     for subdir in ("ImagePacks2_70", "ImagePacks2"):
         for name in candidates:
-            candidate = CLIENT / subdir / name
+            candidate = client / subdir / name
             if candidate.exists():
                 return candidate
-    raise SystemExit(f"missing client NPK: {candidates}")
+    raise SystemExit(f"missing client NPK under {client}: {candidates}")
 
 
 def open_img(npk_path: pathlib.Path, img_path: str):
@@ -111,12 +112,29 @@ def additive_to_alpha(im: Image.Image) -> Image.Image:
 
 
 def main() -> int:
-    interface2_npk = locate_npk(["sprite_interface2(ex).NPK", "sprite_interface2.NPK"])
-    chrome_npk = locate_npk([
-        "sprite_interface2_minimap_town(简体补丁).NPK",
-        "sprite_interface2_minimap_town.NPK",
-    ])
-    npcicon_npk = locate_npk(["sprite_interface2_minimap_town.NPK"])
+    parser = argparse.ArgumentParser(
+        description="Bake native client .NPK 60/70 Arad Continent Town Map atlas."
+    )
+    parser.add_argument(
+        "--client",
+        type=pathlib.Path,
+        default=DEFAULT_CLIENT,
+        help="Path to the DNF client directory containing ImagePacks2_70/ and ImagePacks2/",
+    )
+    args = parser.parse_args()
+    client = args.client
+
+    interface2_npk = locate_npk(
+        client, ["sprite_interface2(ex).NPK", "sprite_interface2.NPK"]
+    )
+    chrome_npk = locate_npk(
+        client,
+        [
+            "sprite_interface2_minimap_town(简体补丁).NPK",
+            "sprite_interface2_minimap_town.NPK",
+        ],
+    )
+    npcicon_npk = locate_npk(client, ["sprite_interface2_minimap_town.NPK"])
 
     # 1. Native parchment background (800x600)
     bg_img = open_img(interface2_npk, "sprite/interface2/worldmap_background.img")
