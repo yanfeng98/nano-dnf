@@ -253,9 +253,11 @@ impl GameSession {
         }
         if matches!(
             self.progress_panel,
-            ProgressPanelKind::Bag | ProgressPanelKind::Equip
+            ProgressPanelKind::Bag | ProgressPanelKind::Equip | ProgressPanelKind::Shop
         ) {
-            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot(ax, ay) {
+            if let Some(equip_idx) =
+                render_rs::hit_test_inventory_equip_slot_for(self.progress_panel, ax, ay)
+            {
                 if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
                     if let Some(item_id) = self
                         .progress
@@ -269,9 +271,13 @@ impl GameSession {
                 }
                 return effects;
             }
-            if let Some(bag_idx) =
-                render_rs::hit_test_inventory_bag_slot(&self.progress, self.bag_tab, ax, ay)
-            {
+            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_for(
+                self.progress_panel,
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
                 let entries = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab);
                 if let Some(&(id, _)) = entries.get(bag_idx) {
                     self.drag_payload = Some(render_rs::DragPayload::BagItem(id.to_string()));
@@ -444,13 +450,26 @@ impl GameSession {
                 }
             }
             render_rs::DragPayload::BagItem(item_id) => {
-                if dist < 6.0 || render_rs::point_in_inventory_equip_area(ax, ay) {
+                if self.progress_panel == ProgressPanelKind::Shop
+                    && dist >= 6.0
+                    && render_rs::point_in_shop_drop_area(ax, ay)
+                {
+                    self.try_sell_bag_item(&item_id, &mut effects);
+                } else if dist < 6.0
+                    || render_rs::point_in_inventory_equip_area_for(self.progress_panel, ax, ay)
+                {
                     self.use_or_equip_bag_item(&item_id, &mut effects);
                     self.sync_equipment_to_player();
                 }
             }
             render_rs::DragPayload::EquipSlot(slot_key, _item_id) => {
-                if (dist < 6.0 || render_rs::point_in_inventory_bag_grid(ax, ay))
+                if self.progress_panel == ProgressPanelKind::Shop
+                    && dist >= 6.0
+                    && render_rs::point_in_shop_drop_area(ax, ay)
+                {
+                    self.active_hint = Some(("已穿戴装备请先卸回背包再出售".to_string(), 2.2));
+                } else if (dist < 6.0
+                    || render_rs::point_in_inventory_bag_grid_for(self.progress_panel, ax, ay))
                     && progress_rs::unequip(&mut self.progress, slot_key)
                 {
                     self.sync_equipment_to_player();
@@ -474,9 +493,11 @@ impl GameSession {
         }
         if matches!(
             self.progress_panel,
-            ProgressPanelKind::Bag | ProgressPanelKind::Equip
+            ProgressPanelKind::Bag | ProgressPanelKind::Equip | ProgressPanelKind::Shop
         ) {
-            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot(ax, ay) {
+            if let Some(equip_idx) =
+                render_rs::hit_test_inventory_equip_slot_for(self.progress_panel, ax, ay)
+            {
                 if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
                     if progress_rs::unequip(&mut self.progress, slot_key) {
                         self.sync_equipment_to_player();
@@ -485,9 +506,13 @@ impl GameSession {
                 }
                 return effects;
             }
-            if let Some(bag_idx) =
-                render_rs::hit_test_inventory_bag_slot(&self.progress, self.bag_tab, ax, ay)
-            {
+            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_for(
+                self.progress_panel,
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
                 let item_id = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab)
                     .get(bag_idx)
                     .map(|&(id, _)| id.to_string());
@@ -1054,11 +1079,7 @@ impl GameSession {
             PanelAction::SellBagSlot(idx) => {
                 self.confirm_repair_all = false;
                 if let Some(id) = render_rs::resolve_sell_bag_slot(&self.progress, idx) {
-                    let name = progress_rs::item_spec(&id).map(|s| s.name).unwrap_or(&id);
-                    if let Some(gold) = progress_rs::sell_item(&mut self.progress, &id) {
-                        self.active_hint = Some((format!("已出售 {name}，获得 {gold} 金币"), 2.2));
-                        effects.push(SessionEffect::Save);
-                    }
+                    self.try_sell_bag_item(&id, effects);
                 }
             }
             PanelAction::RepairEquipSlot(idx) => {
@@ -1152,7 +1173,10 @@ impl GameSession {
     }
 
     fn salvage_first_equipment(&mut self, effects: &mut Vec<SessionEffect>) {
-        if self.progress_panel != ProgressPanelKind::Bag {
+        if !matches!(
+            self.progress_panel,
+            ProgressPanelKind::Bag | ProgressPanelKind::Equip | ProgressPanelKind::Shop
+        ) {
             return;
         }
         let target_id = self
@@ -1169,6 +1193,25 @@ impl GameSession {
             if progress_rs::salvage(&mut self.progress, &id).is_some() {
                 effects.push(SessionEffect::Save);
             }
+        }
+    }
+
+    fn try_sell_bag_item(&mut self, item_id: &str, effects: &mut Vec<SessionEffect>) {
+        let name = progress_rs::item_spec(item_id)
+            .map(|s| s.name)
+            .unwrap_or(item_id);
+        match progress_rs::try_sell_item(&mut self.progress, item_id) {
+            Ok(gold) => {
+                self.active_hint = Some((format!("已出售 {name}，获得 {gold} 金币"), 2.2));
+                effects.push(SessionEffect::Save);
+            }
+            Err(progress_rs::SellError::UnsellableResurrectCoin) => {
+                self.active_hint = Some(("复活币不可出售".to_string(), 2.2));
+            }
+            Err(progress_rs::SellError::UnsellableQuestItem) => {
+                self.active_hint = Some((format!("任务物品 {name} 不可出售"), 2.2));
+            }
+            Err(progress_rs::SellError::UnknownItem | progress_rs::SellError::NotInBag) => {}
         }
     }
 
@@ -2101,5 +2144,202 @@ mod tests {
             "clicking again while town map is open must close town map"
         );
         assert_eq!(s.mode, ScreenMode::Town);
+    }
+
+    #[test]
+    fn test_inventory_drag_equip_unequip_and_safe_outside_drop() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.state.player.level = 10;
+        s.progress.gold = 200;
+        progress_rs::add_item(&mut s.progress, "ironGreatsword", 1);
+        s.progress_panel = ProgressPanelKind::Bag;
+        s.bag_tab = 0; // Equipment tab
+
+        let (ox, oy) = render_rs::inventory_panel_origin(false);
+        let bag0_x = ox + 19.0 + 14.0;
+        let bag0_y = oy + 176.0 + 14.0;
+        let equip_x = ox + 210.0 + 14.0;
+        let equip_y = oy + 78.0 + 14.0;
+
+        // 1. Drag outside inventory window while NO shop is open -> must NOT drop or delete item
+        s.on_mouse_down(bag0_x, bag0_y);
+        assert!(matches!(
+            s.drag_payload,
+            Some(render_rs::DragPayload::BagItem(ref id)) if id == "ironGreatsword"
+        ));
+        s.on_mouse_up(ox - 80.0, oy + 200.0);
+        assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+        assert_eq!(s.progress.gold, 200);
+        assert!(s
+            .progress
+            .equipment
+            .get("weapon")
+            .and_then(|v| v.as_deref())
+            .is_none());
+
+        // 2. Drag equipment from bag grid to equipment area -> equips
+        s.on_mouse_down(bag0_x, bag0_y);
+        s.on_mouse_up(equip_x, equip_y);
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("ironGreatsword")
+        );
+        assert_eq!(
+            s.progress.items.get("ironGreatsword").copied().unwrap_or(0),
+            0
+        );
+
+        // 3. Drag equipped weapon back to bag grid -> unequips
+        s.on_mouse_down(equip_x, equip_y);
+        assert!(matches!(
+            s.drag_payload,
+            Some(render_rs::DragPayload::EquipSlot("weapon", _))
+        ));
+        s.on_mouse_up(bag0_x, bag0_y);
+        assert!(s
+            .progress
+            .equipment
+            .get("weapon")
+            .and_then(|v| v.as_deref())
+            .is_none());
+        assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+    }
+
+    #[test]
+    fn test_shop_side_by_side_drag_sell_and_boundary_rules() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.state.player.level = 10;
+        s.progress.gold = 100;
+        progress_rs::add_item(&mut s.progress, "starterBlade", 1);
+        assert!(progress_rs::equip(
+            &mut s.progress,
+            "starterBlade",
+            "swordman",
+            10
+        ));
+        progress_rs::add_item(&mut s.progress, "ironGreatsword", 1);
+        progress_rs::add_item(&mut s.progress, "material", 4);
+        progress_rs::add_item(&mut s.progress, "frostCrystal", 2);
+        s.progress_panel = ProgressPanelKind::Shop;
+
+        let (shop_ox, shop_oy) = render_rs::shop_panel_origin();
+        let (inv_ox, inv_oy) = render_rs::inventory_panel_origin(true);
+        let shop_drop_x = shop_ox + 120.0;
+        let shop_drop_y = shop_oy + 200.0;
+
+        let bag_cell_pos = |s: &GameSession, item_id: &str| -> (f32, f32) {
+            let entries = render_rs::bag_entries_for_tab(&s.progress, s.bag_tab);
+            let idx = entries
+                .iter()
+                .position(|&(id, _)| id == item_id)
+                .expect("item in active bag tab");
+            let col = idx % 8;
+            let row = idx / 8;
+            (
+                inv_ox + 19.0 + col as f32 * 32.0 + 14.0,
+                inv_oy + 176.0 + row as f32 * 32.0 + 14.0,
+            )
+        };
+
+        // 1. Single equipment dragged from bag to shop -> sold immediately
+        s.bag_tab = 0; // Equipment
+        let (gx, gy) = bag_cell_pos(&s, "ironGreatsword");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(
+            s.progress.items.get("ironGreatsword").copied().unwrap_or(0),
+            0
+        );
+        let expected_after_sword =
+            100 + progress_rs::item_spec("ironGreatsword").unwrap().price / 2;
+        assert_eq!(s.progress.gold, expected_after_sword);
+
+        // 2. Stacked consumable dragged to shop -> sells 1 unit
+        s.bag_tab = 1; // Consumable
+        let (gx, gy) = bag_cell_pos(&s, "hpPotion");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(s.progress.items.get("hpPotion").copied(), Some(4));
+        let expected_after_pot =
+            expected_after_sword + progress_rs::item_spec("hpPotion").unwrap().price / 2;
+        assert_eq!(s.progress.gold, expected_after_pot);
+
+        // 3. Stacked material dragged to shop -> sells 1 unit
+        s.bag_tab = 2; // Material
+        let (gx, gy) = bag_cell_pos(&s, "material");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(s.progress.items.get("material").copied(), Some(3));
+        let expected_after_mat =
+            expected_after_pot + progress_rs::item_spec("material").unwrap().price / 2;
+        assert_eq!(s.progress.gold, expected_after_mat);
+
+        // 4. Resurrect coin dragged to shop -> rejected with notice
+        s.bag_tab = 1; // Consumable
+        let (gx, gy) = bag_cell_pos(&s, "resurrectCoin");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(s.progress.items.get("resurrectCoin").copied(), Some(3));
+        assert_eq!(s.progress.gold, expected_after_mat);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("不可出售")),
+            "expected unsellable notice for resurrect coin, got {:?}",
+            s.active_hint
+        );
+
+        // 5. Quest item dragged to shop -> rejected with notice
+        s.bag_tab = 3; // Quest
+        let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(s.progress.items.get("frostCrystal").copied(), Some(2));
+        assert_eq!(s.progress.gold, expected_after_mat);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("不可出售")),
+            "expected unsellable notice for quest item, got {:?}",
+            s.active_hint
+        );
+
+        // 6. Equipped item dragged directly from equipment slot to shop -> rejected until unequipped
+        let equip_x = inv_ox + 210.0 + 14.0;
+        let equip_y = inv_oy + 78.0 + 14.0;
+        s.on_mouse_down(equip_x, equip_y);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("starterBlade")
+        );
+        assert_eq!(s.progress.gold, expected_after_mat);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("卸")),
+            "expected unequip-first notice when dragging equipped gear to shop, got {:?}",
+            s.active_hint
+        );
+
+        // 7. Delilah post-clear shop (`KeyU` in post_clear) also supports side-by-side drag-sell
+        s.mode = ScreenMode::Playing;
+        s.state.post_clear = true;
+        s.progress_panel = ProgressPanelKind::None;
+        s.on_key(SessionKey::KeyU, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        s.bag_tab = 2; // Material (3 left)
+        let (gx, gy) = bag_cell_pos(&s, "material");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(shop_drop_x, shop_drop_y);
+        assert_eq!(s.progress.items.get("material").copied(), Some(2));
     }
 }

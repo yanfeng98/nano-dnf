@@ -14,13 +14,16 @@ pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
     bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
     draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot,
-    hit_test_inventory_equip_slot, hit_test_loadout_library, hit_test_loadout_panel,
+    hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot,
+    hit_test_inventory_equip_slot_for, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
-    hit_test_progress_panel_with_state, hit_test_title_test_mode, minimap_window_box,
-    point_in_inventory_bag_grid, point_in_inventory_equip_area, radar_button_box,
-    radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot, DragPayload, MapMode, MapRect,
-    PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES,
-    BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
+    minimap_window_box, point_in_inventory_bag_grid, point_in_inventory_bag_grid_for,
+    point_in_inventory_equip_area, point_in_inventory_equip_area_for, point_in_shop_drop_area,
+    radar_button_box, radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot,
+    shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
+    ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING,
+    TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
 pub use region_select::{
@@ -904,21 +907,32 @@ mod tests {
             "loadout panel should render native gui.png frame"
         );
 
-        // Hit-testing Shop: origin (334, 80), 7x6 grid at (334+27, 80+134) = (361, 214)
+        // Hit-testing Shop (side-by-side left pane): origin (183, 80), 7x6 grid at (183+27, 80+134)
+        let (shop_ox, shop_oy) = shop_panel_origin();
         assert_eq!(
-            hit_test_progress_panel(ProgressPanelKind::Shop, &progress, 370.0, 224.0),
+            hit_test_progress_panel(
+                ProgressPanelKind::Shop,
+                &progress,
+                shop_ox + 36.0,
+                shop_oy + 144.0
+            ),
             Some(PanelAction::InteractSlot(0))
         );
         assert_eq!(
-            hit_test_progress_panel(ProgressPanelKind::Shop, &progress, 370.0 + 32.0, 224.0),
+            hit_test_progress_panel(
+                ProgressPanelKind::Shop,
+                &progress,
+                shop_ox + 36.0 + 32.0,
+                shop_oy + 144.0
+            ),
             Some(PanelAction::InteractSlot(1))
         );
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Shop,
                 &progress,
-                334.0 + 150.0,
-                80.0 + 340.0
+                shop_ox + 150.0,
+                shop_oy + 340.0
             ),
             Some(PanelAction::Close)
         );
@@ -1085,39 +1099,39 @@ mod tests {
         ));
         progress_rs::degrade_weapon_durability(&mut progress, 10);
 
+        let (shop_ox, shop_oy) = shop_panel_origin();
+        let (inv_ox, inv_oy) = inventory_panel_origin(true);
         // Left pane RepairAll button hit-test
         assert_eq!(
             hit_test_progress_panel_with_state(
                 ProgressPanelKind::Shop,
                 &progress,
                 0,
-                334.0 + 40.0,
-                80.0 + 340.0,
+                shop_ox + 40.0,
+                shop_oy + 340.0,
             ),
             Some(PanelAction::RepairAll)
         );
-        // Right pane origin = (334 + 291 + 6, 80) = (631, 80)
-        // Equipped slot 0 (weapon) at (631 + 12, 80 + 40) = (643, 120)
+        // Right pane: full inventory panel (weapon equip slot & bag slot)
         assert_eq!(
             hit_test_progress_panel_with_state(
                 ProgressPanelKind::Shop,
                 &progress,
                 0,
-                631.0 + 24.0,
-                80.0 + 52.0,
+                inv_ox + 210.0 + 14.0,
+                inv_oy + 78.0 + 14.0,
             ),
-            Some(PanelAction::RepairEquipSlot(0))
+            Some(PanelAction::InteractEquipSlot(0))
         );
-        // Sell bag slot 0 at (631 + 12, 80 + 136) = (643, 216)
         assert_eq!(
             hit_test_progress_panel_with_state(
                 ProgressPanelKind::Shop,
                 &progress,
-                0,
-                631.0 + 24.0,
-                80.0 + 148.0,
+                1,
+                inv_ox + 19.0 + 14.0,
+                inv_oy + 176.0 + 14.0,
             ),
-            Some(PanelAction::SellBagSlot(0))
+            Some(PanelAction::InteractBagSlot(0))
         );
 
         // Confirm state renders visibly different RepairAll button
@@ -1651,6 +1665,164 @@ mod tests {
         assert!(
             diff_pixels > 80,
             "expected active buff icon to render in right-side buff slot, got {diff_pixels} changed pixels"
+        );
+    }
+
+    #[test]
+    fn test_inventory_panel_is_fully_opaque_across_background_shifts() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let records = records_rs::empty_store();
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_gold(&mut progress, 1234);
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let state = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("mirkwood"),
+            ..Default::default()
+        });
+
+        let render_town_bag = |player_x: f64, camera_x: f64, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let view = TownView {
+                zone: TownZone::Plaza,
+                player_x,
+                player_z: 18.0,
+                facing: 1,
+                walk: 0.2,
+                moving: false,
+                camera_x,
+                player_level: 10,
+                player_name: "红眼剑士",
+                zone_fade_alpha: 0.0,
+                title_alpha: 0.0,
+                time: 1.0,
+            };
+            let frame = SceneFrame {
+                scene: SceneContent::Town {
+                    view,
+                    state: &state,
+                },
+                progress: &progress,
+                records: &records,
+                loadout: &loadout,
+                map_mode: MapMode::Radar,
+                region_selected: "mirkwood",
+                overlay: ModalOverlay {
+                    progress_panel: ProgressPanelKind::Bag,
+                    bag_tab: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix
+        };
+
+        let pix_a = render_town_bag(140.0, 0.0, &mut fonts);
+        let pix_b = render_town_bag(520.0, 280.0, &mut fonts);
+
+        // Confirm town background outside the inventory actually shifted
+        let mut outside_diff = 0usize;
+        for y in 60..480 {
+            for x in 10..150 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_a.data()[i..i + 4] != pix_b.data()[i..i + 4] {
+                    outside_diff += 1;
+                }
+            }
+        }
+        assert!(
+            outside_diff > 2000,
+            "town background should shift visibly outside inventory, got {outside_diff}"
+        );
+
+        // Map inventory interior (ox+4..ox+287, oy+34..oy+406) to 800x600 pixel coords.
+        // Covers top equip area, 8x4 grid, bottom-left cutout, bottom-right resurrect coin bar,
+        // and bottom skirt.
+        let (ox, oy) = inventory_panel_origin(false);
+        let sx = RENDER_WIDTH as f32 / core_rs::constants::VIEW_WIDTH as f32;
+        let sy = RENDER_HEIGHT as f32 / core_rs::constants::VIEW_HEIGHT as f32;
+        let x0 = ((ox + 4.0 - core_rs::constants::VIEW_LEFT as f32) * sx).ceil() as u32;
+        let x1 = ((ox + 287.0 - core_rs::constants::VIEW_LEFT as f32) * sx).floor() as u32;
+        let y0 = ((oy + 34.0) * sy).ceil() as u32;
+        let y1 = ((oy + 406.0) * sy).floor() as u32;
+
+        let mut leak_pixels = 0usize;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pix_a.data()[i..i + 4] != pix_b.data()[i..i + 4] {
+                    leak_pixels += 1;
+                }
+            }
+        }
+        assert_eq!(
+            leak_pixels, 0,
+            "inventory interior must be 100% opaque with zero background leakage, found {leak_pixels} leaking pixels"
+        );
+    }
+
+    #[test]
+    fn test_shop_and_inventory_render_side_by_side_without_overlap() {
+        let (shop_ox, shop_oy) = shop_panel_origin();
+        let (inv_ox, inv_oy) = inventory_panel_origin(true);
+
+        // Non-overlapping horizontal layout inside the 4:3 visible viewport [120..840]
+        assert!(shop_ox >= core_rs::constants::VIEW_LEFT as f32);
+        assert!(
+            shop_ox + 291.0 < inv_ox,
+            "shop right edge ({}) must be strictly left of inventory left edge ({})",
+            shop_ox + 291.0,
+            inv_ox
+        );
+        assert!(
+            inv_ox + 291.0
+                <= (core_rs::constants::VIEW_LEFT + core_rs::constants::VIEW_WIDTH) as f32
+        );
+
+        // Shop drop zone covers left panel and excludes right inventory panel
+        assert!(point_in_shop_drop_area(shop_ox + 120.0, shop_oy + 180.0));
+        assert!(!point_in_shop_drop_area(inv_ox + 60.0, inv_oy + 200.0));
+
+        // Side-by-side hit testing hits shop slot 0 on left and inventory bag slot 0 on right
+        let mut progress = progress_rs::defaults();
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+        assert_eq!(
+            hit_test_progress_panel_with_state(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                shop_ox + 27.0 + 10.0,
+                shop_oy + 134.0 + 10.0,
+            ),
+            Some(PanelAction::InteractSlot(0))
+        );
+        assert_eq!(
+            hit_test_inventory_bag_slot_for(
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                inv_ox + 19.0 + 10.0,
+                inv_oy + 176.0 + 10.0,
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            hit_test_inventory_equip_slot_for(
+                ProgressPanelKind::Shop,
+                inv_ox + 210.0 + 14.0,
+                inv_oy + 78.0 + 14.0,
+            ),
+            Some(0)
         );
     }
 }
