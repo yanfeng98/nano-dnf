@@ -4653,10 +4653,9 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
     }
 }
 
-/// Draw the town HUD overlay:
+/// Draw the single-player town HUD overlay:
 /// 1. Classic 60/70 shared bottom HUD (`hud_classic::draw_bottom_hud`)
-/// 2. Top-right channel banner (`ch14格兰之森`)
-/// 3. Right-side lightweight town menu icons (`决斗场 / 推荐好友 / 队伍信息 / 社区`)
+/// 2. Top-right single-player `城镇地图(N)` button
 pub fn draw_town_hud(
     c: &mut Canvas<'_>,
     state: &State,
@@ -4667,199 +4666,68 @@ pub fn draw_town_hud(
     draw_town_top_right_ui(c);
 }
 
+const TOWN_MAP_BTN_NX: f32 = 690.0;
+const TOWN_MAP_BTN_NY: f32 = 12.0;
+const TOWN_MAP_BTN_NW: f32 = 104.0;
+const TOWN_MAP_BTN_NH: f32 = 28.0;
+
 fn draw_town_top_right_ui(c: &mut Canvas<'_>) {
     use crate::hud_classic::{native_size, native_x, native_y};
 
-    // 1. Top-right channel banner (`ch14格兰之森 E`) — matches 00002 @ 2s / 415s
-    let bx = native_x(564.0);
-    let by = native_y(0.0);
-    let bw = native_size(236.0);
-    let bh = native_size(24.0);
-    // Tapered translucent navy-charcoal fade on the left edge
-    c.fill_rect(bx, by, native_size(34.0), bh, Rgba::new(14, 18, 30, 120));
-    c.fill_rect(
-        bx + native_size(34.0),
-        by,
-        bw - native_size(34.0),
-        bh,
-        Rgba::new(14, 18, 30, 205),
+    // Single-player top-right `城镇地图(N)` button (all multiplayer/social menus & channel banner removed)
+    let icon_cx = native_x(TOWN_MAP_BTN_NX + 16.0);
+    let icon_cy = native_y(TOWN_MAP_BTN_NY + TOWN_MAP_BTN_NH * 0.5);
+    let r = native_size(11.5);
+
+    // Dark rim + teal medallion badge
+    c.fill_ellipse(
+        icon_cx,
+        icon_cy,
+        r + native_size(1.5),
+        r + native_size(1.5),
+        Rgba::new(18, 20, 28, 225),
     );
-    // Warm bronze-gold bottom underline
-    c.fill_rect(
-        bx + native_size(12.0),
-        by + bh - native_size(1.5),
-        bw - native_size(12.0),
+    c.fill_ellipse(icon_cx, icon_cy, r, r, Rgba::new(46, 136, 152, 235));
+    c.stroke_ellipse(
+        icon_cx,
+        icon_cy,
+        r,
+        r,
+        Rgba::new(225, 196, 132, 230),
+        native_size(1.2),
+    );
+
+    // Map frame + player dot emblem
+    let ac = Rgba::new(250, 232, 160, 245);
+    c.stroke_round_rect(
+        icon_cx - native_size(5.0),
+        icon_cy - native_size(4.0),
+        native_size(10.0),
+        native_size(8.0),
         native_size(1.5),
-        Rgba::new(186, 152, 92, 220),
+        ac,
+        native_size(1.5),
     );
+    c.fill_ellipse(icon_cx, icon_cy, native_size(2.0), native_size(2.0), ac);
+
+    // Crisp outlined label to the right of the icon
     c.fill_text(
-        "ch14格兰之森",
-        native_x(764.0),
-        native_y(17.0),
+        "城镇地图(N)",
+        native_x(TOWN_MAP_BTN_NX + 34.0),
+        native_y(TOWN_MAP_BTN_NY + 19.0),
         native_size(13.0),
-        Rgba::new(244, 226, 174, 255),
-        TextAlign::Right,
-        Some(Rgba::new(8, 10, 16, 240)),
+        Rgba::new(255, 248, 224, 255),
+        TextAlign::Left,
+        Some(Rgba::new(0, 0, 0, 255)),
     );
-    // Small gold channel-grade badge `E` at far right
-    c.fill_text(
-        "E",
-        native_x(782.0),
-        native_y(17.0),
-        native_size(12.5),
-        Rgba::new(255, 214, 122, 255),
-        TextAlign::Center,
-        Some(Rgba::new(12, 10, 6, 245)),
-    );
-
-    // 2. Right-side vertical lightweight menu entries (`决斗场 / 推荐好友 / 队伍信息 / 社区 / 城镇地图`)
-    const MENU_ITEMS: [(&str, [u8; 3], [u8; 3]); 5] = [
-        ("决斗场", [198, 72, 60], [242, 232, 210]),
-        ("推荐好友", [54, 166, 84], [210, 250, 198]),
-        ("队伍信息", [58, 138, 216], [198, 232, 255]),
-        ("社区", [186, 56, 72], [250, 214, 128]),
-        ("城镇地图(N)", [46, 136, 152], [250, 232, 160]),
-    ];
-    for (idx, &(label, badge_rgb, accent_rgb)) in MENU_ITEMS.iter().enumerate() {
-        let row_ny = 34.0 + idx as f32 * 33.0;
-        let icon_cx = native_x(708.0);
-        let icon_cy = native_y(row_ny + 13.0);
-        let r = native_size(11.5);
-
-        // Dark rim + colored medallion badge
-        c.fill_ellipse(
-            icon_cx,
-            icon_cy,
-            r + native_size(1.5),
-            r + native_size(1.5),
-            Rgba::new(18, 20, 28, 225),
-        );
-        c.fill_ellipse(
-            icon_cx,
-            icon_cy,
-            r,
-            r,
-            Rgba::new(badge_rgb[0], badge_rgb[1], badge_rgb[2], 235),
-        );
-        c.stroke_ellipse(
-            icon_cx,
-            icon_cy,
-            r,
-            r,
-            Rgba::new(225, 196, 132, 230),
-            native_size(1.2),
-        );
-
-        // Simple recognizable inner emblem per entry
-        let ac = Rgba::new(accent_rgb[0], accent_rgb[1], accent_rgb[2], 245);
-        match idx {
-            0 => {
-                // Crossed swords
-                c.draw_line(
-                    icon_cx - native_size(5.5),
-                    icon_cy - native_size(5.5),
-                    icon_cx + native_size(5.5),
-                    icon_cy + native_size(5.5),
-                    ac,
-                    native_size(2.0),
-                );
-                c.draw_line(
-                    icon_cx + native_size(5.5),
-                    icon_cy - native_size(5.5),
-                    icon_cx - native_size(5.5),
-                    icon_cy + native_size(5.5),
-                    ac,
-                    native_size(2.0),
-                );
-            }
-            1 => {
-                // Shield / friend emblem
-                c.fill_round_rect(
-                    icon_cx - native_size(4.5),
-                    icon_cy - native_size(5.0),
-                    native_size(9.0),
-                    native_size(9.5),
-                    native_size(2.5),
-                    ac,
-                );
-            }
-            2 => {
-                // Two party silhouettes
-                c.fill_ellipse(
-                    icon_cx - native_size(3.2),
-                    icon_cy - native_size(2.5),
-                    native_size(2.6),
-                    native_size(2.6),
-                    ac,
-                );
-                c.fill_ellipse(
-                    icon_cx + native_size(3.2),
-                    icon_cy - native_size(2.0),
-                    native_size(2.3),
-                    native_size(2.3),
-                    ac,
-                );
-                c.fill_round_rect(
-                    icon_cx - native_size(6.2),
-                    icon_cy + native_size(1.0),
-                    native_size(12.4),
-                    native_size(4.8),
-                    native_size(2.0),
-                    ac,
-                );
-            }
-            3 => {
-                // Community crest
-                c.fill_round_rect(
-                    icon_cx - native_size(5.0),
-                    icon_cy - native_size(3.5),
-                    native_size(10.0),
-                    native_size(7.5),
-                    native_size(1.5),
-                    ac,
-                );
-                c.fill_rect(
-                    icon_cx - native_size(2.0),
-                    icon_cy - native_size(6.0),
-                    native_size(4.0),
-                    native_size(3.0),
-                    ac,
-                );
-            }
-            _ => {
-                // Map frame + player dot for 城镇地图(N)
-                c.stroke_round_rect(
-                    icon_cx - native_size(5.0),
-                    icon_cy - native_size(4.0),
-                    native_size(10.0),
-                    native_size(8.0),
-                    native_size(1.5),
-                    ac,
-                    native_size(1.5),
-                );
-                c.fill_ellipse(icon_cx, icon_cy, native_size(2.0), native_size(2.0), ac);
-            }
-        }
-
-        // Crisp outlined label to the right of the icon
-        c.fill_text(
-            label,
-            native_x(726.0),
-            native_y(row_ny + 18.0),
-            native_size(13.0),
-            Rgba::new(255, 248, 224, 255),
-            TextAlign::Left,
-            Some(Rgba::new(0, 0, 0, 255)),
-        );
-    }
 }
 
-/// Hit-test the right-side `城镇地图(N)` button in view coordinates `(ax, ay)`.
+/// Hit-test the top-right `城镇地图(N)` button in view coordinates `(ax, ay)`.
 pub fn hit_test_town_map_button(ax: f32, ay: f32) -> bool {
-    let bx = VIEW_LEFT as f32 + 690.0 / crate::VIEW_TO_RENDER_SCALE;
-    let by = (34.0 + 4.0 * 33.0) / crate::VIEW_TO_RENDER_SCALE;
-    let bw = 108.0 / crate::VIEW_TO_RENDER_SCALE;
-    let bh = 28.0 / crate::VIEW_TO_RENDER_SCALE;
+    let bx = VIEW_LEFT as f32 + TOWN_MAP_BTN_NX / crate::VIEW_TO_RENDER_SCALE;
+    let by = TOWN_MAP_BTN_NY / crate::VIEW_TO_RENDER_SCALE;
+    let bw = TOWN_MAP_BTN_NW / crate::VIEW_TO_RENDER_SCALE;
+    let bh = TOWN_MAP_BTN_NH / crate::VIEW_TO_RENDER_SCALE;
     ax >= bx && ax <= bx + bw && ay >= by && ay <= by + bh
 }
 
