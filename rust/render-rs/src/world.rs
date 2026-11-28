@@ -3500,8 +3500,10 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         "deathburst" => {
             let t = (effect.max_life - effect.life).max(0.0);
             let is_tau_boss = effect.enemy_type == "boss";
-            let is_boss =
-                is_tau_boss || effect.enemy_type == "deepBoss" || effect.enemy_type == "lugaruBoss";
+            let is_boss = is_tau_boss
+                || effect.enemy_type == "deepBoss"
+                || effect.enemy_type == "lugaruBoss"
+                || effect.enemy_type == "kinolBoss";
             let count = if is_boss { 12usize } else { 9usize };
             let gravity = if is_boss { 560.0 } else { 680.0 };
             let gib_row = monster_gib_row(&effect.enemy_type);
@@ -3511,8 +3513,8 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                 "forest"
             };
             let chunk_prefix = match effect.enemy_type.as_str() {
-                "boss" | "deepBoss" | "lugaruBoss" => "boss",
-                "brute" => "brute",
+                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" => "boss",
+                "brute" | "tauVanguard" => "brute",
                 "caster" | "burningThrower" => "caster",
                 "coward" => "coward",
                 "elite" | "throwerElite" | "deepElite" => "elite",

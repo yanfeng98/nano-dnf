@@ -1040,6 +1040,70 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderland_boss_room_lineup_and_clear_triggers_victory() {
+        let mut s_boss = create_state(&CreateStateOptions {
+            seed: Some(7),
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(10),
+            ..Default::default()
+        });
+        let kinol = s_boss
+            .enemies
+            .iter()
+            .find(|e| e.kind == "kinolBoss")
+            .expect("kinolBoss in sunderland boss room");
+        assert_eq!(kinol.label, "领主 - 落雷凯诺");
+        assert_eq!(kinol.behavior, "boss");
+        assert_eq!(kinol.race, "人型");
+        assert_eq!(kinol.level, 8);
+
+        let tau = s_boss
+            .enemies
+            .iter()
+            .find(|e| e.kind == "tauVanguard")
+            .expect("tauVanguard guard in sunderland boss room");
+        assert_eq!(tau.race, "野兽");
+        assert_eq!(tau.level, 8);
+
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "throwerElite"),
+            "sunderland boss room must include throwerElite goblin"
+        );
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "goblinBlue"),
+            "sunderland boss room must include goblinBlue"
+        );
+        assert!(
+            s_boss.enemies.iter().any(|e| e.kind == "coward"),
+            "sunderland boss room must include coward goblin per 00005 reference"
+        );
+
+        // Defeat all enemies in the boss room and step to verify victory triggers cleanly
+        for i in 0..s_boss.enemies.len() {
+            let lethal = s_boss.enemies[i].max_hp + 50.0;
+            crate::combat::damage_enemy(
+                &mut s_boss,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &crate::combat::DamageEnemyOptions::default(),
+            );
+        }
+        for _ in 0..120 {
+            step(&mut s_boss, &Input::default(), None);
+            if s_boss.victory {
+                break;
+            }
+        }
+        assert!(
+            s_boss.victory,
+            "clearing sunderland boss room must trigger stage victory"
+        );
+    }
+
+    #[test]
     fn test_backstep_cancels_attack_and_supports_down_jump() {
         let mut s = create_state(&CreateStateOptions::default());
         s.player.x = 300.0;

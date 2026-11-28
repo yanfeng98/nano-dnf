@@ -168,11 +168,11 @@ pub fn draw_target_panel(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStor
         let pkey = if enemy.kind == "deepBoss" || enemy.kind == "lugaruBoss" {
             "lugaruBoss"
         } else if enemy.kind == "kinolBoss" {
-            "elite"
+            "kinolBoss"
         } else if enemy.kind == "frostGoblinChampion" {
             "goblinBlue"
         } else if enemy.kind == "tauVanguard" {
-            "brute"
+            "tauVanguard"
         } else if is_boss {
             "boss"
         } else if enemy.kind == "cursedRed" {
@@ -822,7 +822,126 @@ mod tests {
             &["alertRed", "alertOrange", "alertGreen"]
         );
         assert_eq!(boss_hp_layers("lugaruBoss"), &["alertRed", "alertOrange"]);
+        assert_eq!(boss_hp_layers("kinolBoss"), &["alertRed", "alertOrange"]);
         assert_eq!(boss_hp_layers("grunt"), &["alertRed"]);
+    }
+
+    #[test]
+    fn test_kinol_boss_and_tau_vanguard_portraits_and_two_layer_hp_bar() {
+        let kinol_rect = rect_at(&["PORTRAITS", "kinolBoss"])
+            .expect("PORTRAITS.kinolBoss must be baked from native .NPK");
+        let elite_rect = rect_at(&["PORTRAITS", "elite"]).expect("PORTRAITS.elite");
+        assert_ne!(
+            kinol_rect, elite_rect,
+            "kinolBoss must have a dedicated portrait rect rather than reusing elite"
+        );
+        let tau_rect = rect_at(&["PORTRAITS", "tauVanguard"])
+            .expect("PORTRAITS.tauVanguard must be baked from native .NPK");
+        let brute_rect = rect_at(&["PORTRAITS", "brute"]).expect("PORTRAITS.brute");
+        assert_ne!(
+            tau_rect, brute_rect,
+            "tauVanguard must use dedicated grey tau portrait rather than reusing brute"
+        );
+
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let psheet = sprites.get("portraits").expect("portraits sheet loaded");
+        assert!(
+            psheet.width() >= kinol_rect[0] + kinol_rect[2],
+            "portraits sheet must contain kinolBoss rect"
+        );
+        assert!(
+            psheet.width() >= tau_rect[0] + tau_rect[2],
+            "portraits sheet must contain tauVanguard rect"
+        );
+
+        let mut fonts = test_fonts();
+        let mut boss_state = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderland"),
+            cell: Some(10),
+            reference_profile: true,
+            ..Default::default()
+        });
+        let kinol_idx = boss_state
+            .enemies
+            .iter()
+            .position(|e| e.kind == "kinolBoss")
+            .expect("kinolBoss in sunderland boss room");
+        let tau_idx = boss_state
+            .enemies
+            .iter()
+            .position(|e| e.kind == "tauVanguard")
+            .expect("tauVanguard in sunderland boss room");
+
+        // 80% HP -> top orange layer + red under-layer
+        boss_state.enemies[kinol_idx].hp = boss_state.enemies[kinol_idx].max_hp * 0.80;
+        set_target(&mut boss_state, kinol_idx);
+        let mut high_hp_pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        high_hp_pm.fill(tiny_skia::Color::BLACK);
+        {
+            let mut c = Canvas::new(&mut high_hp_pm, &mut fonts);
+            draw_target_panel(&mut c, &boss_state, &sprites);
+        }
+        // Portrait area (around x=12..46, y=50..84 in 800x600) has pale white-goblin pixels
+        assert!(count_non_black_pixels(&high_hp_pm, 10, 48, 48, 86) > 250);
+        // Full-width boss bar extends past x=450
+        assert!(count_non_black_pixels(&high_hp_pm, 450, 45, 620, 100) > 400);
+
+        // 25% HP -> single red final layer (no orange top layer on right half)
+        boss_state.enemies[kinol_idx].hp = boss_state.enemies[kinol_idx].max_hp * 0.25;
+        boss_state.target = None;
+        set_target(&mut boss_state, kinol_idx);
+        let mut low_hp_pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        low_hp_pm.fill(tiny_skia::Color::BLACK);
+        {
+            let mut c = Canvas::new(&mut low_hp_pm, &mut fonts);
+            draw_target_panel(&mut c, &boss_state, &sprites);
+        }
+        // Compare orange-vs-red transition in the bar middle (x=250..420, y=55..82)
+        let mut bar_diff = 0usize;
+        for py in 55..82u32 {
+            for px in 250..420u32 {
+                if high_hp_pm.pixel(px, py) != low_hp_pm.pixel(px, py) {
+                    bar_diff += 1;
+                }
+            }
+        }
+        assert!(
+            bar_diff > 500,
+            "kinolBoss 2-layer HP bar must visibly transition from orange (80%) to red (25%)"
+        );
+
+        // Verify tauVanguard renders its distinct grey tau portrait rather than brute's tan tau
+        boss_state.target = None;
+        set_target(&mut boss_state, tau_idx);
+        let mut tau_pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        tau_pm.fill(tiny_skia::Color::BLACK);
+        {
+            let mut c = Canvas::new(&mut tau_pm, &mut fonts);
+            draw_target_panel(&mut c, &boss_state, &sprites);
+        }
+        boss_state.enemies[tau_idx].kind = "brute".to_string();
+        boss_state.target = None;
+        set_target(&mut boss_state, tau_idx);
+        let mut brute_pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        brute_pm.fill(tiny_skia::Color::BLACK);
+        {
+            let mut c = Canvas::new(&mut brute_pm, &mut fonts);
+            draw_target_panel(&mut c, &boss_state, &sprites);
+        }
+        let mut portrait_diff = 0usize;
+        for py in 48..82u32 {
+            for px in 8..42u32 {
+                if tau_pm.pixel(px, py) != brute_pm.pixel(px, py) {
+                    portrait_diff += 1;
+                }
+            }
+        }
+        assert!(
+            portrait_diff > 100,
+            "tauVanguard target portrait must differ from brute portrait"
+        );
     }
 
     #[test]
@@ -841,7 +960,8 @@ mod tests {
 
     #[test]
     fn test_target_panel_renders_normal_and_boss_full_width_bar() {
-        let sprites = SpriteStore::load_from_root(Path::new(".."));
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
         let mut fonts = test_fonts();
 
         // Normal goblin target
@@ -919,7 +1039,8 @@ mod tests {
 
     #[test]
     fn test_rating_panel_renders_on_right_side_and_respects_frozen_result() {
-        let sprites = SpriteStore::load_from_root(Path::new(".."));
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
         let mut fonts = test_fonts();
         let mut state = create_state(&CreateStateOptions {
             seed: Some(1),

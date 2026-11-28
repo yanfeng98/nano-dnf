@@ -80,6 +80,7 @@ const UI_REWARD_MAGIC_PANEL: [u32; 4] = [1020, 4080, 527, 270];
 const PORTRAIT_PLAYER: [u32; 4] = [0, 0, 24, 26];
 const PORTRAIT_BOSS: [u32; 4] = [24, 0, 24, 24];
 const PORTRAIT_LUGARU_BOSS: [u32; 4] = [48, 0, 24, 24];
+const PORTRAIT_KINOL_BOSS: [u32; 4] = [3125, 0, 24, 24];
 const PORTRAIT_NAME_PLATE: [u32; 4] = [108, 0, 147, 58];
 const PORTRAIT_CASTER: [u32; 4] = [303, 0, 24, 24];
 const PORTRAIT_GOBLIN_RED: [u32; 4] = [399, 0, 24, 24];
@@ -1039,7 +1040,9 @@ fn draw_reward_list(
     let deep = rw.stage == "mirkwooddeep";
     let t = snap.t;
     let end = chest_duration(&rw.stage);
-    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if deep {
+    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if rw.stage == "sunderland" {
+        &[(PORTRAIT_KINOL_BOSS, "领主- 落雷凯诺", 150.0, None)]
+    } else if deep {
         &[(PORTRAIT_LUGARU_BOSS, "领主- 暗咒猫妖", 150.0, None)]
     } else {
         &[
