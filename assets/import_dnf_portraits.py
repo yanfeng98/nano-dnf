@@ -33,6 +33,9 @@ for name,index in [('deathCross',0),('normalFrame',1),('normalFill',2),('normalC
 
 # Preserve the old blue UI face at x447; append the corrected brown thrower.
 SOURCES.append(('throwerElite','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',6,None))
+# Sunderland boss (落雷凯诺, white goblin f3) and Tau Vanguard (grey tau f18).
+SOURCES.append(('kinolBoss','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',3,None))
+SOURCES.append(('tauVanguard','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',18,None))
 
 def frames(client):
  for name,folder,pack,entry,index,crop in SOURCES:

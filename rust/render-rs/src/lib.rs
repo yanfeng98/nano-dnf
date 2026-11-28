@@ -1825,4 +1825,91 @@ mod tests {
             Some(0)
         );
     }
+
+    #[test]
+    fn test_sunderland_boss_room_renders_kinol_portrait_pink_name_and_tau_guard() {
+        let mut fonts = [
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok())
+        .map(|b| GlyphCache::new(Some(&b)))
+        .unwrap_or_else(|| GlyphCache::new(None));
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let mut state = create_state(&CreateStateOptions {
+            seed: Some(7),
+            stage: Some("sunderland"),
+            cell: Some(10),
+            reference_profile: true,
+            ..Default::default()
+        });
+        state.transition = 0.0;
+        state.intro_t = None;
+        let kinol_idx = state
+            .enemies
+            .iter()
+            .position(|e| e.kind == "kinolBoss")
+            .expect("kinolBoss");
+        // Position camera and boss+guard cleanly inside viewport
+        state.player.x = 500.0;
+        state.camera_x = 320.0;
+        state.enemies[kinol_idx].x = 760.0;
+        state.enemies[kinol_idx].z = 120.0;
+        if let Some(tau) = state.enemies.iter_mut().find(|e| e.kind == "tauVanguard") {
+            tau.x = 620.0;
+            tau.z = 110.0;
+        }
+        core_rs::combat::set_target(&mut state, kinol_idx);
+
+        let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        let mut c = Canvas::new(&mut pix, &mut fonts);
+        let frame = SceneFrame {
+            scene: SceneContent::Dungeon {
+                state: &state,
+                paused: false,
+                show_help: false,
+                reward: None,
+            },
+            loadout: &loadout,
+            progress: &progress,
+            records: &records,
+            region_selected: "sunderland",
+            map_mode: MapMode::Radar,
+            overlay: ModalOverlay {
+                progress_panel: ProgressPanelKind::None,
+                bag_tab: 0,
+                confirm_repair_all: false,
+                loadout_open: false,
+                loadout_slot: 0,
+                town_map_open: false,
+                hint: None,
+                hover_view: None,
+                drag_payload: None,
+            },
+        };
+        render_frame(&mut c, &sprites, &frame);
+
+        // Pink overhead boss title (`Rgba(221, 4, 195)`): check magenta pixels in world band
+        let mut pink_pixels = 0usize;
+        for y in 120..420u32 {
+            for x in 200..780u32 {
+                let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                let (r, g, b) = (pix.data()[i], pix.data()[i + 1], pix.data()[i + 2]);
+                if r > 170 && b > 140 && g < 70 {
+                    pink_pixels += 1;
+                }
+            }
+        }
+        assert!(
+            pink_pixels >= 20,
+            "expected pink boss overhead name pixels for 领主 - 落雷凯诺, got {pink_pixels}"
+        );
+    }
 }

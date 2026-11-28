@@ -1890,6 +1890,78 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderland_boss_room_session_clear_triggers_settlement() {
+        let mut session = GameSession::default_headless();
+        session.mode = ScreenMode::Playing;
+        session.state = core_rs::create_state(&CreateStateOptions {
+            seed: Some(11),
+            stage: Some("sunderland"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(10),
+            ..Default::default()
+        });
+
+        assert!(
+            session
+                .state
+                .enemies
+                .iter()
+                .any(|e| e.kind == "kinolBoss" && e.behavior == "boss"),
+            "sunderland boss room must spawn kinolBoss"
+        );
+        assert!(
+            session
+                .state
+                .enemies
+                .iter()
+                .any(|e| e.kind == "tauVanguard"),
+            "sunderland boss room must spawn tauVanguard guard"
+        );
+        assert!(
+            session
+                .state
+                .enemies
+                .iter()
+                .any(|e| e.kind == "throwerElite")
+                && session.state.enemies.iter().any(|e| e.kind == "goblinBlue")
+                && session.state.enemies.iter().any(|e| e.kind == "coward"),
+            "sunderland boss room must spawn calibrated goblin lineup"
+        );
+
+        // Defeat all enemies in the boss room
+        for i in 0..session.state.enemies.len() {
+            let lethal = session.state.enemies[i].max_hp + 50.0;
+            core_rs::combat::damage_enemy(
+                &mut session.state,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &core_rs::combat::DamageEnemyOptions::default(),
+            );
+        }
+
+        let mut saw_save = false;
+        for _ in 0..150 {
+            let effs = session.tick(DT);
+            if effs.contains(&SessionEffect::Save) {
+                saw_save = true;
+            }
+            if session.state.victory && saw_save {
+                break;
+            }
+        }
+        assert!(
+            session.state.victory,
+            "clearing sunderland boss room in session must trigger victory"
+        );
+        assert!(
+            saw_save,
+            "clearing sunderland boss room must emit SessionEffect::Save for settlement"
+        );
+    }
+
+    #[test]
     fn test_sunderland_clear_card_flip_fast_forward_and_key_selection() {
         use reward_rs::{RewardPhase, TIME_CHEST, TIME_FADE, TIME_FLIP, TIME_REVEAL};
 
