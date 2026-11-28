@@ -542,26 +542,30 @@ impl GameSession {
             },
             ScreenMode::Town => match key {
                 SessionKey::Enter | SessionKey::Space => {
-                    if !self.loadout_open && self.progress_panel == ProgressPanelKind::None {
+                    if !self.town_map_open
+                        && !self.loadout_open
+                        && self.progress_panel == ProgressPanelKind::None
+                    {
                         match town_interact_action(self.town.zone, self.town.x, self.town.z) {
-                            TownNpcAction::Quest => {
+                            Some(TownNpcAction::Quest) => {
                                 self.progress_panel = ProgressPanelKind::Quest;
                             }
-                            TownNpcAction::Loadout => {
+                            Some(TownNpcAction::Loadout) => {
                                 self.loadout_open = true;
                             }
-                            TownNpcAction::Shop => {
+                            Some(TownNpcAction::Shop) => {
                                 self.progress_panel = ProgressPanelKind::Shop;
                             }
-                            TownNpcAction::DanjiMenu => {
+                            Some(TownNpcAction::DanjiMenu) => {
                                 self.progress_panel = ProgressPanelKind::DanjiMenu;
                             }
-                            TownNpcAction::Bag => {
+                            Some(TownNpcAction::Bag) => {
                                 self.progress_panel = ProgressPanelKind::Bag;
                             }
-                            TownNpcAction::Region => {
+                            Some(TownNpcAction::Region) => {
                                 self.mode = ScreenMode::Region;
                             }
+                            None => {}
                         }
                     }
                 }
@@ -599,8 +603,6 @@ impl GameSession {
                     } else if self.progress_panel != ProgressPanelKind::None {
                         self.progress_panel = ProgressPanelKind::None;
                         self.confirm_repair_all = false;
-                    } else {
-                        self.mode = ScreenMode::Region;
                     }
                 }
                 _ => {}
@@ -1402,6 +1404,7 @@ pub fn should_play_chest_open_sfx(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core_rs::town::TownZone;
 
     #[test]
     fn test_alt_enter_fullscreen_toggle_detection() {
@@ -1438,8 +1441,15 @@ mod tests {
         assert!(!session.town_map_open);
         assert_eq!(session.mode, ScreenMode::Town);
 
-        // Escape in town (with no modal open) -> opens 地区地图
+        // Escape in town (with no modal open) -> stays in Town (no accidental Region jump)
         let _ = session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+
+        // Stand at Gran Floris West Bridge gate and press Space -> opens 地区地图
+        session.town.zone = TownZone::WestBridge;
+        session.town.x = 100.0;
+        session.town.z = 30.0;
+        let _ = session.on_key(SessionKey::Space, true);
         assert_eq!(session.mode, ScreenMode::Region);
 
         // Enter in region -> starts default 关卡
@@ -1832,5 +1842,115 @@ mod tests {
             .get("weapon")
             .and_then(|v| v.as_deref())
             .is_none());
+    }
+
+    #[test]
+    fn test_town_empty_ground_space_enter_and_esc_stay_in_town() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Empty ground spots far from NPCs and WestBridge gate across every town zone
+        let empty_spots = [
+            (TownZone::SeriaRoom, 520.0, 20.0),
+            (TownZone::Alley, 700.0, 20.0),
+            (TownZone::Plaza, 800.0, 20.0),
+            (TownZone::WestBridge, 600.0, 30.0),
+            (TownZone::WestCoast, 300.0, 20.0),
+        ];
+
+        for (zone, x, z) in empty_spots {
+            s.town.zone = zone;
+            s.town.x = x;
+            s.town.z = z;
+            s.progress_panel = ProgressPanelKind::None;
+            s.loadout_open = false;
+            s.town_map_open = false;
+
+            for key in [SessionKey::Space, SessionKey::Enter, SessionKey::Escape] {
+                let _ = s.on_key(key, true);
+                assert_eq!(
+                    s.mode,
+                    ScreenMode::Town,
+                    "pressing {key:?} on empty ground in {zone:?} ({x},{z}) must stay in Town"
+                );
+                assert_eq!(
+                    s.progress_panel,
+                    ProgressPanelKind::None,
+                    "pressing {key:?} on empty ground in {zone:?} must not open any panel"
+                );
+                assert!(!s.loadout_open);
+                assert!(!s.town_map_open);
+            }
+        }
+    }
+
+    #[test]
+    fn test_town_near_npc_or_west_bridge_gate_space_enter_interacts_and_esc_only_closes_modals() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Near Seria in SeriaRoom -> Space opens Quest panel, Esc closes it and stays in Town
+        s.town.zone = TownZone::SeriaRoom;
+        s.town.x = 360.0;
+        s.town.z = 95.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.mode, ScreenMode::Town);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Pressing Esc again with no modal open stays in Town
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Open town map via N -> Esc closes town map and stays in Town
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert!(!s.town_map_open);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Near Kanna in Plaza -> Enter opens Shop
+        s.town.zone = TownZone::Plaza;
+        s.town.x = 1227.0;
+        s.town.z = 74.0;
+        let _ = s.on_key(SessionKey::Enter, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        // Near Gran Floris West Bridge gate -> Space opens Region Select
+        s.town.zone = TownZone::WestBridge;
+        s.town.x = 100.0;
+        s.town.z = 30.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.mode, ScreenMode::Region);
+    }
+
+    #[test]
+    fn test_town_map_button_click_toggles_town_map() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        assert!(!s.town_map_open);
+
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            s.town_map_open,
+            "clicking top-right 城镇地图(N) button must open town map"
+        );
+        assert_eq!(s.mode, ScreenMode::Town);
+
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            !s.town_map_open,
+            "clicking again while town map is open must close town map"
+        );
+        assert_eq!(s.mode, ScreenMode::Town);
     }
 }

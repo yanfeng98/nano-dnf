@@ -256,46 +256,54 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
         "walking west off WestBridge must trigger OpenRegion"
     );
 
-    // 7. Verify authentic NPC interaction mappings across all 4 zones
+    // 7. Verify authentic NPC interaction mappings across all zones (and None on empty ground)
     assert_eq!(
         town_interact_action(TownZone::SeriaRoom, 360.0, 102.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
     assert_eq!(
         town_interact_action(TownZone::SeriaRoom, 185.0, 92.0),
-        TownNpcAction::Bag
+        Some(TownNpcAction::Bag)
     );
+    assert_eq!(town_interact_action(TownZone::SeriaRoom, 520.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::Alley, 365.0, 74.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
     assert_eq!(
         town_interact_action(TownZone::Alley, 1075.0, 74.0),
-        TownNpcAction::Bag
+        Some(TownNpcAction::Bag)
     );
     assert_eq!(
         town_interact_action(TownZone::Alley, 1385.0, 74.0),
-        TownNpcAction::Loadout
+        Some(TownNpcAction::Loadout)
     );
+    assert_eq!(town_interact_action(TownZone::Alley, 700.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::Plaza, 344.0, 74.0),
-        TownNpcAction::DanjiMenu
+        Some(TownNpcAction::DanjiMenu)
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1227.0, 74.0),
-        TownNpcAction::Shop
+        Some(TownNpcAction::Shop)
     );
     assert_eq!(
         town_interact_action(TownZone::Plaza, 1627.0, 74.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
+    assert_eq!(town_interact_action(TownZone::Plaza, 800.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::WestCoast, 840.0, 74.0),
-        TownNpcAction::Quest
+        Some(TownNpcAction::Quest)
     );
+    assert_eq!(town_interact_action(TownZone::WestCoast, 300.0, 20.0), None);
     assert_eq!(
         town_interact_action(TownZone::WestBridge, 100.0, 30.0),
-        TownNpcAction::Region
+        Some(TownNpcAction::Region)
+    );
+    assert_eq!(
+        town_interact_action(TownZone::WestBridge, 600.0, 30.0),
+        None
     );
 }
 
@@ -395,12 +403,78 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
             mp_px
         );
 
-        // Verify top-right channel banner is darkened relative to sky
-        let banner_px = pixmap.pixel(720, 12).expect("banner pixel");
+        // Verify no online channel banner is drawn at top-right (564..685, 0..24)
+        // and the single-player 城镇地图(N) button is present at top-right.
+        let mut base_pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+        {
+            let mut canvas = Canvas::new(&mut base_pixmap, &mut fonts);
+            draw_town_view(
+                &mut canvas,
+                &TownView {
+                    zone,
+                    player_x: px,
+                    player_z: pz,
+                    facing,
+                    camera_x: cam_x,
+                    time: 1.5,
+                    moving,
+                    walk,
+                    player_level: 3,
+                    player_name: "阿努纳奇",
+                    zone_fade_alpha: 0.0,
+                    title_alpha,
+                },
+                &sprites,
+            );
+        }
+
+        let mut channel_diff = 0usize;
+        for y in 0..24u32 {
+            for x in 564..685u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    channel_diff += 1;
+                }
+            }
+        }
+        assert_eq!(
+            channel_diff, 0,
+            "online channel banner must be removed from town top-right HUD for {zone:?}"
+        );
+
+        let mut social_menu_diff = 0usize;
+        for y in 52..200u32 {
+            for x in 690..799u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    social_menu_diff += 1;
+                }
+            }
+        }
+        assert_eq!(
+            social_menu_diff, 0,
+            "multiplayer/social menu entries (决斗场/推荐好友/队伍信息/社区) must be removed for {zone:?}"
+        );
+
+        let mut map_btn_diff = 0usize;
+        for y in 12..40u32 {
+            for x in 690..796u32 {
+                if pixmap.pixel(x, y) != base_pixmap.pixel(x, y) {
+                    map_btn_diff += 1;
+                }
+            }
+        }
         assert!(
-            banner_px.red() < 90 && banner_px.green() < 90 && banner_px.blue() < 120,
-            "expected dark channel banner at top-right for {zone:?}, got {:?}",
-            banner_px
+            map_btn_diff > 100,
+            "single-player 城镇地图(N) button must be rendered at top-right for {zone:?}, got {map_btn_diff} diff px"
+        );
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        assert!(
+            render_rs::hit_test_town_map_button(btn_ax, btn_ay),
+            "hit_test_town_map_button must match top-right 城镇地图(N) button"
+        );
+        assert!(
+            !render_rs::hit_test_town_map_button(btn_ax, 180.0 / render_rs::VIEW_TO_RENDER_SCALE),
+            "old 5th-row multiplayer slot must no longer trigger town map button"
         );
 
         // Verify bright neon-green foot ring under player boots
