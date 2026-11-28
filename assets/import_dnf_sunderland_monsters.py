@@ -144,9 +144,9 @@ def main() -> int:
         (
             0,
             "kinolBoss",
-            "sprite_monster_goblin.NPK",
-            "goblin/whiteboss.img",
-            [("sprite_monster_goblin_equipment.NPK", "goblin/equipment/weapon3-2.img")],
+            "sprite_monster_goblin_event.NPK",
+            "goblin/event/kinol.img",
+            [],
             False,
         ),
         (
@@ -158,7 +158,6 @@ def main() -> int:
                 ("sprite_monster_tau_equipment.NPK", "tau/equipment/hair01.img"),
                 ("sprite_monster_tau_equipment.NPK", "tau/equipment/horn01.img"),
                 ("sprite_monster_tau_equipment.NPK", "tau/equipment/armlet01.img"),
-                ("sprite_monster_tau_equipment.NPK", "tau/equipment/weapon02.img"),
             ],
             False,
         ),

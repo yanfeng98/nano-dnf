@@ -215,7 +215,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     let ov = &frame.overlay;
     match &frame.scene {
         SceneContent::Town { view, state } => {
-            world::draw_town_view(c, view, sprites);
+            world::draw_town_view_with_weapon(c, view, &state.player.weapon_kind, sprites);
             let town_meta = RenderMeta {
                 title: false,
                 attract: false,

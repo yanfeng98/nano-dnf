@@ -66,6 +66,9 @@ SKILL_IDS = [
     "berserk",
     "ghostSlash",
     "normalWave",
+    "backstep",
+    "tripleSlash",
+    "kazan",
 ]
 
 # Official skill-icon frames the project owner picked from the labelled atlas

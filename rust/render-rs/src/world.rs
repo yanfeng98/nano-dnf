@@ -836,18 +836,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 
     let raging = p.buffs.get("bloodRage").copied().unwrap_or(0.0) > 0.0
         || p.skill_id.as_deref() == Some("hellbenterSlam");
-    let sheet = if raging {
-        sprites
-            .raging_slayer
-            .as_ref()
-            .or_else(|| sprites.get("slayer"))
-    } else if p.weapon_kind == "greatsword" {
-        sprites
-            .get("slayerGreatsword")
-            .or_else(|| sprites.get("slayer"))
-    } else {
-        sprites.get("slayer")
-    };
+    let sheet = sprites.slayer_sheet(&p.weapon_kind, raging);
 
     if let Some(sh) = sheet {
         let cell_w = 208u32;
@@ -1371,7 +1360,7 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
                 };
                 (2, first + ((prog * frames as f64) as u32).min(frames - 1))
             }
-            "kazan" => (5, 42 + ((prog * 9.0) as u32).min(8)),
+            "kazan" => (11, ((prog * 15.0) as u32).min(14)),
             _ => (3, ((prog * 6.0) as u32).min(5)),
         };
     }
@@ -1579,26 +1568,6 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     }
 
     draw_champion_aura(c, state, enemy, sprites, true);
-
-    // Signature crackling cyan-blue lightning aura under 落雷凯诺 (`kinolBoss`)
-    if enemy.kind == "kinolBoss" && !enemy.dead {
-        let pulse = ((state.time * 9.0).sin() * 0.5 + 0.5) as f32;
-        c.fill_ellipse(
-            ex,
-            ground_y,
-            34.0 + pulse * 6.0,
-            12.0 + pulse * 2.0,
-            Rgba::new(72, 196, 255, (52.0 + pulse * 36.0) as u8),
-        );
-        c.stroke_ellipse(
-            ex,
-            ground_y,
-            30.0 + pulse * 5.0,
-            10.0 + pulse * 2.0,
-            Rgba::new(150, 236, 255, (140.0 + pulse * 70.0) as u8),
-            1.6,
-        );
-    }
 
     let custom_sheet = match enemy.kind.as_str() {
         "grunt" => sprites.get("goblinReference").map(|sh| (sh, 0u32, 76.0f32)),
@@ -1979,13 +1948,6 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         let ci = ((f.clock * 8.0) as u32) % 4;
                         let cw = 310.0f32;
                         let ch = 82.0f32;
-                        c.fill_ellipse(
-                            fx,
-                            fy,
-                            cw * 0.46,
-                            ch * 0.44,
-                            Rgba::new(190, 24, 18, (46.0 * fade) as u8),
-                        );
                         c.draw_image_additive(
                             kazan_sh,
                             ci * 512,
@@ -2001,22 +1963,25 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                             0.0,
                         );
                         // Row 1: native .NPK Kazan ghost apparition (`ghostkhazan1/2.img`, 8 x 128x128)
+                        // Positioned behind the caster slightly up-back with additive translucency (matches 00005 @ 262s).
                         let gi = ((f.clock * 10.0) as u32) % 8;
                         let hover = ((f.clock * 4.2).sin() * 4.5) as f32;
-                        let gw = 108.0f32;
-                        let gh = 108.0f32;
-                        c.draw_image(
+                        let gw = 104.0f32;
+                        let gh = 104.0f32;
+                        let gx = fx - f.facing as f32 * 16.0 - gw * 0.5;
+                        let gy = fy - gh * 1.06 + hover;
+                        c.draw_image_additive(
                             kazan_sh,
                             gi * 128,
                             128,
                             128,
                             128,
-                            fx - gw * 0.5,
-                            fy - gh * 0.92 + hover,
+                            gx,
+                            gy,
                             gw,
                             gh,
                             f.facing < 0,
-                            0.94 * fade,
+                            0.82 * fade,
                             0.0,
                         );
                     } else {
@@ -2485,6 +2450,10 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         0.0,
                     );
                 }
+            } else if matches!(sk_id, "backstep" | "tripleSlash" | "kazan") {
+                // `backstep` has no body overlay; `tripleSlash` uses `sunderlandVfx`;
+                // `kazan` renders its native circle & ghost via `state.fields` (`sunderlandKazan`).
+                // Skipping `effects.png` prevents indexing into EXTRA_ROWS (14=bloodOrb, 15=diveSlash, 16=rageSlash).
             } else if let (Some(row), Some(eff)) = (
                 core_rs::TABLES
                     .skill_order
@@ -4045,6 +4014,15 @@ fn draw_hendonmyre_entry_title(c: &mut Canvas<'_>, alpha: f32) {
 }
 
 pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteStore) {
+    draw_town_view_with_weapon(c, view, "katana", sprites);
+}
+
+pub fn draw_town_view_with_weapon(
+    c: &mut Canvas<'_>,
+    view: &TownView<'_>,
+    weapon_kind: &str,
+    sprites: &SpriteStore,
+) {
     const ART_SCALE: f32 = 1.125;
     const MID_Y: f32 = 76.0;
     const WALL_Y: f32 = 216.0;
@@ -4457,7 +4435,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 }
             }
 
-            if let Some(sh) = sprites.get("slayer") {
+            if let Some(sh) = sprites.slayer_sheet(weapon_kind, false) {
                 const IDLE_ROOTS: [[f32; 2]; 4] =
                     [[8.48, -5.16], [9.16, -5.16], [9.16, -5.16], [9.16, -5.16]];
                 const WALK_ROOTS: [[f32; 2]; 8] = [

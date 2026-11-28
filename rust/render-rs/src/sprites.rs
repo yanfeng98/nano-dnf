@@ -1,7 +1,8 @@
 //! Sprite sheet loading and derived sheet generation (`src/render.js`).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use tiny_skia::Pixmap;
 
 pub struct SpriteStore {
@@ -10,11 +11,17 @@ pub struct SpriteStore {
     pub region_locked: Option<Pixmap>,
     pub loaded: usize,
     pub total: usize,
+    root: PathBuf,
+    slayer_greatsword: OnceLock<Option<Pixmap>>,
+    slayer_shortsword: OnceLock<Option<Pixmap>>,
+    slayer_barehand: OnceLock<Option<Pixmap>>,
+    raging_greatsword: OnceLock<Option<Pixmap>>,
+    raging_shortsword: OnceLock<Option<Pixmap>>,
+    raging_barehand: OnceLock<Option<Pixmap>>,
 }
 
-pub const ASSET_ENTRIES: [(&str, &str); 40] = [
+pub const ASSET_ENTRIES: [(&str, &str); 39] = [
     ("slayer", "assets/slayer-reference.png"),
-    ("slayerGreatsword", "assets/slayer-greatsword.png"),
     ("skills", "assets/skills.png"),
     ("skillsDisabled", "assets/skills-disabled.png"),
     ("skillRanks", "assets/skill-ranks.png"),
@@ -140,11 +147,74 @@ impl SpriteStore {
             region_locked,
             loaded,
             total,
+            root: root.to_path_buf(),
+            slayer_greatsword: OnceLock::new(),
+            slayer_shortsword: OnceLock::new(),
+            slayer_barehand: OnceLock::new(),
+            raging_greatsword: OnceLock::new(),
+            raging_shortsword: OnceLock::new(),
+            raging_barehand: OnceLock::new(),
         }
     }
 
     pub fn get(&self, key: &str) -> Option<&Pixmap> {
         self.sheets.get(key)
+    }
+
+    fn load_pixmap(path: &Path) -> Option<Pixmap> {
+        let img = image::open(path).ok()?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        let mut pixmap = Pixmap::new(w, h)?;
+        let src = rgba.as_raw();
+        let dst = pixmap.data_mut();
+        for (s, d) in src.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+            let a = u16::from(s[3]);
+            d[0] = ((u16::from(s[0]) * a + 127) / 255) as u8;
+            d[1] = ((u16::from(s[1]) * a + 127) / 255) as u8;
+            d[2] = ((u16::from(s[2]) * a + 127) / 255) as u8;
+            d[3] = s[3];
+        }
+        Some(pixmap)
+    }
+
+    pub fn slayer_sheet(&self, weapon_kind: &str, raging: bool) -> Option<&Pixmap> {
+        let base = match weapon_kind {
+            "greatsword" => self
+                .slayer_greatsword
+                .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-greatsword.png")))
+                .as_ref(),
+            "shortsword" => self
+                .slayer_shortsword
+                .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-shortsword.png")))
+                .as_ref(),
+            "none" => self
+                .slayer_barehand
+                .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-barehand.png")))
+                .as_ref(),
+            _ => self.get("slayer"),
+        };
+        if !raging {
+            return base.or_else(|| self.get("slayer"));
+        }
+        let raging_opt = match weapon_kind {
+            "greatsword" => self
+                .raging_greatsword
+                .get_or_init(|| base.and_then(make_raging_sheet))
+                .as_ref(),
+            "shortsword" => self
+                .raging_shortsword
+                .get_or_init(|| base.and_then(make_raging_sheet))
+                .as_ref(),
+            "none" => self
+                .raging_barehand
+                .get_or_init(|| base.and_then(make_raging_sheet))
+                .as_ref(),
+            _ => self.raging_slayer.as_ref(),
+        };
+        raging_opt
+            .or(self.raging_slayer.as_ref())
+            .or_else(|| self.get("slayer"))
     }
 }
 

@@ -346,6 +346,7 @@ impl GameSession {
                             self.enter_selected_stage();
                         }
                         RegionSelectAction::ReturnTown => {
+                            self.restore_player_on_town_return();
                             self.mode = ScreenMode::Town;
                         }
                         RegionSelectAction::ToggleAbyss => {
@@ -375,6 +376,7 @@ impl GameSession {
                                 self.mode = ScreenMode::Region;
                             }
                             ContinueAction::ReturnTown => {
+                                self.restore_player_on_town_return();
                                 self.town = TownMotion::return_from_dungeon();
                                 self.mode = ScreenMode::Town;
                             }
@@ -400,6 +402,9 @@ impl GameSession {
                 if self.town_map_open {
                     self.town_map_open = false;
                 } else if render_rs::hit_test_town_map_button(ax, ay) {
+                    self.loadout_open = false;
+                    self.progress_panel = ProgressPanelKind::None;
+                    self.confirm_repair_all = false;
                     self.town_map_open = true;
                 }
             }
@@ -561,6 +566,7 @@ impl GameSession {
                 SessionKey::ArrowRight => self.step_region_difficulty(1),
                 SessionKey::Enter | SessionKey::Space => self.enter_selected_stage(),
                 SessionKey::Escape => {
+                    self.restore_player_on_town_return();
                     self.mode = ScreenMode::Town;
                 }
                 _ => {}
@@ -595,10 +601,9 @@ impl GameSession {
                     }
                 }
                 SessionKey::KeyI => self.toggle_progress_panel(ProgressPanelKind::Bag),
-                SessionKey::KeyK => self.toggle_progress_panel(ProgressPanelKind::Equip),
+                SessionKey::KeyK => self.toggle_loadout_panel(),
                 SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
                 SessionKey::KeyU => self.toggle_progress_panel(ProgressPanelKind::Shop),
-                SessionKey::KeyB => self.toggle_loadout_panel(),
                 SessionKey::KeyN => {
                     self.loadout_open = false;
                     self.progress_panel = ProgressPanelKind::None;
@@ -677,6 +682,7 @@ impl GameSession {
                 SessionKey::F4 => {
                     self.loadout_open = false;
                     self.progress_panel = ProgressPanelKind::None;
+                    self.restore_player_on_town_return();
                     self.town = TownMotion::return_from_dungeon();
                     self.mode = ScreenMode::Town;
                 }
@@ -695,12 +701,11 @@ impl GameSession {
                 SessionKey::Digit8 => self.handle_digit(7, &mut effects),
                 SessionKey::Digit9 => self.handle_digit(8, &mut effects),
                 SessionKey::KeyI => self.toggle_progress_panel(ProgressPanelKind::Bag),
-                SessionKey::KeyK => self.toggle_progress_panel(ProgressPanelKind::Equip),
+                SessionKey::KeyK => self.toggle_loadout_panel(),
                 SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
                 SessionKey::KeyU if self.state.post_clear => {
                     self.toggle_progress_panel(ProgressPanelKind::Shop)
                 }
-                SessionKey::KeyB => self.toggle_loadout_panel(),
                 SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
                 SessionKey::ArrowLeft if self.loadout_open => {
                     self.cycle_loadout_skill(-1, &mut effects)
@@ -1004,8 +1009,18 @@ impl GameSession {
         self.mode = ScreenMode::Playing;
     }
 
+    fn restore_player_on_town_return(&mut self) {
+        self.state.player.hp = self.state.player.max_hp;
+        self.state.player.mp = self.state.player.max_mp;
+        self.state.player.dead = false;
+        self.state.player.freeze_timer = 0.0;
+        self.state.player.buffs.clear();
+        self.state.defeat = false;
+    }
+
     fn toggle_progress_panel(&mut self, kind: ProgressPanelKind) {
         self.loadout_open = false;
+        self.town_map_open = false;
         self.confirm_repair_all = false;
         self.progress_panel = if self.progress_panel == kind {
             ProgressPanelKind::None
@@ -1016,6 +1031,7 @@ impl GameSession {
 
     fn toggle_loadout_panel(&mut self) {
         self.progress_panel = ProgressPanelKind::None;
+        self.town_map_open = false;
         self.confirm_repair_all = false;
         self.loadout_open = !self.loadout_open;
     }
@@ -1571,14 +1587,54 @@ mod tests {
         );
         assert!(session.state.player.equip_attack_bonus > 0.0);
 
-        // Open equip panel and unequip weapon (slot 0) via Digit1
-        let _ = session.on_key(SessionKey::KeyK, true);
+        // Unequip weapon via equipment slot interaction (slot 0)
+        session.progress_panel = ProgressPanelKind::Equip;
         let effs = session.on_key(SessionKey::Digit1, true);
         assert!(effs.contains(&SessionEffect::Save));
         assert_eq!(
-            session.state.player.weapon_kind, "katana",
-            "keyboard digit unequip must reset weapon_kind back to default"
+            session.state.player.weapon_kind, "none",
+            "unequipping weapon must set weapon_kind to barehand none"
         );
+    }
+
+    #[test]
+    fn test_k_opens_loadout_town_map_locks_movement_and_return_heals_full() {
+        let mut session = GameSession::default_headless();
+        session.mode = ScreenMode::Town;
+
+        // K opens skill loadout panel; B is unbound
+        let _ = session.on_key(SessionKey::KeyB, true);
+        assert!(!session.loadout_open, "B must no longer open loadout panel");
+        let _ = session.on_key(SessionKey::KeyK, true);
+        assert!(session.loadout_open, "K must open skill loadout panel");
+
+        // Opening town map (N) closes loadout and locks town movement
+        let _ = session.on_key(SessionKey::KeyN, true);
+        assert!(session.town_map_open);
+        assert!(!session.loadout_open);
+        let start_x = session.town.x;
+        let _ = session.on_key(SessionKey::ArrowRight, true);
+        let _ = session.tick(0.2);
+        assert_eq!(
+            session.town.x, start_x,
+            "town map open must strictly block town movement"
+        );
+        let _ = session.on_key(SessionKey::ArrowRight, false);
+
+        // Opening bag (I) closes town map (mutual exclusion)
+        let _ = session.on_key(SessionKey::KeyI, true);
+        assert!(!session.town_map_open);
+        assert_eq!(session.progress_panel, ProgressPanelKind::Bag);
+
+        // Returning from dungeon (alive or dead) restores full HP & MP
+        session.mode = ScreenMode::Playing;
+        session.state.player.hp = 12.0;
+        session.state.player.mp = 5.0;
+        session.state.player.dead = false;
+        let _ = session.on_key(SessionKey::F4, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_eq!(session.state.player.hp, session.state.player.max_hp);
+        assert_eq!(session.state.player.mp, session.state.player.max_mp);
     }
 
     #[test]

@@ -1240,7 +1240,7 @@ pub fn draw_overlay(
             ("A / S / D", row_3.as_str()),
             ("F / G / H", row_4.as_str()),
             ("Z / V", "上挑（空中为银光落刃） / 魔狱血刹"),
-            ("B", "配置技能"),
+            ("K", "配置技能"),
             ("P / F3", "暂停 / 重开"),
         ];
         for (i, (k, desc)) in rows.iter().enumerate() {
@@ -2616,7 +2616,48 @@ pub fn draw_progress_panel_with_state(
         }
         ProgressPanelKind::Quest => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
+            c.fill_rect(
+                ox + 2.0,
+                oy + 2.0,
+                GUI_WIN_W - 4.0,
+                GUI_SHOP_H - 4.0,
+                Rgba::new(22, 20, 17, 255),
+            );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
+            // Replace baked Korean labels on `questwindow.img` with clean Chinese headers
+            c.fill_rect(
+                ox + 20.0,
+                oy + 190.0,
+                250.0,
+                19.0,
+                Rgba::new(26, 24, 21, 255),
+            );
+            c.fill_text(
+                "仅显示符合等级的任务",
+                ox + 145.0,
+                oy + 203.0,
+                9.5,
+                Rgba::new(210, 215, 224, 235),
+                TextAlign::Center,
+                None,
+            );
+            c.fill_rect(
+                ox + 34.0,
+                oy + 216.0,
+                222.0,
+                18.0,
+                Rgba::new(40, 36, 30, 255),
+            );
+            c.fill_text(
+                "我接取的任务",
+                ox + 145.0,
+                oy + 229.0,
+                10.0,
+                Rgba::new(235, 222, 185, 245),
+                TextAlign::Center,
+                None,
+            );
             c.fill_text(
                 "任务日志 (L)",
                 ox + 145.0,
@@ -3016,7 +3057,23 @@ pub fn draw_loadout_panel(
     hover_pos: Option<(f32, f32)>,
 ) {
     let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    // Solid opaque backing behind `stackableshopwindow.img` so scrollbar & footer cutouts never leak background
+    c.fill_rect(
+        ox + 2.0,
+        oy + 2.0,
+        GUI_WIN_W - 4.0,
+        GUI_SHOP_H - 4.0,
+        Rgba::new(22, 20, 17, 255),
+    );
     draw_gui_window(c, sprites, GUI_SHOP_RECT, ox, oy);
+    // Cover unused left footer button cutout from `stackableshopwindow.img`
+    c.fill_rect(
+        ox + 88.0,
+        oy + 328.0,
+        48.0,
+        28.0,
+        Rgba::new(28, 26, 22, 255),
+    );
     // Dark backing across top box so quickbar slots are crisp
     c.fill_rect(
         ox + 26.0,
@@ -3031,7 +3088,7 @@ pub fn draw_loadout_panel(
     };
 
     c.fill_text(
-        "技能快捷栏配置 (B)",
+        "技能快捷栏配置 (K)",
         ox + 145.0,
         oy + 19.0,
         11.0,

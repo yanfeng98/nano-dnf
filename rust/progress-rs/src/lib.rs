@@ -1001,7 +1001,7 @@ pub fn effective_equipment_stats(profile: &ProgressProfile) -> EquipmentCombatSt
         bonus_hp: 0,
         bonus_mp: 0,
         atk_speed_mult: 1.0,
-        weapon_kind: WeaponKind::Katana,
+        weapon_kind: WeaponKind::None,
         broken_slots: 0,
     };
     for slot in EQUIP_SLOTS {

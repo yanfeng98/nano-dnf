@@ -850,7 +850,8 @@ def build(client: pathlib.Path, force: bool) -> Image.Image:
     # behind the Slayer and `_c` in front - and it is `_c` that carries the arc on
     # these frames (at 190 `_b` is a 1x1 stub and `_c` is 133x94 of blade and
     # arc). Both are read and masked, so neither order of the layers is assumed.
-    weapons = [dict(layer_frames)[key] for key in ("weapon_b", "weapon_c")]
+    layer_map = dict(layer_frames)
+    weapons = [layer_map[key] for key in ("weapon_b", "weapon_c") if key in layer_map]
     for col, index in enumerate(CELLS["rage"][:COLS]):
         _frame, _x, _y, foot = composed_frame(layer_frames, overlay_frames, index)
         cell = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
@@ -938,6 +939,10 @@ def main() -> int:
                         help="replace only these movement rows in an existing --out sheet")
     parser.add_argument("--greatsword", action="store_true",
                         help="bake greatsword (lswd0000) weapon layer instead of katana")
+    parser.add_argument("--shortsword", action="store_true",
+                        help="bake shortsword (sswd0000) weapon layer instead of katana")
+    parser.add_argument("--barehand", action="store_true",
+                        help="bake unarmed body without weapon layers")
     args = parser.parse_args()
 
     if args.greatsword:
@@ -951,6 +956,21 @@ def main() -> int:
         )
         if args.out == ROOT / "assets" / "slayer.png":
             args.out = ROOT / "assets" / "slayer-greatsword.png"
+    elif args.shortsword:
+        PACKS["weapon_b"] = (
+            "sprite_character_swordman_equipment_weapon_sswd.NPK",
+            "sprite/character/swordman/equipment/weapon/sswd/sswd0000b.img",
+        )
+        PACKS["weapon_c"] = (
+            "sprite_character_swordman_equipment_weapon_sswd.NPK",
+            "sprite/character/swordman/equipment/weapon/sswd/sswd0000c.img",
+        )
+        if args.out == ROOT / "assets" / "slayer.png":
+            args.out = ROOT / "assets" / "slayer-shortsword.png"
+    elif args.barehand:
+        LAYERS[:] = [k for k in LAYERS if k not in ("weapon_b", "weapon_c")]
+        if args.out == ROOT / "assets" / "slayer.png":
+            args.out = ROOT / "assets" / "slayer-barehand.png"
 
     sheet = (patch_movement_rows(args.client, args.force, args.out, args.rows)
              if args.rows else build(args.client, args.force))

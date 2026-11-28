@@ -302,12 +302,15 @@ pub fn update_player(
         && active_spec.is_some_and(|s| s.dive > 0.0)
         && !state.player.on_ground;
 
+    let backstepping =
+        state.player.skill_timer > 0.0 && state.player.skill_id.as_deref() == Some("backstep");
+
     if direction != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
         state.player.facing = direction;
     }
 
     let depth_direction = i32::from(input.up) - i32::from(input.down);
-    let carrying = rooted && !dashing && !leaping && !diving_down;
+    let carrying = rooted && !dashing && !leaping && !diving_down && !backstepping;
     if carrying {
         state.player.vx *= 0.25;
         state.player.vz *= 0.25;
@@ -493,7 +496,7 @@ pub fn update_player(
         && state.player.triple_slash_stage > 0
         && state.player.triple_slash_stage < 3
         && input.skill_pressed("tripleSlash")
-        && state.player.skill_timer <= 0.22
+        && state.player.skill_timer <= 0.26
     {
         state.skill_buffer = Some(SkillBuffer {
             id: "tripleSlash".to_string(),
@@ -517,7 +520,7 @@ pub fn update_player(
     let wants_triple_followup = state.player.triple_slash_stage > 0
         && state.player.triple_slash_stage < 3
         && state.player.triple_slash_window > 0.0
-        && state.player.skill_timer <= 0.16
+        && state.player.skill_timer <= 0.18
         && (input.skill_pressed("tripleSlash")
             || state
                 .skill_buffer
@@ -531,6 +534,11 @@ pub fn update_player(
             state.player.facing = -1;
         } else if input.right {
             state.player.facing = 1;
+        }
+        let depth_nudge = i32::from(input.up) - i32::from(input.down);
+        if depth_nudge != 0 {
+            state.player.z =
+                (state.player.z + f64::from(depth_nudge) * 18.0).clamp(0.0, walk_depth);
         }
         Some("tripleSlash".to_string())
     } else if wants_air_dive {
@@ -611,8 +619,9 @@ pub fn update_player(
                     .insert(sid.clone(), skill_spec.cooldown);
             }
             if sid == "backstep" {
-                state.player.vx = -f64::from(state.player.facing) * 235.0;
-                state.player.vy = -220.0;
+                state.player.vx = -f64::from(state.player.facing) * 440.0;
+                state.player.vy = -295.0;
+                state.player.vz = 0.0;
                 state.player.on_ground = false;
             }
             if skill_spec.invuln > 0.0 {

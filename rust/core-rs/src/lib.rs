@@ -1106,6 +1106,7 @@ mod tests {
     #[test]
     fn test_backstep_cancels_attack_and_supports_down_jump() {
         let mut s = create_state(&CreateStateOptions::default());
+        s.enemies.clear();
         s.player.x = 300.0;
         s.player.facing = 1;
         // Start a normal attack
@@ -1156,6 +1157,7 @@ mod tests {
     #[test]
     fn test_triple_slash_chains_three_hits_with_turn_between_hits() {
         let mut s = create_state(&CreateStateOptions::default());
+        s.enemies.clear();
         s.player.x = 300.0;
         s.player.facing = 1;
         let mut inp = Input::default();
@@ -1165,7 +1167,7 @@ mod tests {
         assert_eq!(s.player.triple_slash_stage, 1);
 
         // Advance to chain window near end of hit 1 -> verify forward advance (no rubber-band)
-        for _ in 0..14 {
+        for _ in 0..16 {
             step(&mut s, &Input::default(), None);
         }
         assert!(
@@ -1186,7 +1188,7 @@ mod tests {
         assert_eq!(s.player.triple_slash_stage, 2);
 
         // Advance to chain window near end of hit 2 -> press for hit 3
-        for _ in 0..14 {
+        for _ in 0..16 {
             step(&mut s, &Input::default(), None);
         }
         let mut inp3 = Input {
@@ -1224,6 +1226,7 @@ mod tests {
     #[test]
     fn test_kazan_ground_circle_buffs_inside_and_clears_outside() {
         let mut s = create_state(&CreateStateOptions::default());
+        s.enemies.clear();
         s.player.x = 300.0;
         let mut inp = Input::default();
         inp.set_skill("kazan", true);
