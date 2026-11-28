@@ -3733,7 +3733,8 @@ pub use core_rs::town::{
     PLAZA_NORTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
     TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
     TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
-    WEST_BRIDGE_WIDTH, WEST_COAST_WIDTH,
+    WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4123,7 +4124,11 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 c.fill_rect(0.0, 0.0, vw, 468.0, Rgba::new(52, 42, 88, 255));
             }
         }
-        TownZone::Alley | TownZone::Plaza | TownZone::WestBridge | TownZone::WestCoast => {
+        TownZone::Alley
+        | TownZone::Plaza
+        | TownZone::WestBridge
+        | TownZone::WestCoast
+        | TownZone::WestCoastNorth => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // 1. Shared Hendon Myre far sky & mountains (`hmfar01`, 0.08 parallax)
                 let far_w = HM_FAR[2] as f32 * ART_SCALE;
@@ -4246,9 +4251,10 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                         draw_hm_piece(c, hm, HM_BANNER, 120.0 - cam, 24.0, ART_SCALE, 1.0);
                     }
                     TownZone::WestCoast => {
-                        // West Coast (`西海岸`, matches `Script_70.pvf :: (r)westcoast.map`):
-                        // Seamless Hendon Myre / West Coast stone wall + terracotta ground tiles,
-                        // white stone Mage Guild basilica aligned to the sidewalk, and localized Chinese signpost.
+                        // West Coast main street (`西海岸`, matches `00003-过去的城镇1.mp4` @ 306s–388s):
+                        // West entry from Hendon Myre Plaza, localized West Coast signpost,
+                        // ornate north archway (`WEST_COAST_NORTH_ARCH_X`) + red banner leading north to Mage Guild (Sharan),
+                        // and unopened east harbor approach (`亡者峡谷 / 天帷巨兽`).
                         let mut wx = -cam.rem_euclid(TILE_W);
                         while wx < vw {
                             draw_hm_piece(c, hm, HM_WALL, wx, WALL_Y, ART_SCALE, 1.0);
@@ -4263,20 +4269,81 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                         draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 210.0 - cam, 92.0, 1.08, 1.0);
                         if let Some(wc) = sprites.get("westcoast") {
                             draw_hm_piece(c, wc, WC_SIGN, 450.0 - cam, 148.0, ART_SCALE, 1.0);
-                            draw_hm_piece(c, wc, WC_BASILICA, 590.0 - cam, 22.0, 0.90, 1.0);
                         } else {
-                            draw_hm_piece(c, hm, HM_SIGN_EAST, 480.0 - cam, 120.0, ART_SCALE, 1.0);
-                            draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 680.0 - cam, 74.0, 1.12, 1.0);
+                            draw_hm_piece(c, hm, HM_SIGN_EAST, 450.0 - cam, 120.0, ART_SCALE, 1.0);
                         }
-                        draw_hm_piece(c, hm, HM_TREE_TALL, 1220.0 - cam, 24.0, ART_SCALE, 1.0);
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1310.0 - cam, 92.0, 1.08, 1.0);
-                        // Signpost labels for West Coast (`西海岸 · 魔导师公会`)
-                        let sign_x = 550.0 - cam;
-                        if sign_x > -120.0 && sign_x < vw + 120.0 {
+                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 575.0 - cam, 88.0, 0.96, 1.0);
+
+                        // North archway (`▲ 魔导师公会 / 莎兰`, centered at `WEST_COAST_NORTH_ARCH_X`, matches V3 @ 388s)
+                        let north_arch_x = (WEST_COAST_NORTH_ARCH_X as f32)
+                            - (HM_EAST_ARCH[2] as f32 * ART_SCALE * 0.5)
+                            - cam;
+                        draw_hm_piece(c, hm, HM_EAST_ARCH, north_arch_x, 88.0, ART_SCALE, 1.0);
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_ARCH_RUNES,
+                            north_arch_x + 58.0,
+                            108.0,
+                            ART_SCALE,
+                            rune_pulse,
+                        );
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_BANNER,
+                            (WEST_COAST_NORTH_ARCH_X as f32) + 128.0 - cam,
+                            52.0,
+                            ART_SCALE,
+                            1.0,
+                        );
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 1240.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 1320.0 - cam, 92.0, 1.08, 1.0);
+
+                        let north_label_x = WEST_COAST_NORTH_ARCH_X as f32 - cam;
+                        if north_label_x > -120.0 && north_label_x < vw + 120.0 {
                             c.fill_text(
-                                "西海岸 · 魔导师公会",
-                                sign_x,
-                                110.0,
+                                "▲ 魔导师公会 · 莎兰",
+                                north_label_x,
+                                84.0,
+                                11.0,
+                                Rgba::new(248, 238, 200, 245),
+                                TextAlign::Center,
+                                Some(Rgba::new(0, 0, 0, 220)),
+                            );
+                        }
+                    }
+                    TownZone::WestCoastNorth => {
+                        // West Coast North branch (`魔导师公会 / 海岸三番街`, matches `00003-过去的城镇1.mp4` @ 392s–446s):
+                        // Blue-domed Mage Guild basilica (`WC_BASILICA`) behind Sharan (`x = 760`),
+                        // south return portal archway (`WEST_COAST_NORTH_SOUTH_ARCH_X`), and east Sky Tower approach.
+                        let mut wx = -cam.rem_euclid(TILE_W);
+                        while wx < vw {
+                            draw_hm_piece(c, hm, HM_WALL, wx, WALL_Y, ART_SCALE, 1.0);
+                            wx += TILE_W;
+                        }
+                        let mut tx = -cam.rem_euclid(TILE_W);
+                        while tx < vw {
+                            draw_hm_piece(c, hm, HM_TILE, tx, TILE_Y, ART_SCALE, 1.0);
+                            tx += TILE_W;
+                        }
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 110.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 200.0 - cam, 92.0, 1.08, 1.0);
+                        if let Some(wc) = sprites.get("westcoast") {
+                            let basilica_x = 760.0 - (WC_BASILICA[2] as f32 * 0.90 * 0.5) - cam;
+                            draw_hm_piece(c, wc, WC_BASILICA, basilica_x, 22.0, 0.90, 1.0);
+                        } else {
+                            draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 560.0 - cam, 74.0, 1.12, 1.0);
+                        }
+                        draw_hm_piece(c, hm, HM_TREE_TALL, 1080.0 - cam, 24.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BANNER, 1210.0 - cam, 52.0, ART_SCALE, 1.0);
+
+                        let guild_x = 760.0 - cam;
+                        if guild_x > -140.0 && guild_x < vw + 140.0 {
+                            c.fill_text(
+                                "西海岸 · 魔导师公会（海岸三番街）",
+                                guild_x,
+                                92.0,
                                 11.0,
                                 Rgba::new(248, 238, 200, 245),
                                 TextAlign::Center,
@@ -4486,6 +4553,9 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             {
                 near_hint = Some("向下步入拱门 → 前往赫顿玛尔市区".to_string());
             }
+            TownZone::Alley if view.player_x <= TOWN_MIN_X + 60.0 => {
+                near_hint = Some("万年雪山 / 诺斯玛尔：暂未开放".to_string());
+            }
             TownZone::Plaza
                 if view.player_z >= 72.0 && (view.player_x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 =>
             {
@@ -4495,7 +4565,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 near_hint = Some("向左前行 → 前往格兰之森西桥".to_string());
             }
             TownZone::Plaza if view.player_x >= PLAZA_WIDTH - 140.0 => {
-                near_hint = Some("向右前行 → 前往西海岸（莎兰）".to_string());
+                near_hint = Some("向右前行 → 前往西海岸".to_string());
             }
             TownZone::WestBridge if view.player_x >= WEST_BRIDGE_WIDTH - 140.0 => {
                 near_hint = Some("向右前行 → 返回赫顿玛尔市区".to_string());
@@ -4506,8 +4576,23 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             TownZone::WestCoast if view.player_x <= TOWN_MIN_X + 60.0 => {
                 near_hint = Some("向左前行 → 返回赫顿玛尔市区".to_string());
             }
-            TownZone::WestCoast if (view.player_x - 540.0).abs() <= 90.0 => {
+            TownZone::WestCoast
+                if view.player_z >= 72.0
+                    && (view.player_x - WEST_COAST_NORTH_ARCH_X).abs() <= 78.0 =>
+            {
+                near_hint = Some("向上步入拱门 → 前往魔导师公会（莎兰）".to_string());
+            }
+            TownZone::WestCoast if view.player_x >= WEST_COAST_WIDTH - 140.0 => {
                 near_hint = Some("亡者峡谷 / 天帷巨兽：暂未开放".to_string());
+            }
+            TownZone::WestCoastNorth
+                if view.player_z <= 26.0
+                    && (view.player_x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() <= 84.0 =>
+            {
+                near_hint = Some("向下步入拱门 → 返回西海岸主街".to_string());
+            }
+            TownZone::WestCoastNorth if view.player_x >= WEST_COAST_NORTH_WIDTH - 140.0 => {
+                near_hint = Some("天空之城 / 天帷巨兽：暂未开放".to_string());
             }
             _ => {}
         }
@@ -4550,6 +4635,26 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
             }
         }
         TownZone::Plaza | TownZone::WestCoast => {}
+        TownZone::WestCoastNorth => {
+            if let Some(hm) = sprites.get("hendonmyre") {
+                // Foreground south return portal archway (`▼ 西海岸主街`)
+                let pax = (WEST_COAST_NORTH_SOUTH_ARCH_X as f32)
+                    - (HM_PORTAL_ARCH[2] as f32 * ART_SCALE * 0.5)
+                    - cam;
+                if pax > -180.0 && pax < vw + 180.0 {
+                    draw_hm_piece(c, hm, HM_PORTAL_ARCH, pax, 408.0, ART_SCALE, 1.0);
+                    draw_hm_piece(
+                        c,
+                        hm,
+                        HM_ARCH_RUNES,
+                        pax + 22.0,
+                        422.0,
+                        ART_SCALE,
+                        rune_pulse,
+                    );
+                }
+            }
+        }
         TownZone::WestBridge => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // Foreground white stone balustrade spanning the entire WestBridge seamlessly
@@ -4567,13 +4672,18 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
 
     c.restore();
 
-    // Fading `赫顿玛尔 / HendonMyre` or `西海岸 / West-Coast` entry title
+    // Fading `赫顿玛尔 / HendonMyre`, `西海岸 / West-Coast`, or `魔导师公会 / West-Coast North` entry title
     if view.title_alpha > 0.01 {
-        if view.zone == TownZone::WestCoast {
+        if matches!(view.zone, TownZone::WestCoast | TownZone::WestCoastNorth) {
             let a = view.title_alpha.clamp(0.0, 1.0);
             let cx = (ARENA_WIDTH * 0.5) as f32;
+            let (cn, en) = if view.zone == TownZone::WestCoastNorth {
+                ("魔导师公会", "West-Coast North")
+            } else {
+                ("西海岸", "West-Coast")
+            };
             c.fill_text(
-                "西海岸",
+                cn,
                 cx,
                 220.0,
                 34.0,
@@ -4582,7 +4692,7 @@ pub fn draw_town_view(c: &mut Canvas<'_>, view: &TownView<'_>, sprites: &SpriteS
                 Some(Rgba::new(0, 0, 0, (220.0 * a) as u8)),
             );
             c.fill_text(
-                "West-Coast",
+                en,
                 cx,
                 244.0,
                 16.0,
@@ -4799,8 +4909,8 @@ pub fn draw_town_map_overlay(
     );
 
     // Geographic Arad Town Map node placements aligned to the parchment landmarks
-    // (格兰之森 trees upper-center-left, 赫顿玛尔 castle mid-left, 西海岸 harbor lower-left)
-    const ZONE_NODES: [(TownZone, f32, f32, f32, f32, &str, &str); 5] = [
+    // (格兰之森 trees upper-center-left, 赫顿玛尔 castle mid-left, 西海岸 harbor & north Mage Guild branch)
+    const ZONE_NODES: [(TownZone, f32, f32, f32, f32, &str, &str); 6] = [
         (
             TownZone::WestBridge,
             0.06,
@@ -4844,7 +4954,16 @@ pub fn draw_town_map_overlay(
             0.27,
             0.13,
             "西海岸",
-            "莎兰 · 魔导师公会",
+            "西海岸主街 · 向北找莎兰",
+        ),
+        (
+            TownZone::WestCoastNorth,
+            0.66,
+            0.60,
+            0.26,
+            0.125,
+            "魔导师公会",
+            "莎兰 · 海岸三番街",
         ),
     ];
 
@@ -4858,8 +4977,10 @@ pub fn draw_town_map_overlay(
         (0.475, 0.475, 0.475, 0.53),
         // WestBridge <-> Plaza (west exit to Gran Floris)
         (0.28, 0.455, 0.34, 0.575),
-        // Plaza <-> WestCoast (south-east road to harbor)
+        // Plaza <-> WestCoast (east road to harbor)
         (0.475, 0.66, 0.475, 0.73),
+        // WestCoast <-> WestCoastNorth (north branch to Mage Guild / Sharan)
+        (0.61, 0.77, 0.66, 0.66),
     ];
     for (x1, y1, x2, y2) in roads {
         c.draw_line(

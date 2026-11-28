@@ -758,8 +758,14 @@ impl GameSession {
                     - i32::from(self.held_keys.contains(&SessionKey::ArrowLeft));
                 let dz = i32::from(self.held_keys.contains(&SessionKey::ArrowUp))
                     - i32::from(self.held_keys.contains(&SessionKey::ArrowDown));
-                if step_town_motion(&mut self.town, dx, dz, dt) == TownStepEvent::OpenRegion {
-                    self.mode = ScreenMode::Region;
+                match step_town_motion(&mut self.town, dx, dz, dt) {
+                    TownStepEvent::OpenRegion => {
+                        self.mode = ScreenMode::Region;
+                    }
+                    TownStepEvent::BlockedUnopened(msg) => {
+                        self.active_hint = Some((msg.to_string(), 2.2));
+                    }
+                    TownStepEvent::None | TownStepEvent::ZoneSwitched(_) => {}
                 }
             }
             ScreenMode::Playing => {
@@ -1959,6 +1965,88 @@ mod tests {
             saw_save,
             "clearing sunderland boss room must emit SessionEffect::Save for settlement"
         );
+    }
+
+    #[test]
+    fn test_town_west_coast_north_sharan_path_and_unopened_notice() {
+        use core_rs::town::{
+            TownZone, PLAZA_WIDTH, TOWN_MAX_Z, WEST_COAST_NORTH_ARCH_X,
+            WEST_COAST_NORTH_SOUTH_ARCH_X,
+        };
+
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.town.zone = TownZone::Plaza;
+        s.town.x = PLAZA_WIDTH - 92.0;
+        s.town.z = 40.0;
+
+        // 1. Walk east from Plaza -> WestCoast main street, verifying West Coast BGM
+        s.on_key(SessionKey::ArrowRight, true);
+        let mut last_bgm = "";
+        for _ in 0..45 {
+            for eff in s.tick(1.0 / 60.0) {
+                if let SessionEffect::SyncBgmFile(path) = eff {
+                    last_bgm = path;
+                }
+            }
+        }
+        s.on_key(SessionKey::ArrowRight, false);
+        assert_eq!(s.town.zone, TownZone::WestCoast);
+        assert_eq!(last_bgm, "assets/music/westcoast_new.ogg");
+        for _ in 0..30 {
+            s.tick(1.0 / 60.0);
+        }
+
+        // 2. Walk north through WestCoast north archway -> WestCoastNorth (Sharan)
+        s.town.x = WEST_COAST_NORTH_ARCH_X;
+        s.town.z = TOWN_MAX_Z - 4.0;
+        s.on_key(SessionKey::ArrowUp, true);
+        for _ in 0..45 {
+            for eff in s.tick(1.0 / 60.0) {
+                if let SessionEffect::SyncBgmFile(path) = eff {
+                    last_bgm = path;
+                }
+            }
+        }
+        s.on_key(SessionKey::ArrowUp, false);
+        assert_eq!(s.town.zone, TownZone::WestCoastNorth);
+        assert_eq!(last_bgm, "assets/music/westcoast_new.ogg");
+        for _ in 0..30 {
+            s.tick(1.0 / 60.0);
+        }
+
+        // 3. Interact with Sharan -> opens Quest panel
+        s.town.x = 760.0;
+        s.town.z = 74.0;
+        s.on_key(SessionKey::Space, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.progress_panel = ProgressPanelKind::None;
+
+        // 4. Approach unopened east exit of WestCoastNorth -> stays in zone & displays "暂未开放"
+        s.town.x = TownZone::WestCoastNorth.max_x() - 2.0;
+        s.on_key(SessionKey::ArrowRight, true);
+        s.tick(0.1);
+        s.on_key(SessionKey::ArrowRight, false);
+        assert_eq!(s.town.zone, TownZone::WestCoastNorth);
+        let hint_text = s
+            .active_hint
+            .as_ref()
+            .map(|(t, _)| t.as_str())
+            .unwrap_or("");
+        assert!(
+            hint_text.contains("暂未开放"),
+            "expected unopened boundary hint, got {hint_text:?}"
+        );
+
+        // 5. Walk south through WestCoastNorth archway -> returns to WestCoast
+        s.town.x = WEST_COAST_NORTH_SOUTH_ARCH_X;
+        s.town.z = 2.0;
+        s.on_key(SessionKey::ArrowDown, true);
+        for _ in 0..45 {
+            s.tick(1.0 / 60.0);
+        }
+        s.on_key(SessionKey::ArrowDown, false);
+        assert_eq!(s.town.zone, TownZone::WestCoast);
     }
 
     #[test]

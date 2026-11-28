@@ -4,8 +4,9 @@ use core_rs::types::CreateStateOptions;
 use render_rs::{
     draw_town_hud, draw_town_view, step_town_motion, town_interact_action, Canvas, GlyphCache,
     MapMode, ProgressPanelKind, RenderMeta, SpriteStore, TownMotion, TownNpcAction, TownStepEvent,
-    TownView, TownZone, RENDER_HEIGHT, RENDER_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
-    TOWN_DEPTH_SPEED_RATIO, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH,
+    TownView, TownZone, PLAZA_WIDTH, RENDER_HEIGHT, RENDER_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_MAX_Z, TOWN_WALK_ROW, TOWN_WALK_SPEED,
+    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
 };
 use std::path::Path;
 use tiny_skia::Pixmap;
@@ -293,7 +294,7 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     );
     assert_eq!(town_interact_action(TownZone::Plaza, 800.0, 20.0), None);
     assert_eq!(
-        town_interact_action(TownZone::WestCoast, 840.0, 74.0),
+        town_interact_action(TownZone::WestCoastNorth, 760.0, 74.0),
         Some(TownNpcAction::Quest)
     );
     assert_eq!(town_interact_action(TownZone::WestCoast, 300.0, 20.0), None);
@@ -304,6 +305,55 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     assert_eq!(
         town_interact_action(TownZone::WestBridge, 600.0, 30.0),
         None
+    );
+
+    // 8. Plaza -> WestCoast -> WestCoastNorth (Sharan) -> WestCoast -> Plaza round trip
+    let mut m_wc = TownMotion::enter_alley();
+    m_wc.zone = TownZone::Plaza;
+    m_wc.x = PLAZA_WIDTH - 92.0;
+    m_wc.z = 40.0;
+    let mut entered_wc = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 1, 0, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+        {
+            entered_wc = true;
+        }
+    }
+    assert!(entered_wc, "Plaza east edge must enter WestCoast");
+    for _ in 0..30 {
+        step_town_motion(&mut m_wc, 0, 0, 1.0 / 60.0);
+    }
+    m_wc.x = WEST_COAST_NORTH_ARCH_X;
+    m_wc.z = TOWN_MAX_Z - 4.0;
+    let mut entered_wcn = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 0, 1, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoastNorth)
+        {
+            entered_wcn = true;
+        }
+    }
+    assert!(
+        entered_wcn,
+        "WestCoast north archway must enter WestCoastNorth (Sharan)"
+    );
+    for _ in 0..30 {
+        step_town_motion(&mut m_wc, 0, 0, 1.0 / 60.0);
+    }
+    m_wc.x = WEST_COAST_NORTH_SOUTH_ARCH_X;
+    m_wc.z = 2.0;
+    let mut returned_wc = false;
+    for _ in 0..45 {
+        if step_town_motion(&mut m_wc, 0, -1, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+        {
+            returned_wc = true;
+        }
+    }
+    assert!(
+        returned_wc,
+        "WestCoastNorth south archway must return to WestCoast"
     );
 }
 
@@ -362,6 +412,17 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
         (TownZone::Alley, 432.0, 46.0, 110.0, false, 0.0, 1, 1.0),
         (TownZone::Plaza, 312.0, 32.0, 122.0, true, 0.35, -1, 0.0),
         (TownZone::WestBridge, 390.0, 26.0, 90.0, true, 0.72, -1, 0.0),
+        (TownZone::WestCoast, 960.0, 50.0, 600.0, false, 0.0, 1, 0.0),
+        (
+            TownZone::WestCoastNorth,
+            760.0,
+            50.0,
+            400.0,
+            false,
+            0.0,
+            1,
+            0.0,
+        ),
     ];
 
     for (zone, px, pz, cam_x, moving, walk, facing, title_alpha) in cases {
