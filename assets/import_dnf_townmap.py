@@ -1,78 +1,173 @@
 #!/usr/bin/env python3
-"""Bake native client .NPK Town Map (`assets/townmap.png`, 800x600).
+"""Bake native client .NPK 60/70 Arad Continent Town Map (`assets/townmap.png`, 800x660).
 
-Composites:
-1. Classic 60/70 Arad parchment continent map (`assets/worldmap-arad.png`, top 800x600),
-   with the residual right-edge character fragment cleanly patched from neighboring parchment.
-2. Native client Town Map chrome (`sprite_interface2_minimap_town(简体补丁).NPK` or
-   `sprite_interface2_minimap_town.NPK` :: `sprite/interface2/minimap/town/minimap_minimap_town.img`
-   frame 0, 800x600 top bar + legend icons + bottom dark wood border).
+Top 800x600 (y=0..600):
+1. Native parchment canvas:
+   `ImagePacks2_70/sprite_interface2(ex).NPK` (fallback `sprite_interface2.NPK`)
+   :: `sprite/interface2/worldmap_background.img` frame 0 (800x600).
+2. Native 60/70 Simplified Chinese Arad continent road & region network:
+   `ImagePacks2_70/sprite_interface2(ex).NPK`
+   :: `sprite/interface2/arad_worldmap.img` frames 0..18 composited at native `(x, y)`.
+3. Native dungeon entrance crossed-swords icons:
+   `minimap_minimap_town.img` frame 1 (18x20) at dungeon nodes.
+4. Native Town Map top/bottom chrome bar:
+   `ImagePacks2_70/sprite_interface2_minimap_town(简体补丁).NPK`
+   (fallback `sprite_interface2_minimap_town.NPK`)
+   :: `sprite/interface2/minimap/town/minimap_minimap_town.img` frame 0 (800x600).
+
+Bottom icon strip (800x60, y=600..660):
+- (0, 600, 10, 16):   Native blue player pin (`minimap_minimap_town.img` frame 3)
+- (16, 600, 24, 30):  Native cyan pin glow (`minimap_minimap_town.img` frame 5)
+- (48, 600, 44, 44):  Native cyan pulse ring (`minimap_minimap_town.img` frame 6)
+- (100 + i*20, 600, 15, 15): Native 15x15 NPC head icons from
+  `sprite_interface2_minimap_town.NPK :: minimap_npcicon.img`:
+    0=seria(3), 1=oran(7), 2=sinda(6), 3=gsd(12),
+    4=firepot(8), 5=kanna(5), 6=fengzhen(1), 7=sharan(11).
 """
 
 from __future__ import annotations
 
 import io
 import pathlib
-import numpy as np
 from PIL import Image
 from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
-WORLDMAP = ROOT / "assets" / "worldmap-arad.png"
 OUT = ROOT / "assets" / "townmap.png"
 
+# Crossed-swords dungeon entrance icons (native 800x600 coordinates matching 00003-过去的城镇1.mp4)
+DUNGEON_SWORDS_NODES: list[tuple[int, int]] = [
+    (96, 300),   # 格兰之森
+    (105, 412),  # 格兰之森山麓
+    (50, 134),   # 万年雪山
+    (188, 76),   # 诺斯玛尔
+    (330, 62),   # 亡者峡谷
+    (424, 72),   # 堕落之殿
+    (584, 96),   # 陌路者要塞
+    (706, 98),   # 天帷巨兽
+    (710, 264),  # 天空之城
+    (656, 358),  # 洛兰
+    (718, 434),  # 诺伊佩拉
+    (654, 480),  # 暗黑城
+    (318, 490),  # 异次元裂缝
+    (375, 198),  # 月光酒馆
+]
 
-def locate_townmap_npk() -> pathlib.Path:
+# Open-zone NPC head icon frame indices in `minimap_npcicon.img`
+NPC_ICON_INDICES: list[tuple[str, int]] = [
+    ("seria", 3),
+    ("oran", 7),
+    ("sinda", 6),
+    ("gsd", 12),
+    ("firepot", 8),
+    ("kanna", 5),
+    ("fengzhen", 1),
+    ("sharan", 11),
+]
+
+
+def locate_npk(candidates: list[str]) -> pathlib.Path:
     for subdir in ("ImagePacks2_70", "ImagePacks2"):
-        for name in (
-            "sprite_interface2_minimap_town(简体补丁).NPK",
-            "sprite_interface2_minimap_town.NPK",
-        ):
+        for name in candidates:
             candidate = CLIENT / subdir / name
             if candidate.exists():
                 return candidate
-    raise SystemExit("missing sprite_interface2_minimap_town.NPK in client")
+    raise SystemExit(f"missing client NPK: {candidates}")
 
 
-def clean_parchment_bg() -> Image.Image:
-    wm = Image.open(WORLDMAP).crop((0, 0, 800, 600)).convert("RGBA")
-    arr = np.array(wm, dtype=np.float32)
-
-    # Patch the small residual right-edge text fragment (x=720..768, y=420..465)
-    # by smoothly interpolating vertically between clean parchment above & below.
-    x0, x1, y0, y1 = 720, 768, 420, 466
-    top_ref = arr[y0 - 6 : y0, x0:x1, :3].mean(axis=0)
-    bot_ref = arr[y1 : y1 + 6, x0:x1, :3].mean(axis=0)
-    for y in range(y0, y1):
-        t = (y - y0) / float(y1 - y0)
-        arr[y, x0:x1, :3] = (1.0 - t) * top_ref + t * bot_ref
-
-    # Slightly darken parchment (0.84x) so Town Map zone badges & golden road connectors pop
-    arr[:, :, :3] *= 0.84
-    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA")
-
-
-def main() -> int:
-    npk_path = locate_townmap_npk()
+def open_img(npk_path: pathlib.Path, img_path: str):
     with open(npk_path, "rb") as f:
         npk = NPK.open(f)
         npk.load_all()
-        target = next(
-            (e for e in npk.files if e.name == "sprite/interface2/minimap/town/minimap_minimap_town.img"),
-            None,
-        )
+        target = next((e for e in npk.files if e.name == img_path), None)
         if target is None:
-            raise SystemExit(f"missing minimap_minimap_town.img in {npk_path}")
-        img = IMGFactory.open(io.BytesIO(target.data))
-        chrome = img.build(img.images[0]).convert("RGBA")
+            raise SystemExit(f"missing {img_path} in {npk_path}")
+        return IMGFactory.open(io.BytesIO(target.data))
 
-    bg = clean_parchment_bg()
-    bg.alpha_composite(chrome, (0, 0))
+
+def additive_to_alpha(im: Image.Image) -> Image.Image:
+    """Convert DNF additive-on-black glow/ring sprite to transparent RGBA."""
+    rgba = im.convert("RGBA")
+    px = rgba.load()
+    w, h = rgba.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, _a = px[x, y]
+            lum = max(r, g, b)
+            if lum < 12:
+                px[x, y] = (0, 0, 0, 0)
+            else:
+                # Normalize color to full brightness and store luminance in alpha
+                scale = 255.0 / lum
+                px[x, y] = (
+                    min(255, int(r * scale)),
+                    min(255, int(g * scale)),
+                    min(255, int(b * scale)),
+                    lum,
+                )
+    return rgba
+
+
+def main() -> int:
+    interface2_npk = locate_npk(["sprite_interface2(ex).NPK", "sprite_interface2.NPK"])
+    chrome_npk = locate_npk([
+        "sprite_interface2_minimap_town(简体补丁).NPK",
+        "sprite_interface2_minimap_town.NPK",
+    ])
+    npcicon_npk = locate_npk(["sprite_interface2_minimap_town.NPK"])
+
+    # 1. Native parchment background (800x600)
+    bg_img = open_img(interface2_npk, "sprite/interface2/worldmap_background.img")
+    map_canvas = bg_img.build(bg_img.images[0]).convert("RGBA")
+
+    # 2. Native Simplified Chinese Arad continent & road layers (19 frames)
+    arad_img = open_img(interface2_npk, "sprite/interface2/arad_worldmap.img")
+    for im in arad_img.images:
+        layer = arad_img.build(im).convert("RGBA")
+        if 0 <= im.x < 800 and 0 <= im.y < 600:
+            map_canvas.alpha_composite(layer, (im.x, im.y))
+
+    # 3. Native Town Map chrome & marker frames
+    chrome_img = open_img(
+        chrome_npk, "sprite/interface2/minimap/town/minimap_minimap_town.img"
+    )
+    chrome_frame = chrome_img.build(chrome_img.images[0]).convert("RGBA")
+    swords_icon = chrome_img.build(chrome_img.images[1]).convert("RGBA")
+    player_pin = chrome_img.build(chrome_img.images[3]).convert("RGBA")
+    player_glow = additive_to_alpha(chrome_img.build(chrome_img.images[5]))
+    player_ring = additive_to_alpha(chrome_img.build(chrome_img.images[6]))
+
+    # Composite crossed-swords icons onto dungeon entrance landmarks
+    for sx, sy in DUNGEON_SWORDS_NODES:
+        map_canvas.alpha_composite(
+            swords_icon, (sx - swords_icon.width // 2, sy - swords_icon.height // 2)
+        )
+
+    # Composite native top & bottom chrome frame
+    map_canvas.alpha_composite(chrome_frame, (0, 0))
+
+    # 4. Pack 800x600 map + 800x60 native marker & NPC icon strip into 800x660 atlas
+    atlas = Image.new("RGBA", (800, 660), (0, 0, 0, 0))
+    atlas.alpha_composite(map_canvas, (0, 0))
+    atlas.alpha_composite(player_pin, (0, 600))
+    atlas.alpha_composite(player_glow, (16, 600))
+    atlas.alpha_composite(player_ring, (48, 600))
+
+    npc_img = open_img(
+        npcicon_npk, "sprite/interface2/minimap/town/minimap_npcicon.img"
+    )
+    for idx, (_name, frame_idx) in enumerate(NPC_ICON_INDICES):
+        icon = npc_img.build(npc_img.images[frame_idx]).convert("RGBA")
+        atlas.alpha_composite(icon, (100 + idx * 20, 600))
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    bg.save(OUT)
-    print(f"baked {OUT} ({bg.width}x{bg.height}) using {npk_path.name}")
+    atlas.save(OUT)
+    print(
+        f"baked {OUT} ({atlas.width}x{atlas.height}) from "
+        f"{interface2_npk.name} + {chrome_npk.name} + {npcicon_npk.name}"
+    )
     return 0
 
 

@@ -4843,8 +4843,28 @@ pub fn hit_test_town_map_button(ax: f32, ay: f32) -> bool {
     ax >= bx && ax <= bx + bw && ay >= by && ay <= by + bh
 }
 
-/// Render the native 城镇地图 (`assets/townmap.png`: Arad parchment + `sprite_interface2_minimap_town.NPK`)
-/// overlay showing connected 赫顿玛尔 & 西海岸 zones, major NPCs, and the player's location.
+/// Map a walkable town `(zone, player_x)` to its native 800x600 Arad parchment road coordinate.
+pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
+    let ratio =
+        ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
+    match zone {
+        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔
+        TownZone::WestBridge => (164.0 + ratio * 42.0, 308.0),
+        // 赛丽亚的房间: Seria's Gate alcove directly north of 赫顿玛尔 main street
+        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 275.0),
+        // 赫顿玛尔小巷: upper Hendon Myre alley (奥兰 / 辛达 / G.S.D)
+        TownZone::Alley => (268.0 + ratio * 92.0, 248.0),
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue
+        TownZone::Plaza => (220.0 + ratio * 190.0, 308.0),
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔
+        TownZone::WestCoast => (440.0 + ratio * 176.0, 278.0),
+        // 魔导师公会 / 海岸三番街北分支 (莎兰)
+        TownZone::WestCoastNorth => (476.0 + ratio * 130.0, 202.0),
+    }
+}
+
+/// Render the native 60/70 Arad Continent parchment 城镇地图 (`assets/townmap.png`, 800x660)
+/// baked from `sprite_interface2(ex).NPK` + `sprite_interface2_minimap_town(简体补丁).NPK`.
 pub fn draw_town_map_overlay(
     c: &mut Canvas<'_>,
     sprites: &SpriteStore,
@@ -4854,232 +4874,134 @@ pub fn draw_town_map_overlay(
     let vl = VIEW_LEFT as f32;
     let vw = VIEW_WIDTH as f32;
     let vh = ARENA_HEIGHT as f32;
-    c.fill_rect(vl, 0.0, vw, vh, Rgba::new(4, 6, 12, 195));
+    let s = crate::VIEW_TO_RENDER_SCALE; // 800/720 = 600/540
+    let nx_to_vx = |nx: f32| -> f32 { vl + nx / s };
+    let ny_to_vy = |ny: f32| -> f32 { ny / s };
 
-    // Preserve native 800x600 (4:3) Town Map aspect ratio inside the 720x540 viewport
-    let mw = 640.0f32;
-    let mh = 480.0f32;
-    let mx = vl + (vw - mw) * 0.5;
-    let my = (vh - mh) * 0.5;
-
-    c.fill_round_rect(
-        mx - 4.0,
-        my - 4.0,
-        mw + 8.0,
-        mh + 8.0,
-        6.0,
-        Rgba::new(16, 12, 8, 245),
-    );
-    c.stroke_round_rect(
-        mx - 4.0,
-        my - 4.0,
-        mw + 8.0,
-        mh + 8.0,
-        6.0,
-        Rgba::new(212, 176, 102, 235),
-        2.0,
-    );
-
+    // 1. Full-viewport 1:1 native 800x600 Arad parchment continent map + native top/bottom chrome
     if let Some(tm) = sprites.get("townmap") {
+        let map_h = tm.height().min(600);
         c.draw_image(
             tm,
             0,
             0,
-            tm.width(),
-            tm.height(),
-            mx,
-            my,
-            mw,
-            mh,
+            tm.width().min(800),
+            map_h,
+            vl,
+            0.0,
+            vw,
+            vh,
             false,
             1.0,
             0.0,
         );
-    }
 
-    // Legend text aligned with the native top chrome icons (`Town Map` bar occupies top ~26px)
-    c.fill_text(
-        "阿拉德城镇地图  ·  当前位置高亮  ·  按 N / Esc 关闭",
-        mx + mw - 12.0,
-        my + 17.5,
-        10.5,
-        Rgba::new(246, 224, 156, 240),
-        TextAlign::Right,
-        Some(Rgba::new(0, 0, 0, 235)),
-    );
+        // 2. Native 15x15 NPC head icons for open zones (packed in townmap.png y=600..660)
+        if tm.height() >= 620 {
+            // (icon_slot_index, native_x, native_y) aligned directly above each open road
+            const OPEN_NPC_MARKERS: [(u32, f32, f32); 8] = [
+                (0, 306.0, 267.0), // 赛丽亚 (SeriaRoom)
+                (1, 282.0, 232.0), // 奥兰 (Alley)
+                (2, 320.0, 232.0), // 辛达 (Alley)
+                (3, 344.0, 232.0), // G.S.D (Alley)
+                (4, 252.0, 290.0), // 火罐 (Plaza)
+                (5, 326.0, 290.0), // 卡妮娜 (Plaza)
+                (6, 376.0, 290.0), // 风振 (Plaza)
+                (7, 568.0, 184.0), // 莎兰 (WestCoastNorth / 海岸三番街)
+            ];
+            let icon_w = 15.0 / s;
+            let icon_h = 15.0 / s;
+            for (slot, nx, ny) in OPEN_NPC_MARKERS {
+                let ix = nx_to_vx(nx - 7.5);
+                let iy = ny_to_vy(ny - 7.5);
+                c.fill_rect(
+                    ix - 1.0 / s,
+                    iy - 1.0 / s,
+                    icon_w + 2.0 / s,
+                    icon_h + 2.0 / s,
+                    Rgba::new(22, 16, 10, 235),
+                );
+                c.draw_image(
+                    tm,
+                    100 + slot * 20,
+                    600,
+                    15,
+                    15,
+                    ix,
+                    iy,
+                    icon_w,
+                    icon_h,
+                    false,
+                    1.0,
+                    0.0,
+                );
+            }
+        }
 
-    // Geographic Arad Town Map node placements aligned to the parchment landmarks
-    // (格兰之森 trees upper-center-left, 赫顿玛尔 castle mid-left, 西海岸 harbor & north Mage Guild branch)
-    const ZONE_NODES: [(TownZone, f32, f32, f32, f32, &str, &str); 6] = [
-        (
-            TownZone::WestBridge,
-            0.06,
-            0.39,
-            0.22,
-            0.125,
-            "格兰之森西桥",
-            "← 格兰之森副本入口",
-        ),
-        (
-            TownZone::SeriaRoom,
-            0.36,
-            0.18,
-            0.23,
-            0.12,
-            "赛丽亚的房间",
-            "赛丽亚 / 黄金金库",
-        ),
-        (
-            TownZone::Alley,
-            0.35,
-            0.35,
-            0.25,
-            0.125,
-            "赫顿玛尔小巷",
-            "奥兰 / 辛达 / G.S.D",
-        ),
-        (
-            TownZone::Plaza,
-            0.34,
-            0.53,
-            0.27,
-            0.13,
-            "赫顿玛尔市区",
-            "火罐 / 卡妮娜 / 风振",
-        ),
-        (
-            TownZone::WestCoast,
-            0.34,
-            0.73,
-            0.27,
-            0.13,
-            "西海岸",
-            "西海岸主街 · 向北找莎兰",
-        ),
-        (
-            TownZone::WestCoastNorth,
-            0.66,
-            0.60,
-            0.26,
-            0.125,
-            "魔导师公会",
-            "莎兰 · 海岸三番街",
-        ),
-    ];
-
-    // Golden town-road connectors matching the real Arad topology
-    let road_shadow = Rgba::new(28, 18, 8, 200);
-    let road_gold = Rgba::new(246, 214, 124, 235);
-    let roads = [
-        // SeriaRoom -> Alley
-        (0.475f32, 0.30f32, 0.475f32, 0.35f32),
-        // Alley -> Plaza
-        (0.475, 0.475, 0.475, 0.53),
-        // WestBridge <-> Plaza (west exit to Gran Floris)
-        (0.28, 0.455, 0.34, 0.575),
-        // Plaza <-> WestCoast (east road to harbor)
-        (0.475, 0.66, 0.475, 0.73),
-        // WestCoast <-> WestCoastNorth (north branch to Mage Guild / Sharan)
-        (0.61, 0.77, 0.66, 0.66),
-    ];
-    for (x1, y1, x2, y2) in roads {
-        c.draw_line(
-            mx + mw * x1,
-            my + mh * y1,
-            mx + mw * x2,
-            my + mh * y2,
-            road_shadow,
-            5.0,
-        );
-        c.draw_line(
-            mx + mw * x1,
-            my + mh * y1,
-            mx + mw * x2,
-            my + mh * y2,
-            road_gold,
-            2.4,
-        );
-    }
-
-    // Subtle Arad reference landmarks (Elvenguard & Sky Tower) for geographic context
-    for (lx, ly, name) in [
-        (0.71f32, 0.48f32, "艾尔文防线"),
-        (0.67f32, 0.77f32, "天空之城"),
-    ] {
-        let bx = mx + mw * lx;
-        let by = my + mh * ly;
-        c.fill_round_rect(bx, by, 108.0, 26.0, 4.0, Rgba::new(24, 18, 12, 145));
-        c.stroke_round_rect(bx, by, 108.0, 26.0, 4.0, Rgba::new(168, 142, 92, 150), 1.0);
-        c.fill_text(
-            name,
-            bx + 54.0,
-            by + 16.5,
-            10.5,
-            Rgba::new(212, 194, 156, 200),
-            TextAlign::Center,
-            Some(Rgba::new(0, 0, 0, 180)),
-        );
-    }
-
-    for (zone, rx, ry, rw, rh, title, npcs) in ZONE_NODES {
-        let bx = mx + mw * rx;
-        let by = my + mh * ry;
-        let bw = mw * rw;
-        let bh = mh * rh;
-        let active = zone == current_zone;
-        let bg = if active {
-            Rgba::new(22, 58, 104, 232)
+        // 3. Player's native blue location marker (pulse ring + cyan glow + blue pin)
+        let (px_n, py_n) = town_map_marker_native_pos(current_zone, player_x);
+        if tm.height() >= 648 {
+            // Cyan pulse ring (44x44 at 48, 600)
+            c.draw_image(
+                tm,
+                48,
+                600,
+                44,
+                44,
+                nx_to_vx(px_n - 22.0),
+                ny_to_vy(py_n - 22.0),
+                44.0 / s,
+                44.0 / s,
+                false,
+                0.85,
+                0.0,
+            );
+            // Cyan glow (24x30 at 16, 600)
+            c.draw_image(
+                tm,
+                16,
+                600,
+                24,
+                30,
+                nx_to_vx(px_n - 12.0),
+                ny_to_vy(py_n - 16.0),
+                24.0 / s,
+                30.0 / s,
+                false,
+                0.95,
+                0.0,
+            );
+            // Native blue pin (10x16 at 0, 600)
+            c.draw_image(
+                tm,
+                0,
+                600,
+                10,
+                16,
+                nx_to_vx(px_n - 5.0),
+                ny_to_vy(py_n - 10.0),
+                10.0 / s,
+                16.0 / s,
+                false,
+                1.0,
+                0.0,
+            );
         } else {
-            Rgba::new(24, 19, 14, 208)
-        };
-        let border = if active {
-            Rgba::new(116, 240, 255, 255)
-        } else {
-            Rgba::new(208, 174, 108, 215)
-        };
-        c.fill_round_rect(bx, by, bw, bh, 5.0, bg);
-        c.stroke_round_rect(bx, by, bw, bh, 5.0, border, if active { 2.4 } else { 1.3 });
-        c.fill_text(
-            title,
-            bx + bw * 0.5,
-            by + 19.0,
-            12.0,
-            if active {
-                Rgba::new(255, 244, 178, 255)
-            } else {
-                Rgba::new(242, 230, 198, 255)
-            },
-            TextAlign::Center,
-            Some(Rgba::new(0, 0, 0, 230)),
-        );
-        c.fill_text(
-            npcs,
-            bx + bw * 0.5,
-            by + 37.0,
-            10.0,
-            Rgba::new(196, 222, 244, 240),
-            TextAlign::Center,
-            Some(Rgba::new(0, 0, 0, 210)),
-        );
-
-        if active {
-            let ratio = ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0))
-                .clamp(0.0, 1.0) as f32;
-            let px = bx + 12.0 + ratio * (bw - 24.0);
-            let py = by + bh - 8.5;
-            c.fill_ellipse(px, py, 6.8, 6.8, Rgba::new(40, 210, 255, 148));
-            c.fill_ellipse(px, py, 3.8, 3.8, Rgba::new(255, 248, 120, 255));
+            let px = nx_to_vx(px_n);
+            let py = ny_to_vy(py_n);
+            c.fill_ellipse(px, py, 9.0, 9.0, Rgba::new(40, 210, 255, 160));
+            c.fill_ellipse(px, py, 4.5, 6.5, Rgba::new(56, 178, 255, 255));
         }
     }
 
-    // Bottom hint inside the native dark wood border
+    // Subtle right-aligned hint in the native top bar (clear of Town Map badge & icons)
     c.fill_text(
-        "向西走至格兰之森西桥进入副本选关 · 向东穿过赫顿玛尔市区抵达西海岸",
-        mx + mw * 0.5,
-        my + mh - 7.0,
+        "阿拉德大陆 · 按 N / Esc 关闭",
+        nx_to_vx(788.0),
+        ny_to_vy(19.0),
         10.5,
-        Rgba::new(236, 220, 182, 245),
-        TextAlign::Center,
+        Rgba::new(246, 224, 156, 235),
+        TextAlign::Right,
         Some(Rgba::new(0, 0, 0, 235)),
     );
 }
