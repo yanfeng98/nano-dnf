@@ -17,6 +17,8 @@ pub const PLAZA_WIDTH: f64 = 1872.0;
 pub const WEST_BRIDGE_WIDTH: f64 = 1260.0;
 /// Horizontal width of West Coast (`西海岸`, white-temple coastal hub east of Plaza).
 pub const WEST_COAST_WIDTH: f64 = 1600.0;
+/// Horizontal width of West Coast North (`魔导师公会 / 海岸三番街`, north branch where Sharan stands).
+pub const WEST_COAST_NORTH_WIDTH: f64 = 1440.0;
 /// Total horizontal width of Hendon Myre Plaza (legacy alias).
 pub const TOWN_WIDTH: f64 = PLAZA_WIDTH;
 pub const TOWN_MIN_X: f64 = 80.0;
@@ -43,8 +45,12 @@ pub const SERIA_DOOR_X: f64 = 360.0;
 pub const ALLEY_SERIA_ARCH_X: f64 = 672.0;
 pub const ALLEY_SOUTH_ARCH_X: f64 = 432.0;
 pub const PLAZA_NORTH_ARCH_X: f64 = 508.0;
+/// North archway in West Coast main street leading into `WestCoastNorth` (魔导师公会 / 海岸三番街, matching `00003` @ 388s).
+pub const WEST_COAST_NORTH_ARCH_X: f64 = 960.0;
+/// South return archway in `WestCoastNorth` leading back to West Coast main street.
+pub const WEST_COAST_NORTH_SOUTH_ARCH_X: f64 = 480.0;
 
-/// The connected zones of 赫顿玛尔 (`赛丽亚的房间` ↔ `赫顿玛尔小巷` ↔ `赫顿玛尔市区` ↔ `格兰之森西桥` / `西海岸`).
+/// The connected zones of 赫顿玛尔 & 西海岸 (`赛丽亚的房间` ↔ `赫顿玛尔小巷` ↔ `赫顿玛尔市区` ↔ `格兰之森西桥` / `西海岸` ↔ `魔导师公会 / 海岸三番街`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TownZone {
     /// `赛丽亚的房间` (spawn interior: Seria, golden storage chest, mailbox, south purple carpet exit).
@@ -55,8 +61,10 @@ pub enum TownZone {
     Plaza,
     /// `格兰之森西桥` (white stone bridge with red banner: east end returns to Plaza, west end enters Gran Floris Region Select).
     WestBridge,
-    /// `西海岸` (coastal white-temple hub east of Plaza: Sharan quest NPC, West Coast signpost, west end returns to Plaza).
+    /// `西海岸` (coastal main street east of Plaza: west end returns to Plaza, north archway enters `WestCoastNorth`, east end borders unopened harbor regions).
     WestCoast,
+    /// `魔导师公会 / 海岸三番街` (north branch of West Coast: blue-domed Mage Guild basilica, Sharan quest NPC, south archway returns to `WestCoast`).
+    WestCoastNorth,
 }
 
 impl TownZone {
@@ -67,27 +75,40 @@ impl TownZone {
             Self::Plaza => PLAZA_WIDTH,
             Self::WestBridge => WEST_BRIDGE_WIDTH,
             Self::WestCoast => WEST_COAST_WIDTH,
+            Self::WestCoastNorth => WEST_COAST_NORTH_WIDTH,
         }
     }
 
     pub fn min_x(self) -> f64 {
         match self {
             Self::SeriaRoom => 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MIN_X,
+            Self::Alley
+            | Self::Plaza
+            | Self::WestBridge
+            | Self::WestCoast
+            | Self::WestCoastNorth => TOWN_MIN_X,
         }
     }
 
     pub fn max_x(self) -> f64 {
         match self {
             Self::SeriaRoom => SERIA_ROOM_WIDTH - 90.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => self.width() - 80.0,
+            Self::Alley
+            | Self::Plaza
+            | Self::WestBridge
+            | Self::WestCoast
+            | Self::WestCoastNorth => self.width() - 80.0,
         }
     }
 
     pub fn max_z(self) -> f64 {
         match self {
             Self::SeriaRoom => 112.0,
-            Self::Alley | Self::Plaza | Self::WestBridge | Self::WestCoast => TOWN_MAX_Z,
+            Self::Alley
+            | Self::Plaza
+            | Self::WestBridge
+            | Self::WestCoast
+            | Self::WestCoastNorth => TOWN_MAX_Z,
         }
     }
 
@@ -96,7 +117,7 @@ impl TownZone {
         match self {
             Self::SeriaRoom => "assets/music/gate_new.ogg",
             Self::Alley | Self::Plaza | Self::WestBridge => "assets/music/hendonmyre_new.ogg",
-            Self::WestCoast => "assets/music/westcoast_new.ogg",
+            Self::WestCoast | Self::WestCoastNorth => "assets/music/westcoast_new.ogg",
         }
     }
 }
@@ -117,6 +138,7 @@ pub enum TownStepEvent {
     None,
     ZoneSwitched(TownZone),
     OpenRegion,
+    BlockedUnopened(&'static str),
 }
 
 /// Pure simulation state for player movement, zone fades & camera easing in 赫顿玛尔.
@@ -341,6 +363,8 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         show_title: false,
                     },
                 );
+            } else if dx < 0 && m.x <= min_x + 4.0 {
+                return TownStepEvent::BlockedUnopened("万年雪山 / 诺斯玛尔：暂未开放");
             }
         }
         TownZone::Plaza => {
@@ -410,6 +434,36 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         show_title: true,
                     },
                 );
+            } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - WEST_COAST_NORTH_ARCH_X).abs() <= 78.0
+            {
+                queue_zone_switch(
+                    m,
+                    PendingTownSpawn {
+                        zone: TownZone::WestCoastNorth,
+                        x: WEST_COAST_NORTH_SOUTH_ARCH_X,
+                        z: 24.0,
+                        facing: 1,
+                        show_title: true,
+                    },
+                );
+            } else if dx > 0 && m.x >= max_x - 4.0 {
+                return TownStepEvent::BlockedUnopened("亡者峡谷 / 天帷巨兽：暂未开放");
+            }
+        }
+        TownZone::WestCoastNorth => {
+            if dz < 0 && m.z <= 4.0 && (m.x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() <= 84.0 {
+                queue_zone_switch(
+                    m,
+                    PendingTownSpawn {
+                        zone: TownZone::WestCoast,
+                        x: WEST_COAST_NORTH_ARCH_X,
+                        z: 74.0,
+                        facing: -1,
+                        show_title: false,
+                    },
+                );
+            } else if dx > 0 && m.x >= max_x - 4.0 {
+                return TownStepEvent::BlockedUnopened("天空之城 / 天帷巨兽：暂未开放");
             }
         }
     }
@@ -501,9 +555,9 @@ const PLAZA_NPCS: [TownNpcPlacement; 3] = [
     },
 ];
 
-const WEST_COAST_NPCS: [TownNpcPlacement; 1] = [TownNpcPlacement {
+const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 1] = [TownNpcPlacement {
     id: "sharan",
-    x: 840.0,
+    x: 760.0,
     z: 74.0,
     label: "莎兰",
     action: TownNpcAction::Quest,
@@ -515,7 +569,8 @@ pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
         TownZone::Alley => &ALLEY_NPCS,
         TownZone::Plaza => &PLAZA_NPCS,
         TownZone::WestBridge => &[],
-        TownZone::WestCoast => &WEST_COAST_NPCS,
+        TownZone::WestCoast => &[],
+        TownZone::WestCoastNorth => &WEST_COAST_NORTH_NPCS,
     }
 }
 
@@ -557,5 +612,127 @@ mod tests {
             TownZone::WestCoast.bgm_path(),
             "assets/music/westcoast_new.ogg"
         );
+        assert_eq!(
+            TownZone::WestCoastNorth.bgm_path(),
+            "assets/music/westcoast_new.ogg"
+        );
+    }
+
+    #[test]
+    fn test_plaza_to_west_coast_to_sharan_north_branch_round_trip() {
+        // 1. Walk east from Plaza -> WestCoast main street
+        let mut m = TownMotion::enter_alley();
+        m.zone = TownZone::Plaza;
+        m.x = PLAZA_WIDTH - 92.0;
+        m.z = 40.0;
+        let mut entered_wc = false;
+        for _ in 0..45 {
+            if step_town_motion(&mut m, 1, 0, 1.0 / 60.0)
+                == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+            {
+                entered_wc = true;
+            }
+        }
+        assert!(entered_wc, "walking east off Plaza must enter WestCoast");
+        assert_eq!(m.zone, TownZone::WestCoast);
+        assert_eq!(m.facing, 1);
+        for _ in 0..30 {
+            step_town_motion(&mut m, 0, 0, 1.0 / 60.0);
+        }
+
+        // 2. Walk north through WestCoast north archway -> WestCoastNorth (Mage Guild / 海岸三番街)
+        m.x = WEST_COAST_NORTH_ARCH_X;
+        m.z = TOWN_MAX_Z - 4.0;
+        let mut entered_north = false;
+        for _ in 0..45 {
+            if step_town_motion(&mut m, 0, 1, 1.0 / 60.0)
+                == TownStepEvent::ZoneSwitched(TownZone::WestCoastNorth)
+            {
+                entered_north = true;
+            }
+        }
+        assert!(
+            entered_north,
+            "walking north through WestCoast archway must enter WestCoastNorth"
+        );
+        assert_eq!(m.zone, TownZone::WestCoastNorth);
+        assert!((m.x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() < 1e-6);
+        assert_eq!(m.facing, 1);
+        for _ in 0..30 {
+            step_town_motion(&mut m, 0, 0, 1.0 / 60.0);
+        }
+
+        // Sharan stands in WestCoastNorth (not on WestCoast main street)
+        let sharan = town_npcs_for_zone(TownZone::WestCoastNorth)
+            .iter()
+            .find(|n| n.id == "sharan")
+            .expect("Sharan must stand in WestCoastNorth");
+        assert_eq!(
+            town_interact_action(TownZone::WestCoastNorth, sharan.x, sharan.z),
+            TownNpcAction::Quest
+        );
+        assert!(
+            town_npcs_for_zone(TownZone::WestCoast)
+                .iter()
+                .all(|n| n.id != "sharan"),
+            "Sharan should be in WestCoastNorth, not WestCoast main street"
+        );
+
+        // 3. Walk south from WestCoastNorth archway -> back to WestCoast main street
+        m.x = WEST_COAST_NORTH_SOUTH_ARCH_X;
+        m.z = 2.0;
+        let mut returned_wc = false;
+        for _ in 0..45 {
+            if step_town_motion(&mut m, 0, -1, 1.0 / 60.0)
+                == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
+            {
+                returned_wc = true;
+            }
+        }
+        assert!(
+            returned_wc,
+            "walking south through WestCoastNorth archway must return to WestCoast"
+        );
+        assert_eq!(m.zone, TownZone::WestCoast);
+        assert!((m.x - WEST_COAST_NORTH_ARCH_X).abs() < 1e-6);
+        assert_eq!(m.facing, -1);
+    }
+
+    #[test]
+    fn test_unopened_outer_region_boundaries_block_and_notify() {
+        // WestCoast east boundary -> 亡者峡谷 / 天帷巨兽
+        let mut wc = TownMotion::enter_alley();
+        wc.zone = TownZone::WestCoast;
+        wc.x = TownZone::WestCoast.max_x() - 2.0;
+        wc.z = 40.0;
+        let ev_wc = step_town_motion(&mut wc, 1, 0, 0.1);
+        assert!(
+            matches!(ev_wc, TownStepEvent::BlockedUnopened(msg) if msg.contains("暂未开放")),
+            "expected BlockedUnopened at WestCoast east exit, got {ev_wc:?}"
+        );
+        assert!(wc.x <= TownZone::WestCoast.max_x());
+
+        // WestCoastNorth east boundary -> 天空之城 / 天帷巨兽
+        let mut wcn = TownMotion::enter_alley();
+        wcn.zone = TownZone::WestCoastNorth;
+        wcn.x = TownZone::WestCoastNorth.max_x() - 2.0;
+        wcn.z = 40.0;
+        let ev_wcn = step_town_motion(&mut wcn, 1, 0, 0.1);
+        assert!(
+            matches!(ev_wcn, TownStepEvent::BlockedUnopened(msg) if msg.contains("暂未开放")),
+            "expected BlockedUnopened at WestCoastNorth east exit, got {ev_wcn:?}"
+        );
+        assert!(wcn.x <= TownZone::WestCoastNorth.max_x());
+
+        // Alley west boundary -> 万年雪山 / 诺斯玛尔
+        let mut alley = TownMotion::enter_alley();
+        alley.x = TownZone::Alley.min_x() + 2.0;
+        alley.z = 40.0;
+        let ev_alley = step_town_motion(&mut alley, -1, 0, 0.1);
+        assert!(
+            matches!(ev_alley, TownStepEvent::BlockedUnopened(msg) if msg.contains("暂未开放")),
+            "expected BlockedUnopened at Alley west exit, got {ev_alley:?}"
+        );
+        assert!(alley.x >= TownZone::Alley.min_x());
     }
 }
