@@ -399,13 +399,15 @@ impl GameSession {
                 }
             }
             ScreenMode::Town => {
-                if self.town_map_open {
-                    self.town_map_open = false;
-                } else if render_rs::hit_test_town_map_button(ax, ay) {
-                    self.loadout_open = false;
-                    self.progress_panel = ProgressPanelKind::None;
-                    self.confirm_repair_all = false;
-                    self.town_map_open = true;
+                if render_rs::hit_test_town_map_button(ax, ay) {
+                    if self.town_map_open {
+                        self.town_map_open = false;
+                    } else {
+                        self.loadout_open = false;
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.confirm_repair_all = false;
+                        self.town_map_open = true;
+                    }
                 }
             }
         }
@@ -751,10 +753,7 @@ impl GameSession {
                         self.active_hint = None;
                     }
                 }
-                if self.loadout_open
-                    || self.progress_panel != ProgressPanelKind::None
-                    || self.town_map_open
-                {
+                if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
                     self.town.moving = false;
                     self.town.walk = 0.0;
                     return effects;
@@ -765,6 +764,7 @@ impl GameSession {
                     - i32::from(self.held_keys.contains(&SessionKey::ArrowDown));
                 match step_town_motion(&mut self.town, dx, dz, dt) {
                     TownStepEvent::OpenRegion => {
+                        self.town_map_open = false;
                         self.mode = ScreenMode::Region;
                     }
                     TownStepEvent::BlockedUnopened(msg) => {
@@ -1598,7 +1598,7 @@ mod tests {
     }
 
     #[test]
-    fn test_k_opens_loadout_town_map_locks_movement_and_return_heals_full() {
+    fn test_k_opens_loadout_town_map_allows_movement_and_return_heals_full() {
         let mut session = GameSession::default_headless();
         session.mode = ScreenMode::Town;
 
@@ -1608,16 +1608,22 @@ mod tests {
         let _ = session.on_key(SessionKey::KeyK, true);
         assert!(session.loadout_open, "K must open skill loadout panel");
 
-        // Opening town map (N) closes loadout and locks town movement
+        // Opening town map (N) closes loadout and allows town walking
         let _ = session.on_key(SessionKey::KeyN, true);
         assert!(session.town_map_open);
         assert!(!session.loadout_open);
         let start_x = session.town.x;
         let _ = session.on_key(SessionKey::ArrowRight, true);
         let _ = session.tick(0.2);
-        assert_eq!(
-            session.town.x, start_x,
-            "town map open must strictly block town movement"
+        assert!(
+            session.town.x > start_x,
+            "town map open must allow town walking (expected x > {start_x}, got {})",
+            session.town.x
+        );
+        assert!(session.town.moving);
+        assert!(
+            session.town_map_open,
+            "walking in town must keep town map open"
         );
         let _ = session.on_key(SessionKey::ArrowRight, false);
 
@@ -2359,6 +2365,154 @@ mod tests {
             !s.town_map_open,
             "clicking again while town map is open must close town map"
         );
+        assert_eq!(s.mode, ScreenMode::Town);
+    }
+
+    #[test]
+    fn test_town_map_allows_cross_zone_transitions_and_auto_closes_on_region_select() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+
+        let walk_until =
+            |s: &mut GameSession, key: SessionKey, pred: &dyn Fn(&GameSession) -> bool| {
+                let _ = s.on_key(key, true);
+                for _ in 0..240 {
+                    let _ = s.tick(0.05);
+                    if pred(s) {
+                        break;
+                    }
+                }
+                let _ = s.on_key(key, false);
+                // Finish any in-flight doorway fade so subsequent movement is immediate
+                for _ in 0..20 {
+                    let _ = s.tick(0.05);
+                }
+            };
+
+        // 1. SeriaRoom -> Alley (walk south through Seria's door)
+        assert_eq!(s.town.zone, TownZone::SeriaRoom);
+        walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::Alley
+        });
+        assert_eq!(s.town.zone, TownZone::Alley);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after SeriaRoom -> Alley transition"
+        );
+
+        // 2. Alley -> Plaza (walk west to Alley south arch, then south)
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.x <= core_rs::town::ALLEY_SOUTH_ARCH_X + 10.0
+        });
+        walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Alley -> Plaza transition"
+        );
+
+        // 3. Plaza -> WestCoast (walk east from near east exit)
+        s.town.x = s.town.zone.max_x() - 60.0;
+        walk_until(&mut s, SessionKey::ArrowRight, &|s| {
+            s.town.zone == TownZone::WestCoast
+        });
+        assert_eq!(s.town.zone, TownZone::WestCoast);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Plaza -> WestCoast transition"
+        );
+
+        // 4. WestCoast -> Plaza (walk west from near west exit)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after WestCoast -> Plaza transition"
+        );
+
+        // 5. Plaza -> WestBridge (walk west from near west exit)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.zone == TownZone::WestBridge
+        });
+        assert_eq!(s.town.zone, TownZone::WestBridge);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Plaza -> WestBridge transition"
+        );
+
+        // 6. WestBridge far-west -> Region Select (must auto-close town map)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.mode == ScreenMode::Region
+        });
+        assert_eq!(s.mode, ScreenMode::Region);
+        assert!(
+            !s.town_map_open,
+            "entering Region Select from WestBridge must auto-close town map"
+        );
+    }
+
+    #[test]
+    fn test_town_map_blank_click_does_not_close_and_explicit_controls_close() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let blank_spots = [
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 400.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                300.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 120.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                220.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 620.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                420.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+        ];
+
+        // Open via top-right button -> blank clicks do NOT close -> top-right button closes
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(s.town_map_open);
+        for (bx, by) in blank_spots {
+            let _ = s.on_mouse_down(bx, by);
+            assert!(
+                s.town_map_open,
+                "clicking blank town map area ({bx:.1},{by:.1}) must NOT close town map"
+            );
+        }
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            !s.town_map_open,
+            "clicking top-right 城镇地图(N) button must close town map"
+        );
+
+        // Open via N -> blank click does NOT close -> N closes
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_mouse_down(blank_spots[0].0, blank_spots[0].1);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(!s.town_map_open, "pressing N must close town map");
+
+        // Open via N -> blank click does NOT close -> Esc closes
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_mouse_down(blank_spots[1].0, blank_spots[1].1);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert!(!s.town_map_open, "pressing Esc must close town map");
         assert_eq!(s.mode, ScreenMode::Town);
     }
 
