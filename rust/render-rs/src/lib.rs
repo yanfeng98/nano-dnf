@@ -1911,4 +1911,110 @@ mod tests {
             "expected pink boss overhead name pixels for 领主 - 落雷凯诺, got {pink_pixels}"
         );
     }
+
+    #[test]
+    fn test_render_frame_four_weapon_kinds_and_raging_share_avatar_and_differ_visibly() {
+        let mut fonts = GlyphCache::new(None);
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let kinds = ["none", "katana", "shortsword", "greatsword"];
+        let mut rendered: Vec<(&str, Vec<u8>)> = Vec::new();
+
+        let render_one = |weapon_kind: &str, frenzy_t: f64, fonts: &mut GlyphCache| -> Vec<u8> {
+            let mut state = create_state(&CreateStateOptions {
+                seed: Some(11),
+                stage: Some("mirkwood"),
+                reference_profile: true,
+                ..Default::default()
+            });
+            state.transition = 0.0;
+            state.intro_t = None;
+            state.enemies.clear();
+            state.player.x = 400.0;
+            state.player.z = 120.0;
+            state.player.facing = 1;
+            state.player.weapon_kind = weapon_kind.to_string();
+            if frenzy_t > 0.0 {
+                state.player.buffs.insert("bloodRage".to_string(), frenzy_t);
+            }
+            state.camera_x = 0.0;
+
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let frame = SceneFrame {
+                scene: SceneContent::Dungeon {
+                    state: &state,
+                    paused: false,
+                    show_help: false,
+                    reward: None,
+                },
+                loadout: &loadout,
+                progress: &progress,
+                records: &records,
+                region_selected: "mirkwood",
+                map_mode: MapMode::Radar,
+                overlay: ModalOverlay {
+                    progress_panel: ProgressPanelKind::None,
+                    bag_tab: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix.data().to_vec()
+        };
+
+        for &kind in &kinds {
+            rendered.push((kind, render_one(kind, 0.0, &mut fonts)));
+        }
+
+        // Compare rendered framebuffer pixels in the world band (y in 0..520, full width).
+        for i in 0..rendered.len() {
+            for j in (i + 1)..rendered.len() {
+                let (k1, buf1) = &rendered[i];
+                let (k2, buf2) = &rendered[j];
+                let mut diff_px = 0usize;
+                for y in 0..520u32 {
+                    for x in 0..RENDER_WIDTH {
+                        let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                        if buf1[idx..idx + 3] != buf2[idx..idx + 3] {
+                            diff_px += 1;
+                        }
+                    }
+                }
+                assert!(
+                    diff_px >= 50,
+                    "offscreen render_frame for {k1} vs {k2} must visibly differ in world band (got {diff_px} differing px)"
+                );
+            }
+        }
+
+        // Verify Blood Rage (`bloodRage` buff > 0) visibly tints the player red on greatsword too.
+        let gs_normal = &rendered[3].1;
+        let gs_raging = render_one("greatsword", 10.0, &mut fonts);
+        let mut red_shift_px = 0usize;
+        for y in 0..520u32 {
+            for x in 0..RENDER_WIDTH {
+                let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                let dr = i32::from(gs_raging[idx]) - i32::from(gs_normal[idx]);
+                let dg = i32::from(gs_raging[idx + 1]) - i32::from(gs_normal[idx + 1]);
+                if dr > 15 && dg < -15 {
+                    red_shift_px += 1;
+                }
+            }
+        }
+        assert!(
+            red_shift_px >= 80,
+            "Blood Rage greatsword must visibly shift player pixels red (got {red_shift_px} px)"
+        );
+    }
 }
