@@ -3783,11 +3783,19 @@ const SHARAN_FRAMES: [[u32; 4]; 4] = [
     [288, 128, 96, 128],
 ];
 
+const POSTBOX_FRAMES: [[u32; 4]; 1] = [SR_POSTBOX];
+
 fn npc_visual(id: &str) -> NpcVisual {
     match id {
         "storage" => NpcVisual {
             atlas: NpcAtlas::SeriaRoom,
             frames: &STORAGE_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        "mailbox" => NpcVisual {
+            atlas: NpcAtlas::SeriaRoom,
+            frames: &POSTBOX_FRAMES,
             scale: 1.0,
             overhead_paw_icon: false,
         },
@@ -4074,27 +4082,6 @@ pub fn draw_town_view_with_weapon(
                     1.0,
                     0.0,
                 );
-                // Right-side mailbox (`postbox.img`, matches V1 @ 6s)
-                let mbx = 575.0f32;
-                let mby = SERIA_GROUND_Y - 82.0;
-                draw_hm_piece(
-                    c,
-                    sr,
-                    SR_POSTBOX,
-                    mbx - SR_POSTBOX[2] as f32 * 0.5,
-                    mby - SR_POSTBOX[3] as f32,
-                    1.0,
-                    1.0,
-                );
-                c.fill_text(
-                    "邮件箱",
-                    mbx,
-                    mby - SR_POSTBOX[3] as f32 - 8.0,
-                    11.0,
-                    Rgba::new(240, 230, 207, 255),
-                    TextAlign::Center,
-                    Some(Rgba::new(8, 10, 16, 230)),
-                );
             } else {
                 c.fill_rect(0.0, 0.0, vw, 468.0, Rgba::new(52, 42, 88, 255));
             }
@@ -4361,6 +4348,7 @@ pub fn draw_town_view_with_weapon(
                     "kanna" => "打开商店",
                     "sinda" => "打开背包/分解",
                     "storage" => "打开仓库/背包",
+                    "mailbox" => "查看邮件",
                     _ => "交互",
                 };
                 near_hint = Some(format!("按 [Space/Enter] 与 {} {action}", npc.label));

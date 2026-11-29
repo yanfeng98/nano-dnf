@@ -58,6 +58,30 @@ pub const BUFF_SLOT_RECTS: [[f32; 4]; 3] = [
     [663.0, 533.0, 18.0, 18.0],
 ];
 
+/// Clickable icons on the classic 60/70 bottom HUD (`assets/hud-classic.png`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudBottomButton {
+    Skill,
+    CashShop,
+    Bag,
+    CharacterInfo,
+    SystemMenu,
+    Quest,
+    Mail,
+}
+
+/// Native 800x600 `[x, y, w, h]` hit rects for the 7 bottom HUD function buttons.
+/// Measured directly against `assets/hud-classic.png` (800x100 rendered at `y = 500..600`).
+const HUD_BOTTOM_BUTTON_RECTS: [(HudBottomButton, [f32; 4]); 7] = [
+    (HudBottomButton::Skill, [356.0, 541.0, 28.0, 28.0]),
+    (HudBottomButton::CashShop, [386.0, 530.0, 28.0, 28.0]),
+    (HudBottomButton::Bag, [416.0, 541.0, 28.0, 28.0]),
+    (HudBottomButton::CharacterInfo, [344.0, 571.0, 28.0, 28.0]),
+    (HudBottomButton::SystemMenu, [428.0, 571.0, 28.0, 28.0]),
+    (HudBottomButton::Quest, [500.0, 532.0, 195.0, 20.0]),
+    (HudBottomButton::Mail, [678.0, 512.0, 36.0, 18.0]),
+];
+
 // Sprite sheet source rects inside `assets/hud-classic.png` (800x200)
 const SRC_BASE: [u32; 4] = [0, 0, 800, 100];
 const SRC_HP_LIQUID: [u32; 4] = [0, 100, 48, 83];
@@ -708,6 +732,20 @@ pub fn hit_test_hud_skill_slot(ax: f32, ay: f32) -> Option<usize> {
         let h = native_size(r[3]);
         if ax >= x && ax <= x + w && ay >= y && ay <= y + h {
             return Some(idx);
+        }
+    }
+    None
+}
+
+/// Hit-test the 7 classic bottom-HUD function buttons in view coordinates `(ax, ay)`.
+pub fn hit_test_hud_bottom_button(ax: f64, ay: f64) -> Option<HudBottomButton> {
+    for &(button, r) in &HUD_BOTTOM_BUTTON_RECTS {
+        let x = f64::from(native_x(r[0]));
+        let y = f64::from(native_y(r[1]));
+        let w = f64::from(native_size(r[2]));
+        let h = f64::from(native_size(r[3]));
+        if ax >= x && ax <= x + w && ay >= y && ay <= y + h {
+            return Some(button);
         }
     }
     None

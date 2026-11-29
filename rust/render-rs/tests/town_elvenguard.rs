@@ -801,3 +801,140 @@ fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
         "walking east across Plaza must shift blue marker east: west={pw_x:.1}, east={pe_x:.1}"
     );
 }
+
+#[test]
+fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let sprites = SpriteStore::load_from_root(&repo_root);
+    let mut fonts = GlyphCache::new(None);
+    let progress = progress_rs::defaults();
+    let records = records_rs::empty_store();
+    let loadout = vec![None; 6];
+    let state = create_state(&CreateStateOptions {
+        seed: Some(1),
+        stage: Some("mirkwood"),
+        reference_profile: true,
+        ..Default::default()
+    });
+
+    let mut render_with_motion = |motion: &TownMotion| -> Pixmap {
+        let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+        let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
+        let frame = render_rs::SceneFrame {
+            scene: render_rs::SceneContent::Town {
+                view: TownView {
+                    zone: motion.zone,
+                    player_x: motion.x,
+                    player_z: motion.z,
+                    facing: motion.facing,
+                    camera_x: motion.camera_x,
+                    time: 1.5,
+                    moving: motion.moving,
+                    walk: motion.walk,
+                    player_level: 3,
+                    player_name: "阿努纳奇",
+                    zone_fade_alpha: motion.zone_fade_alpha(),
+                    title_alpha: 0.0,
+                },
+                state: &state,
+            },
+            progress: &progress,
+            records: &records,
+            loadout: &loadout,
+            map_mode: MapMode::Radar,
+            region_selected: "mirkwood",
+            overlay: render_rs::ModalOverlay {
+                progress_panel: ProgressPanelKind::None,
+                bag_tab: 0,
+                mail_selected: 0,
+                confirm_repair_all: false,
+                loadout_open: false,
+                loadout_slot: 0,
+                town_map_open: true,
+                system_menu: render_rs::SystemMenuState::default(),
+                hint: None,
+                hover_view: None,
+                drag_payload: None,
+            },
+        };
+        render_rs::render_frame(&mut canvas, &sprites, &frame);
+        pixmap
+    };
+
+    // Distant reference frame (WestCoastNorth) so blue marker never overlaps Plaza/WestCoast markers
+    let mut ref_motion = TownMotion::enter_seria_room();
+    ref_motion.zone = TownZone::WestCoastNorth;
+    ref_motion.x = (TownZone::WestCoastNorth.min_x() + TownZone::WestCoastNorth.max_x()) * 0.5;
+    let ref_frame = render_with_motion(&ref_motion);
+
+    let marker_centroid = |target: &Pixmap, reference: &Pixmap| -> (f32, f32) {
+        let mut sx = 0.0f64;
+        let mut sy = 0.0f64;
+        let mut count = 0usize;
+        for y in 34..566u32 {
+            for x in 10..790u32 {
+                let pt = target.pixel(x, y).expect("pt");
+                let pr = reference.pixel(x, y).expect("pr");
+                let diff = (pt.red() as i32 - pr.red() as i32).abs()
+                    + (pt.green() as i32 - pr.green() as i32).abs()
+                    + (pt.blue() as i32 - pr.blue() as i32).abs();
+                if diff > 60 && pt.blue() >= 145 && pt.blue() > pt.red().saturating_add(30) {
+                    sx += x as f64;
+                    sy += y as f64;
+                    count += 1;
+                }
+            }
+        }
+        assert!(
+            count >= 25,
+            "expected visible blue marker on render_frame output, got {count} px"
+        );
+        ((sx / count as f64) as f32, (sy / count as f64) as f32)
+    };
+
+    // Start on west side of Plaza, render frame with town_map_open = true
+    let mut motion = TownMotion::enter_seria_room();
+    motion.zone = TownZone::Plaza;
+    motion.x = TownZone::Plaza.min_x() + 120.0;
+    motion.z = 40.0;
+    let frame_start = render_with_motion(&motion);
+    let (x0, y0) = marker_centroid(&frame_start, &ref_frame);
+
+    // Step east within Plaza (live walking while map is open)
+    for _ in 0..80 {
+        let _ = step_town_motion(&mut motion, 1, 0, 0.05);
+    }
+    assert_eq!(motion.zone, TownZone::Plaza);
+    let frame_mid = render_with_motion(&motion);
+    let (x1, y1) = marker_centroid(&frame_mid, &ref_frame);
+    assert!(
+        x1 > x0 + 40.0,
+        "live walking east in Plaza must move blue marker right on render_frame: start={x0:.1}, mid={x1:.1}"
+    );
+    assert!(
+        (y1 - y0).abs() < 6.0,
+        "walking along Plaza road should keep marker on Plaza horizontal band: y0={y0:.1}, y1={y1:.1}"
+    );
+
+    // Continue walking east across Plaza -> WestCoast transition while map stays open
+    for _ in 0..240 {
+        let _ = step_town_motion(&mut motion, 1, 0, 0.05);
+        if motion.zone == TownZone::WestCoast {
+            break;
+        }
+    }
+    for _ in 0..20 {
+        let _ = step_town_motion(&mut motion, 0, 0, 0.05);
+    }
+    assert_eq!(
+        motion.zone,
+        TownZone::WestCoast,
+        "continuing east from Plaza must transition into WestCoast"
+    );
+    let frame_wc = render_with_motion(&motion);
+    let (x2, y2) = marker_centroid(&frame_wc, &ref_frame);
+    assert!(
+        x2 > x1 + 40.0 && y2 < y1 - 15.0,
+        "crossing Plaza -> WestCoast must move rendered blue marker to WestCoast road: plaza=({x1:.1},{y1:.1}), westcoast=({x2:.1},{y2:.1})"
+    );
+}

@@ -17,8 +17,8 @@ use core_rs::constants::{DEFAULT_STAGE, DT, VIEW_LEFT};
 use core_rs::TABLES;
 use render_rs::{
     render_frame, Canvas, GlyphCache, ModalOverlay, SceneContent, SceneFrame, SpriteStore,
-    TownView, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, RENDER_HEIGHT, RENDER_WIDTH,
-    VIEW_TO_RENDER_SCALE,
+    SystemMenuState, TownView, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, RENDER_HEIGHT,
+    RENDER_WIDTH, VIEW_TO_RENDER_SCALE,
 };
 use session::{GameSession, ScreenMode, SessionEffect, SessionKey};
 use softbuffer::{Context, Surface};
@@ -261,10 +261,8 @@ impl AppState {
                 SessionEffect::SyncAmbient(mode) => self.audio.sync_ambient(mode),
                 SessionEffect::ToggleFullscreen => self.toggle_fullscreen(),
                 SessionEffect::ToggleMute => self.audio.toggle_mute(),
-                SessionEffect::ToggleMusic => {
-                    let on = self.audio.toggle_music();
-                    self.session.set_music_hint(on);
-                }
+                SessionEffect::SetBgmEnabled(enabled) => self.audio.set_bgm_enabled(enabled),
+                SessionEffect::SetSfxEnabled(enabled) => self.audio.set_sfx_enabled(enabled),
             }
         }
     }
@@ -344,10 +342,15 @@ impl AppState {
                 overlay: ModalOverlay {
                     progress_panel: s.progress_panel,
                     bag_tab: s.bag_tab,
+                    mail_selected: s.mail_selected,
                     confirm_repair_all: s.confirm_repair_all,
                     loadout_open: s.loadout_open,
                     loadout_slot: s.loadout_slot,
                     town_map_open: s.town_map_open,
+                    system_menu: SystemMenuState {
+                        bgm_enabled: s.bgm_enabled,
+                        sfx_enabled: s.sfx_enabled,
+                    },
                     hint: s.active_hint.as_ref().map(|(t, _)| t.as_str()),
                     hover_view,
                     drag_payload: s.drag_payload.as_ref(),

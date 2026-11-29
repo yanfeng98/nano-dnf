@@ -521,6 +521,34 @@ pub const STAGE_UNLOCK_CHAIN: [&str; 8] = [
 pub const PLAYABLE_STAGES: [&str; 3] = ["mirkwood", "mirkwooddeep", "sunderland"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailItem {
+    pub id: String,
+    pub sender: String,
+    pub subject: String,
+    pub body: String,
+    #[serde(default)]
+    pub gold: u32,
+    #[serde(default)]
+    pub items: Vec<(String, u32)>,
+    #[serde(default)]
+    pub read: bool,
+    #[serde(default)]
+    pub claimed: bool,
+}
+
+impl MailItem {
+    pub fn has_unclaimed_attachment(&self) -> bool {
+        !self.claimed && (self.gold > 0 || self.items.iter().any(|(_, cnt)| *cnt > 0))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailClaimResult {
+    pub gold: u32,
+    pub items: Vec<(String, u32)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgressProfile {
     pub version: u32,
     pub gold: u32,
@@ -535,6 +563,9 @@ pub struct ProgressProfile {
     /// Missing entries default to the equipped item's `max_durability` for legacy save compatibility.
     #[serde(default)]
     pub durability: IndexMap<String, u32>,
+    /// Persistent single-player mailbox entries.
+    #[serde(default)]
+    pub mails: Vec<MailItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -593,6 +624,17 @@ pub fn defaults() -> ProgressProfile {
         );
     }
 
+    let mails = vec![MailItem {
+        id: "welcome_seria_supply".to_string(),
+        sender: "赛丽亚".to_string(),
+        subject: "冒险家欢迎补给".to_string(),
+        body: "欢迎来到赫顿玛尔！这里为你准备了一点旅途补给，请及时领取。".to_string(),
+        gold: 300,
+        items: vec![("hpPotion".to_string(), 3), ("mpPotion".to_string(), 3)],
+        read: false,
+        claimed: false,
+    }];
+
     ProgressProfile {
         version: VERSION,
         gold: 0,
@@ -602,6 +644,7 @@ pub fn defaults() -> ProgressProfile {
         cleared: Vec::new(),
         stage_difficulties: IndexMap::new(),
         durability: IndexMap::new(),
+        mails,
     }
 }
 
@@ -703,6 +746,17 @@ pub fn normalize(raw: Option<&serde_json::Value>) -> ProgressProfile {
                 *entry = (*entry).min(spec.max_durability);
             }
         }
+    }
+    if let Some(raw_mails) = obj.get("mails").and_then(|v| v.as_array()) {
+        let mut parsed = Vec::with_capacity(raw_mails.len());
+        for entry in raw_mails {
+            if let Ok(mut mail) = serde_json::from_value::<MailItem>(entry.clone()) {
+                mail.items
+                    .retain(|(id, cnt)| *cnt > 0 && item_spec(id).is_some());
+                parsed.push(mail);
+            }
+        }
+        out.mails = parsed;
     }
     out.version = VERSION;
     out
@@ -1150,6 +1204,53 @@ pub fn try_sell_item(profile: &mut ProgressProfile, id: &str) -> Result<u32, Sel
     Ok(sell_price)
 }
 
+pub fn mark_mail_read(profile: &mut ProgressProfile, idx: usize) -> bool {
+    let Some(mail) = profile.mails.get_mut(idx) else {
+        return false;
+    };
+    if mail.read {
+        return false;
+    }
+    mail.read = true;
+    true
+}
+
+pub fn claim_mail_attachment(profile: &mut ProgressProfile, idx: usize) -> Option<MailClaimResult> {
+    let mail = profile.mails.get(idx)?;
+    if !mail.has_unclaimed_attachment() {
+        return None;
+    }
+    let gold = mail.gold;
+    let items: Vec<(String, u32)> = mail
+        .items
+        .iter()
+        .filter(|(id, cnt)| *cnt > 0 && item_spec(id).is_some())
+        .cloned()
+        .collect();
+    if gold > 0 {
+        add_gold(profile, i64::from(gold));
+    }
+    for (id, cnt) in &items {
+        add_item(profile, id, *cnt);
+    }
+    if let Some(mail) = profile.mails.get_mut(idx) {
+        mail.claimed = true;
+        mail.read = true;
+    }
+    Some(MailClaimResult { gold, items })
+}
+
+pub fn delete_mail(profile: &mut ProgressProfile, idx: usize) -> bool {
+    let Some(mail) = profile.mails.get(idx) else {
+        return false;
+    };
+    if !mail.read || mail.has_unclaimed_attachment() {
+        return false;
+    }
+    profile.mails.remove(idx);
+    true
+}
+
 pub fn sell_item(profile: &mut ProgressProfile, id: &str) -> Option<u32> {
     try_sell_item(profile, id).ok()
 }
@@ -1577,5 +1678,75 @@ mod tests {
         assert_eq!(sell_item(&mut p, "frostCrystal"), None);
         assert_eq!(p.items.get("frostCrystal").copied(), Some(2));
         assert_eq!(p.gold, gold_before);
+    }
+
+    #[test]
+    fn test_mail_defaults_migration_claim_and_delete_lifecycle() {
+        // 1. New save has 1 welcome supply mail from 赛丽亚 with gold + HP/MP potions
+        let mut p = defaults();
+        assert_eq!(p.mails.len(), 1);
+        let welcome = &p.mails[0];
+        assert_eq!(welcome.sender, "赛丽亚");
+        assert_eq!(welcome.subject, "冒险家欢迎补给");
+        assert!(!welcome.read);
+        assert!(!welcome.claimed);
+        assert!(welcome.has_unclaimed_attachment());
+        assert!(welcome.gold > 0);
+        assert!(!welcome.items.is_empty());
+
+        // 2. Cannot delete unread mail or mail with unclaimed attachment
+        assert!(!delete_mail(&mut p, 0));
+        assert!(mark_mail_read(&mut p, 0));
+        assert!(!mark_mail_read(&mut p, 0), "second mark_read is a no-op");
+        assert!(p.mails[0].read);
+        assert!(
+            !delete_mail(&mut p, 0),
+            "cannot delete mail while attachment is unclaimed"
+        );
+
+        // 3. Claiming attachment adds gold + items to bag and prevents double-claim
+        let gold_before = p.gold;
+        let hp_before = consumable_count(&p, "hpPotion");
+        let mp_before = consumable_count(&p, "mpPotion");
+        let expected_gold = p.mails[0].gold;
+        let claimed = claim_mail_attachment(&mut p, 0).expect("claim welcome mail");
+        assert_eq!(claimed.gold, expected_gold);
+        assert_eq!(p.gold, gold_before + expected_gold);
+        assert!(consumable_count(&p, "hpPotion") > hp_before);
+        assert!(consumable_count(&p, "mpPotion") > mp_before);
+        assert!(p.mails[0].claimed);
+        assert!(!p.mails[0].has_unclaimed_attachment());
+        assert_eq!(
+            claim_mail_attachment(&mut p, 0),
+            None,
+            "double-claim must be prevented"
+        );
+        assert_eq!(p.gold, gold_before + expected_gold);
+
+        // 4. Read + claimed mail can now be deleted, and empty mailbox persists across serialize/deserialize
+        assert!(delete_mail(&mut p, 0));
+        assert!(p.mails.is_empty());
+        assert!(!delete_mail(&mut p, 0));
+        let json = serialize(&p);
+        let reloaded = deserialize(&json);
+        assert!(
+            reloaded.mails.is_empty(),
+            "deleted empty mailbox must stay empty after reload"
+        );
+        assert_eq!(reloaded.gold, p.gold);
+
+        // 5. Legacy save without `mails` field smoothly migrates without losing existing data
+        let legacy_json =
+            r#"{"version":1,"gold":777,"items":{"hpPotion":9},"cleared":["mirkwood"]}"#;
+        let migrated = deserialize(legacy_json);
+        assert_eq!(migrated.gold, 777);
+        assert_eq!(consumable_count(&migrated, "hpPotion"), 9);
+        assert_eq!(migrated.cleared, vec!["mirkwood".to_string()]);
+        assert_eq!(
+            migrated.mails.len(),
+            1,
+            "legacy save without mails field receives default welcome mail"
+        );
+        assert_eq!(migrated.mails[0].subject, "冒险家欢迎补给");
     }
 }

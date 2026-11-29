@@ -26,9 +26,10 @@ use progress_rs::{
 };
 use records_rs::{record_for_difficulty, RecordStore, RunInput};
 use render_rs::{
-    hit_test_consumable_slot, hit_test_continue, hit_test_loadout_panel, hit_test_minimap,
-    hit_test_progress_panel_with_state, hit_test_region_select, hit_test_reward_card,
-    ContinueAction, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction,
+    hit_test_consumable_slot, hit_test_continue, hit_test_hud_bottom_button,
+    hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel_with_state,
+    hit_test_region_select, hit_test_reward_card, ContinueAction, HudBottomButton, MapMode,
+    PanelAction, ProgressPanelKind, RegionSelectAction,
 };
 use reward_rs::{
     create as create_reward, pick as pick_reward, step as step_reward, take_prize, RewardState,
@@ -100,7 +101,8 @@ pub enum SessionEffect {
     SyncAmbient(AmbientMode),
     ToggleFullscreen,
     ToggleMute,
-    ToggleMusic,
+    SetBgmEnabled(bool),
+    SetSfxEnabled(bool),
 }
 
 pub fn is_fullscreen_toggle(key: SessionKey, held_keys: &HashSet<SessionKey>) -> bool {
@@ -124,7 +126,10 @@ pub struct GameSession {
     pub town_map_open: bool,
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
+    pub mail_selected: usize,
     pub confirm_repair_all: bool,
+    pub bgm_enabled: bool,
+    pub sfx_enabled: bool,
     pub map_mode: MapMode,
     pub region_selected: String,
     pub region_difficulty: StageDifficulty,
@@ -173,7 +178,10 @@ impl GameSession {
             town_map_open: false,
             progress_panel: ProgressPanelKind::None,
             bag_tab: 0,
+            mail_selected: 0,
             confirm_repair_all: false,
+            bgm_enabled: true,
+            sfx_enabled: true,
             map_mode: MapMode::Radar,
             region_selected: DEFAULT_STAGE.to_string(),
             region_difficulty: StageDifficulty::Normal,
@@ -222,11 +230,34 @@ impl GameSession {
         ));
     }
 
+    fn toggle_bgm(&mut self, effects: &mut Vec<SessionEffect>) {
+        self.bgm_enabled = !self.bgm_enabled;
+        self.set_music_hint(self.bgm_enabled);
+        effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
+    }
+
     /// Handle left mouse button press in `render_rs` view coordinates `(ax, ay)`.
     pub fn on_mouse_down(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
         self.drag_payload = None;
         self.drag_origin = (ax, ay);
+
+        let bottom_hud_btn = match self.mode {
+            ScreenMode::Town => hit_test_hud_bottom_button(f64::from(ax), f64::from(ay)),
+            ScreenMode::Playing
+                if !self.show_help
+                    && !self.state.defeat
+                    && (!self.state.victory || self.state.post_clear) =>
+            {
+                hit_test_hud_bottom_button(f64::from(ax), f64::from(ay))
+                    .filter(|btn| !self.paused || *btn == HudBottomButton::SystemMenu)
+            }
+            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region => None,
+        };
+        if let Some(btn) = bottom_hud_btn {
+            self.handle_hud_bottom_button(btn, &mut effects);
+            return effects;
+        }
 
         if self.loadout_open {
             if let Some(skill_idx) = render_rs::hit_test_loadout_library(ax, ay) {
@@ -327,6 +358,7 @@ impl GameSession {
                     self.test_mode = !self.test_mode;
                     return effects;
                 }
+                self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
                 self.mode = ScreenMode::Town;
             }
@@ -399,13 +431,15 @@ impl GameSession {
                 }
             }
             ScreenMode::Town => {
-                if self.town_map_open {
-                    self.town_map_open = false;
-                } else if render_rs::hit_test_town_map_button(ax, ay) {
-                    self.loadout_open = false;
-                    self.progress_panel = ProgressPanelKind::None;
-                    self.confirm_repair_all = false;
-                    self.town_map_open = true;
+                if render_rs::hit_test_town_map_button(ax, ay) {
+                    if self.town_map_open {
+                        self.town_map_open = false;
+                    } else {
+                        self.loadout_open = false;
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.confirm_repair_all = false;
+                        self.town_map_open = true;
+                    }
                 }
             }
         }
@@ -550,12 +584,13 @@ impl GameSession {
             return effects;
         }
         if key == SessionKey::F2 {
-            effects.push(SessionEffect::ToggleMusic);
+            self.toggle_bgm(&mut effects);
             return effects;
         }
 
         match self.mode {
             ScreenMode::Title => {
+                self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
                 self.mode = ScreenMode::Town;
             }
@@ -592,6 +627,9 @@ impl GameSession {
                             }
                             Some(TownNpcAction::Bag) => {
                                 self.progress_panel = ProgressPanelKind::Bag;
+                            }
+                            Some(TownNpcAction::Mail) => {
+                                self.open_mail_panel(&mut effects);
                             }
                             Some(TownNpcAction::Region) => {
                                 self.mode = ScreenMode::Region;
@@ -751,10 +789,7 @@ impl GameSession {
                         self.active_hint = None;
                     }
                 }
-                if self.loadout_open
-                    || self.progress_panel != ProgressPanelKind::None
-                    || self.town_map_open
-                {
+                if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
                     self.town.moving = false;
                     self.town.walk = 0.0;
                     return effects;
@@ -765,6 +800,7 @@ impl GameSession {
                     - i32::from(self.held_keys.contains(&SessionKey::ArrowDown));
                 match step_town_motion(&mut self.town, dx, dz, dt) {
                     TownStepEvent::OpenRegion => {
+                        self.town_map_open = false;
                         self.mode = ScreenMode::Region;
                     }
                     TownStepEvent::BlockedUnopened(msg) => {
@@ -786,7 +822,7 @@ impl GameSession {
                     let inp = self.current_input();
                     step_core(&mut self.state, &inp, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
-                    if !sounds.is_empty() {
+                    if self.sfx_enabled && !sounds.is_empty() {
                         effects.push(SessionEffect::PlaySounds(sounds));
                     }
 
@@ -1010,11 +1046,7 @@ impl GameSession {
     }
 
     fn restore_player_on_town_return(&mut self) {
-        self.state.player.hp = self.state.player.max_hp;
-        self.state.player.mp = self.state.player.max_mp;
-        self.state.player.dead = false;
-        self.state.player.freeze_timer = 0.0;
-        self.state.player.buffs.clear();
+        self.state.player.reset_for_town_return();
         self.state.defeat = false;
     }
 
@@ -1034,6 +1066,49 @@ impl GameSession {
         self.town_map_open = false;
         self.confirm_repair_all = false;
         self.loadout_open = !self.loadout_open;
+    }
+
+    fn open_mail_panel(&mut self, effects: &mut Vec<SessionEffect>) {
+        self.loadout_open = false;
+        self.town_map_open = false;
+        self.confirm_repair_all = false;
+        self.progress_panel = ProgressPanelKind::Mail;
+        if self.mail_selected >= self.progress.mails.len() {
+            self.mail_selected = 0;
+        }
+        if progress_rs::mark_mail_read(&mut self.progress, self.mail_selected) {
+            effects.push(SessionEffect::Save);
+        }
+    }
+
+    fn handle_hud_bottom_button(
+        &mut self,
+        button: HudBottomButton,
+        effects: &mut Vec<SessionEffect>,
+    ) {
+        match button {
+            HudBottomButton::Bag => self.toggle_progress_panel(ProgressPanelKind::Bag),
+            HudBottomButton::Skill => self.toggle_loadout_panel(),
+            HudBottomButton::Quest => self.toggle_progress_panel(ProgressPanelKind::Quest),
+            HudBottomButton::CharacterInfo => self.toggle_progress_panel(ProgressPanelKind::Equip),
+            HudBottomButton::CashShop => {
+                self.active_hint = Some(("单机版暂不开放商城".to_string(), 2.2));
+            }
+            HudBottomButton::Mail => {
+                if self.mode == ScreenMode::Town {
+                    if self.progress_panel == ProgressPanelKind::Mail {
+                        self.progress_panel = ProgressPanelKind::None;
+                    } else {
+                        self.open_mail_panel(effects);
+                    }
+                } else {
+                    self.active_hint = Some(("返回城镇后可查看邮件".to_string(), 2.2));
+                }
+            }
+            HudBottomButton::SystemMenu => {
+                self.toggle_progress_panel(ProgressPanelKind::SystemMenu);
+            }
+        }
     }
 
     fn apply_panel_action(&mut self, action: PanelAction, effects: &mut Vec<SessionEffect>) {
@@ -1172,6 +1247,77 @@ impl GameSession {
                 }
             }
             PanelAction::CycleLoadoutSkill(delta) => self.cycle_loadout_skill(delta, effects),
+            PanelAction::ToggleBgm => self.toggle_bgm(effects),
+            PanelAction::ToggleSfx => {
+                self.sfx_enabled = !self.sfx_enabled;
+                self.active_hint = Some((
+                    if self.sfx_enabled {
+                        "游戏音效: 开启".to_string()
+                    } else {
+                        "游戏音效: 关闭".to_string()
+                    },
+                    2.0,
+                ));
+                effects.push(SessionEffect::SetSfxEnabled(self.sfx_enabled));
+            }
+            PanelAction::ReturnToTitle => {
+                self.progress_panel = ProgressPanelKind::None;
+                self.loadout_open = false;
+                self.town_map_open = false;
+                self.confirm_repair_all = false;
+                self.paused = false;
+                self.show_help = false;
+                self.reward = None;
+                self.drag_payload = None;
+                self.held_keys.clear();
+                self.restore_player_on_town_return();
+                self.mode = ScreenMode::Title;
+            }
+            PanelAction::SelectMail(idx) => {
+                if idx < self.progress.mails.len() {
+                    self.mail_selected = idx;
+                    if progress_rs::mark_mail_read(&mut self.progress, idx) {
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
+            PanelAction::ClaimMailAttachment => {
+                if let Some(claimed) =
+                    progress_rs::claim_mail_attachment(&mut self.progress, self.mail_selected)
+                {
+                    let mut parts = Vec::new();
+                    if claimed.gold > 0 {
+                        parts.push(format!("{} 金币", claimed.gold));
+                    }
+                    for (id, cnt) in &claimed.items {
+                        let name = progress_rs::item_spec(id).map(|s| s.name).unwrap_or(id);
+                        parts.push(format!("{name} x{cnt}"));
+                    }
+                    self.active_hint = Some((format!("已领取邮件附件：{}", parts.join("、")), 2.6));
+                    effects.push(SessionEffect::Save);
+                } else if !self.progress.mails.is_empty() {
+                    self.active_hint = Some(("该邮件没有可领取的附件".to_string(), 2.0));
+                }
+            }
+            PanelAction::DeleteSelectedMail => {
+                if progress_rs::delete_mail(&mut self.progress, self.mail_selected) {
+                    if self.mail_selected >= self.progress.mails.len() {
+                        self.mail_selected = self.progress.mails.len().saturating_sub(1);
+                    }
+                    if !self.progress.mails.is_empty() {
+                        let _ = progress_rs::mark_mail_read(&mut self.progress, self.mail_selected);
+                    }
+                    self.active_hint = Some(("已删除邮件".to_string(), 1.8));
+                    effects.push(SessionEffect::Save);
+                } else if self
+                    .progress
+                    .mails
+                    .get(self.mail_selected)
+                    .is_some_and(|m| m.has_unclaimed_attachment())
+                {
+                    self.active_hint = Some(("请先领取附件后再删除邮件".to_string(), 2.2));
+                }
+            }
         }
     }
 
@@ -1238,6 +1384,9 @@ impl GameSession {
     }
 
     fn push_reward_open_sfx(&self, effects: &mut Vec<SessionEffect>) {
+        if !self.sfx_enabled {
+            return;
+        }
         effects.push(SessionEffect::PlaySounds(vec![SoundEvent {
             kind: "rewardOpen".to_string(),
             x: self.state.player.x,
@@ -1598,7 +1747,7 @@ mod tests {
     }
 
     #[test]
-    fn test_k_opens_loadout_town_map_locks_movement_and_return_heals_full() {
+    fn test_k_opens_loadout_town_map_allows_movement_and_return_heals_full() {
         let mut session = GameSession::default_headless();
         session.mode = ScreenMode::Town;
 
@@ -1608,16 +1757,22 @@ mod tests {
         let _ = session.on_key(SessionKey::KeyK, true);
         assert!(session.loadout_open, "K must open skill loadout panel");
 
-        // Opening town map (N) closes loadout and locks town movement
+        // Opening town map (N) closes loadout and allows town walking
         let _ = session.on_key(SessionKey::KeyN, true);
         assert!(session.town_map_open);
         assert!(!session.loadout_open);
         let start_x = session.town.x;
         let _ = session.on_key(SessionKey::ArrowRight, true);
         let _ = session.tick(0.2);
-        assert_eq!(
-            session.town.x, start_x,
-            "town map open must strictly block town movement"
+        assert!(
+            session.town.x > start_x,
+            "town map open must allow town walking (expected x > {start_x}, got {})",
+            session.town.x
+        );
+        assert!(session.town.moving);
+        assert!(
+            session.town_map_open,
+            "walking in town must keep town map open"
         );
         let _ = session.on_key(SessionKey::ArrowRight, false);
 
@@ -2363,6 +2518,154 @@ mod tests {
     }
 
     #[test]
+    fn test_town_map_allows_cross_zone_transitions_and_auto_closes_on_region_select() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+
+        let walk_until =
+            |s: &mut GameSession, key: SessionKey, pred: &dyn Fn(&GameSession) -> bool| {
+                let _ = s.on_key(key, true);
+                for _ in 0..240 {
+                    let _ = s.tick(0.05);
+                    if pred(s) {
+                        break;
+                    }
+                }
+                let _ = s.on_key(key, false);
+                // Finish any in-flight doorway fade so subsequent movement is immediate
+                for _ in 0..20 {
+                    let _ = s.tick(0.05);
+                }
+            };
+
+        // 1. SeriaRoom -> Alley (walk south through Seria's door)
+        assert_eq!(s.town.zone, TownZone::SeriaRoom);
+        walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::Alley
+        });
+        assert_eq!(s.town.zone, TownZone::Alley);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after SeriaRoom -> Alley transition"
+        );
+
+        // 2. Alley -> Plaza (walk west to Alley south arch, then south)
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.x <= core_rs::town::ALLEY_SOUTH_ARCH_X + 10.0
+        });
+        walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Alley -> Plaza transition"
+        );
+
+        // 3. Plaza -> WestCoast (walk east from near east exit)
+        s.town.x = s.town.zone.max_x() - 60.0;
+        walk_until(&mut s, SessionKey::ArrowRight, &|s| {
+            s.town.zone == TownZone::WestCoast
+        });
+        assert_eq!(s.town.zone, TownZone::WestCoast);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Plaza -> WestCoast transition"
+        );
+
+        // 4. WestCoast -> Plaza (walk west from near west exit)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after WestCoast -> Plaza transition"
+        );
+
+        // 5. Plaza -> WestBridge (walk west from near west exit)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.town.zone == TownZone::WestBridge
+        });
+        assert_eq!(s.town.zone, TownZone::WestBridge);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Plaza -> WestBridge transition"
+        );
+
+        // 6. WestBridge far-west -> Region Select (must auto-close town map)
+        s.town.x = s.town.zone.min_x() + 60.0;
+        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
+            s.mode == ScreenMode::Region
+        });
+        assert_eq!(s.mode, ScreenMode::Region);
+        assert!(
+            !s.town_map_open,
+            "entering Region Select from WestBridge must auto-close town map"
+        );
+    }
+
+    #[test]
+    fn test_town_map_blank_click_does_not_close_and_explicit_controls_close() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        let btn_ax = core_rs::constants::VIEW_LEFT as f32 + 742.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let btn_ay = 26.0 / render_rs::VIEW_TO_RENDER_SCALE;
+        let blank_spots = [
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 400.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                300.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 120.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                220.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+            (
+                core_rs::constants::VIEW_LEFT as f32 + 620.0 / render_rs::VIEW_TO_RENDER_SCALE,
+                420.0 / render_rs::VIEW_TO_RENDER_SCALE,
+            ),
+        ];
+
+        // Open via top-right button -> blank clicks do NOT close -> top-right button closes
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(s.town_map_open);
+        for (bx, by) in blank_spots {
+            let _ = s.on_mouse_down(bx, by);
+            assert!(
+                s.town_map_open,
+                "clicking blank town map area ({bx:.1},{by:.1}) must NOT close town map"
+            );
+        }
+        let _ = s.on_mouse_down(btn_ax, btn_ay);
+        assert!(
+            !s.town_map_open,
+            "clicking top-right 城镇地图(N) button must close town map"
+        );
+
+        // Open via N -> blank click does NOT close -> N closes
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_mouse_down(blank_spots[0].0, blank_spots[0].1);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(!s.town_map_open, "pressing N must close town map");
+
+        // Open via N -> blank click does NOT close -> Esc closes
+        let _ = s.on_key(SessionKey::KeyN, true);
+        assert!(s.town_map_open);
+        let _ = s.on_mouse_down(blank_spots[1].0, blank_spots[1].1);
+        assert!(s.town_map_open);
+        let _ = s.on_key(SessionKey::Escape, true);
+        assert!(!s.town_map_open, "pressing Esc must close town map");
+        assert_eq!(s.mode, ScreenMode::Town);
+    }
+
+    #[test]
     fn test_inventory_drag_equip_unequip_and_safe_outside_drop() {
         let mut s = GameSession::default_headless();
         s.mode = ScreenMode::Town;
@@ -2557,5 +2860,625 @@ mod tests {
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(shop_drop_x, shop_drop_y);
         assert_eq!(s.progress.items.get("material").copied(), Some(2));
+    }
+
+    fn seed_active_combat_cooldowns_and_gauges(session: &mut GameSession) {
+        // Trigger real consumable cooldown on slot 0 (HP potion) via headless input
+        session.state.player.hp = session.state.player.max_hp * 0.5;
+        let _ = session.on_key(SessionKey::Digit1, true);
+        let _ = session.on_key(SessionKey::Digit1, false);
+        assert!(
+            session.state.player.consumable_cooldowns[0] > 0.0,
+            "using HP potion in dungeon must start consumable slot 0 cooldown"
+        );
+        // Also populate additional consumable slots, skill cooldowns, and combat gauges
+        session.state.player.consumable_cooldowns[1] = 2.5;
+        session.state.player.consumable_cooldowns[5] = 4.0;
+        for cd in session.state.player.skill_cooldowns.values_mut() {
+            *cd = 6.5;
+        }
+        session.state.player.hellbenter_tier = 4;
+        session.state.player.hellbenter_charge = 3;
+        session.state.player.stance_drain_timer = 1.25;
+        session.state.player.buff_icon_timer = 9.0;
+        session.state.player.buff_icon_id = Some("frenzy".to_string());
+        session
+            .state
+            .player
+            .buffs
+            .insert("frenzy".to_string(), 15.0);
+        session.state.player.freeze_timer = 2.0;
+    }
+
+    fn assert_all_cooldowns_and_combat_gauges_cleared(session: &GameSession, ctx: &str) {
+        assert!(
+            !session.state.player.skill_cooldowns.is_empty(),
+            "{ctx}: skill_cooldowns map should retain castable skill entries"
+        );
+        for (skill_id, &cd) in &session.state.player.skill_cooldowns {
+            assert_eq!(
+                cd, 0.0,
+                "{ctx}: skill cooldown for `{skill_id}` must reset to 0.0, got {cd}"
+            );
+        }
+        assert_eq!(
+            session.state.player.consumable_cooldowns, [0.0; 6],
+            "{ctx}: all 6 consumable cooldown slots must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.hellbenter_tier, 0,
+            "{ctx}: hellbenter_tier must reset to 0"
+        );
+        assert_eq!(
+            session.state.player.hellbenter_charge, 0,
+            "{ctx}: hellbenter_charge must reset to 0"
+        );
+        assert_eq!(
+            session.state.player.stance_drain_timer, 0.0,
+            "{ctx}: stance_drain_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.buff_icon_timer, 0.0,
+            "{ctx}: buff_icon_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.buff_icon_id, None,
+            "{ctx}: buff_icon_id must reset to None"
+        );
+        assert!(
+            session.state.player.buffs.is_empty(),
+            "{ctx}: active buffs must be cleared"
+        );
+        assert_eq!(
+            session.state.player.freeze_timer, 0.0,
+            "{ctx}: freeze_timer must reset to 0.0"
+        );
+    }
+
+    #[test]
+    fn test_f4_return_to_town_clears_all_cooldowns_and_combat_gauges() {
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 123);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+
+        let _ = session.on_key(SessionKey::F4, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "F4 return to town");
+    }
+
+    #[test]
+    fn test_post_clear_continue_return_town_region_return_and_retry_clear_cooldowns() {
+        // 1. Post-clear Continue menu -> ReturnTown (mouse click)
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 321);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 145.0);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Continue ReturnTown");
+
+        // 2. Post-clear Continue menu -> SelectStage -> Region Select -> Escape
+        session.restart_run("mirkwood", 322);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 110.0);
+        assert_eq!(session.mode, ScreenMode::Region);
+        let _ = session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Region Select Escape");
+
+        // 3. Post-clear Continue menu -> SelectStage -> Region Select -> ReturnTown button click
+        session.restart_run("mirkwood", 323);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 110.0);
+        assert_eq!(session.mode, ScreenMode::Region);
+        let (rx, ry) = crate::render_to_view_coords(600.0, 530.0);
+        assert_eq!(
+            hit_test_region_select(&session.region_selected, rx, ry),
+            Some(RegionSelectAction::ReturnTown)
+        );
+        let _ = session.on_mouse_down(rx, ry);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Region Select ReturnTown click");
+
+        // 4. Post-clear Continue menu -> Retry ("再次挑战")
+        session.restart_run("mirkwood", 324);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 75.0);
+        assert_eq!(session.mode, ScreenMode::Playing);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Continue Retry");
+    }
+
+    #[test]
+    fn test_real_skill_and_consumable_cast_then_town_return_hud_has_no_cooldown_overlay() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let sprites = render_rs::SpriteStore::load_from_root(&root);
+        let mut fonts = render_rs::GlyphCache::new(None);
+
+        let render_town_pixmap = |session: &GameSession, fonts: &mut render_rs::GlyphCache| {
+            let mut pix = tiny_skia::Pixmap::new(render_rs::RENDER_WIDTH, render_rs::RENDER_HEIGHT)
+                .expect("800x600");
+            let mut c = render_rs::Canvas::new(&mut pix, fonts);
+            let pname = session
+                .state
+                .player
+                .name
+                .as_deref()
+                .unwrap_or(&session.player_name);
+            let frame = render_rs::SceneFrame {
+                scene: render_rs::SceneContent::Town {
+                    view: render_rs::TownView {
+                        zone: session.town.zone,
+                        player_x: session.town.x,
+                        player_z: session.town.z,
+                        facing: session.town.facing,
+                        camera_x: session.town.camera_x,
+                        time: session.town_time,
+                        moving: session.town.moving,
+                        walk: session.town.walk,
+                        player_level: session.state.player.level.max(1),
+                        player_name: pname,
+                        zone_fade_alpha: session.town.zone_fade_alpha(),
+                        title_alpha: session.town.title_alpha(),
+                    },
+                    state: &session.state,
+                },
+                progress: &session.progress,
+                records: &session.records,
+                loadout: &session.loadout,
+                map_mode: session.map_mode,
+                region_selected: &session.region_selected,
+                overlay: render_rs::ModalOverlay {
+                    progress_panel: session.progress_panel,
+                    bag_tab: session.bag_tab,
+                    mail_selected: session.mail_selected,
+                    confirm_repair_all: session.confirm_repair_all,
+                    loadout_open: session.loadout_open,
+                    loadout_slot: session.loadout_slot,
+                    town_map_open: session.town_map_open,
+                    system_menu: render_rs::SystemMenuState {
+                        bgm_enabled: session.bgm_enabled,
+                        sfx_enabled: session.sfx_enabled,
+                    },
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_rs::render_frame(&mut c, &sprites, &frame);
+            pix
+        };
+
+        // Baseline clean town session at exact same town pose
+        let mut baseline = GameSession::default_headless();
+        baseline.town = TownMotion::return_from_dungeon();
+        baseline.mode = ScreenMode::Town;
+        baseline.town_time = 0.0;
+
+        // Dungeon session: cast a real skill (slot A) + use consumable (slot 1)
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 555);
+        // Step past room entry transition so input is active
+        for _ in 0..30 {
+            let _ = session.tick(DT);
+        }
+        let first_skill = session.loadout[0]
+            .clone()
+            .expect("slot 0 must have a bound skill");
+        let _ = session.on_key(SessionKey::KeyA, true);
+        let _ = session.tick(DT);
+        let _ = session.on_key(SessionKey::KeyA, false);
+        for _ in 0..10 {
+            let _ = session.tick(DT);
+        }
+        assert!(
+            session
+                .state
+                .player
+                .skill_cooldowns
+                .get(&first_skill)
+                .copied()
+                .unwrap_or(0.0)
+                > 0.0,
+            "casting `{first_skill}` via KeyA must put it on cooldown"
+        );
+        session.state.player.hp = session.state.player.max_hp * 0.5;
+        let _ = session.on_key(SessionKey::Digit1, true);
+        let _ = session.on_key(SessionKey::Digit1, false);
+        assert!(
+            session.state.player.consumable_cooldowns[0] > 0.0,
+            "using HP potion via Digit1 must put consumable slot 0 on cooldown"
+        );
+        // Match baseline consumable stack count so HUD badges are identical
+        baseline.progress = session.progress.clone();
+        baseline.state.player.level = session.state.player.level;
+
+        // Return to town via F4
+        let _ = session.on_key(SessionKey::F4, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        session.town_time = 0.0;
+
+        let pix_clean = render_town_pixmap(&baseline, &mut fonts);
+        let pix_after_return = render_town_pixmap(&session, &mut fonts);
+
+        // Compare pixels inside both skill slot 0 and consumable slot 0: must match clean town 1:1
+        let check_slot_identical = |rect: [f32; 4], label: &str| {
+            let x0 = rect[0].floor() as u32;
+            let y0 = rect[1].floor() as u32;
+            let x1 = (rect[0] + rect[2]).ceil() as u32;
+            let y1 = (rect[1] + rect[3]).ceil() as u32;
+            let mut diff_pixels = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let idx = ((py * render_rs::RENDER_WIDTH + px) * 4) as usize;
+                    if pix_clean.data()[idx..idx + 4] != pix_after_return.data()[idx..idx + 4] {
+                        diff_pixels += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                diff_pixels, 0,
+                "{label} must have zero cooldown overlay or countdown text pixels in town (diff={diff_pixels})"
+            );
+        };
+
+        check_slot_identical(render_rs::hud_classic::SKILL_SLOT_RECTS[0], "skill slot 0");
+        check_slot_identical(
+            render_rs::hud_classic::CONSUMABLE_SLOT_RECTS[0],
+            "consumable slot 0",
+        );
+    }
+
+    #[test]
+    fn test_bottom_hud_buttons_toggle_panels_in_town_and_dungeon() {
+        let pt = |nx: f32, ny: f32| -> (f32, f32) {
+            (
+                render_rs::hud_classic::native_x(nx),
+                render_rs::hud_classic::native_y(ny),
+            )
+        };
+        let bag_pt = pt(430.0, 555.0);
+        let skill_pt = pt(370.0, 555.0);
+        let quest_text_pt = pt(528.0, 542.0);
+        let quest_orange_pt = pt(624.0, 542.0);
+        let char_info_pt = pt(358.0, 585.0);
+        let cash_shop_pt = pt(400.0, 544.0);
+        let mail_pt = pt(696.0, 521.0);
+        let sys_menu_pt = pt(442.0, 585.0);
+
+        // --- Town mode ---
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Bag toggle
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Skill toggle
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(!s.loadout_open);
+
+        // Quest toggle via "任务" text + Esc close
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Quest toggle via orange quest-tracker icon
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // CharacterInfo toggle
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Mutual exclusion across panels
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert!(!s.loadout_open);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Clicking any panel button while town_map_open is true closes town_map_open
+        for (btn, expected_panel, expected_loadout) in [
+            (bag_pt, ProgressPanelKind::Bag, false),
+            (skill_pt, ProgressPanelKind::None, true),
+            (quest_orange_pt, ProgressPanelKind::Quest, false),
+            (char_info_pt, ProgressPanelKind::Equip, false),
+        ] {
+            s.progress_panel = ProgressPanelKind::None;
+            s.loadout_open = false;
+            s.town_map_open = true;
+            s.on_mouse_down(btn.0, btn.1);
+            assert!(
+                !s.town_map_open,
+                "town_map_open must close when clicking bottom HUD panel button"
+            );
+            assert_eq!(s.progress_panel, expected_panel);
+            assert_eq!(s.loadout_open, expected_loadout);
+        }
+
+        // CashShop pushes non-intrusive offline notice without opening any modal
+        s.progress_panel = ProgressPanelKind::None;
+        s.loadout_open = false;
+        s.active_hint = None;
+        s.on_mouse_down(cash_shop_pt.0, cash_shop_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("单机版暂不开放商城")),
+            "expected offline cash-shop notice, got {:?}",
+            s.active_hint
+        );
+
+        // Mail toggles Mail panel in Town; SystemMenu gear toggles SystemMenu
+        s.on_mouse_down(mail_pt.0, mail_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+        assert!(!s.loadout_open);
+        s.on_mouse_down(mail_pt.0, mail_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        assert!(!s.loadout_open);
+        s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // --- Playing (Dungeon) mode ---
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(!s.loadout_open);
+
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.active_hint = None;
+        s.on_mouse_down(cash_shop_pt.0, cash_shop_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("单机版暂不开放商城")),
+            "expected offline cash-shop notice in dungeon, got {:?}",
+            s.active_hint
+        );
+    }
+
+    #[test]
+    fn test_system_menu_gear_audio_toggles_return_to_title_and_close() {
+        let gear_pt = (
+            render_rs::hud_classic::native_x(442.0),
+            render_rs::hud_classic::native_y(585.0),
+        );
+        let btn_center = |action: PanelAction| -> (f32, f32) {
+            let r = render_rs::system_menu_button_rect(action).expect("system menu button rect");
+            (r.x + r.w * 0.5, r.y + r.h * 0.5)
+        };
+        let bgm_pt = btn_center(PanelAction::ToggleBgm);
+        let sfx_pt = btn_center(PanelAction::ToggleSfx);
+        let title_pt = btn_center(PanelAction::ReturnToTitle);
+        let close_pt = btn_center(PanelAction::Close);
+
+        // --- Town mode: open via gear closes town_map_open & loadout_open ---
+        let mut s = GameSession::default_headless();
+        assert!(s.bgm_enabled);
+        assert!(s.sfx_enabled);
+        s.mode = ScreenMode::Town;
+        s.town_map_open = true;
+        s.loadout_open = true;
+
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        assert!(!s.town_map_open);
+        assert!(!s.loadout_open);
+
+        // Toggle BGM off -> on
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(!s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(false)));
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(true)));
+
+        // Toggle SFX off -> on
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(!s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(false)));
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(true)));
+
+        // Close via "关闭" button
+        s.on_mouse_down(close_pt.0, close_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Re-open and close via Esc
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // --- Playing (Dungeon) mode: paused dungeon still allows clicking gear to open & use SystemMenu ---
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+        s.on_key(SessionKey::KeyP, true);
+        assert!(s.paused);
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(
+            s.progress_panel,
+            ProgressPanelKind::SystemMenu,
+            "Paused dungeon must allow opening SystemMenu via bottom HUD gear button"
+        );
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(!s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(false)));
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(true)));
+        s.on_mouse_down(close_pt.0, close_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.on_key(SessionKey::KeyP, true);
+        assert!(!s.paused);
+
+        // --- Playing (Dungeon) mode: gear opens SystemMenu, SFX mute suppresses PlaySounds,
+        // and "返回标题画面" returns cleanly to Title and stops combat ---
+
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+
+        // Turn SFX off and verify combat tick emits no PlaySounds
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(!s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(false)));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_key(SessionKey::KeyX, true);
+        let tick_eff = s.tick(0.05);
+        assert!(
+            !tick_eff
+                .iter()
+                .any(|e| matches!(e, SessionEffect::PlaySounds(_))),
+            "PlaySounds must be suppressed when sfx_enabled is false"
+        );
+        s.on_key(SessionKey::KeyX, false);
+
+        // Open SystemMenu in dungeon and click "返回标题画面"
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        let combat_time_before = s.state.time;
+        s.on_mouse_down(title_pt.0, title_pt.1);
+        assert_eq!(s.mode, ScreenMode::Title);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(!s.town_map_open);
+        assert!(!s.paused);
+        assert!(s.reward.is_none());
+
+        // Subsequent tick runs Title mode without advancing dungeon combat state
+        let title_eff = s.tick(0.05);
+        assert_eq!(s.state.time, combat_time_before);
+        assert!(title_eff
+            .iter()
+            .any(|e| matches!(e, SessionEffect::SyncTrack(_))));
+    }
+
+    #[test]
+    fn test_singleplayer_mail_hud_button_seria_mailbox_claim_delete_and_dungeon_notice() {
+        let to_view = |nx: f32, ny: f32| -> (f32, f32) { (VIEW_LEFT as f32 + nx * 0.9, ny * 0.9) };
+        let mail_btn = to_view(696.0, 521.0);
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.town = TownMotion::enter_seria_room();
+
+        // 1. Clicking bottom HUD Mail button in Town closes town_map/loadout, opens Mail panel, marks mail 0 read
+        s.town_map_open = true;
+        s.loadout_open = true;
+        let effs = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+        assert!(!s.town_map_open);
+        assert!(!s.loadout_open);
+        assert!(
+            s.progress.mails[0].read,
+            "opening mail panel marks selected mail read"
+        );
+        assert!(effs.contains(&SessionEffect::Save));
+
+        // Clicking Mail button again toggles it closed
+        let _ = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 2. Interacting with Seria's Room right-side mailbox opens the exact same Mail panel
+        s.town.x = 575.0;
+        s.town.z = 82.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+
+        // 3. Delete before claim is rejected; claim adds gold+items once; delete then removes mail
+        let gold_before = s.progress.gold;
+        let hp_before = progress_rs::consumable_count(&s.progress, "hpPotion");
+        let mp_before = progress_rs::consumable_count(&s.progress, "mpPotion");
+        let expected_gold = s.progress.mails[0].gold;
+
+        // Click Delete ("删除") at (477, 433) before claiming
+        let effs = s.on_mouse_down(477.0, 433.0);
+        assert!(!effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.mails.len(), 1);
+
+        // Click Claim ("领取附件") at (397, 433)
+        let effs = s.on_mouse_down(397.0, 433.0);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.gold, gold_before + expected_gold);
+        assert!(progress_rs::consumable_count(&s.progress, "hpPotion") > hp_before);
+        assert!(progress_rs::consumable_count(&s.progress, "mpPotion") > mp_before);
+        assert!(s.progress.mails[0].claimed);
+
+        // Second click on Claim must not double-claim
+        let effs = s.on_mouse_down(397.0, 433.0);
+        assert!(!effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.gold, gold_before + expected_gold);
+
+        // Now Delete ("删除") removes the read, claimed mail
+        let effs = s.on_mouse_down(477.0, 433.0);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert!(s.progress.mails.is_empty());
+
+        // Close ("关闭") at (574, 433) closes Mail panel
+        let _ = s.on_mouse_down(574.0, 433.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 4. In dungeon (Playing), clicking Mail button shows notice without opening panel or pausing
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+        s.active_hint = None;
+        let _ = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.paused);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("返回城镇后可查看邮件")),
+            "expected dungeon mail notice, got {:?}",
+            s.active_hint
+        );
     }
 }

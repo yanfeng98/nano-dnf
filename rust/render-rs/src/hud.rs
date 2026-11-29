@@ -22,6 +22,24 @@ pub enum ProgressPanelKind {
     Equip,
     Shop,
     DanjiMenu,
+    SystemMenu,
+    Mail,
+}
+
+/// Live audio toggle state displayed by [`ProgressPanelKind::SystemMenu`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemMenuState {
+    pub bgm_enabled: bool,
+    pub sfx_enabled: bool,
+}
+
+impl Default for SystemMenuState {
+    fn default() -> Self {
+        Self {
+            bgm_enabled: true,
+            sfx_enabled: true,
+        }
+    }
 }
 
 /// Top-right dungeon map window presentation mode (ADR 0068 / ADR 0074).
@@ -147,6 +165,12 @@ pub enum PanelAction {
     SelectBagTab(usize),
     SellBagSlot(usize),
     RepairEquipSlot(usize),
+    ToggleBgm,
+    ToggleSfx,
+    ReturnToTitle,
+    SelectMail(usize),
+    ClaimMailAttachment,
+    DeleteSelectedMail,
 }
 
 /// Active mouse drag payload for skill quickbar & inventory drag-and-drop.
@@ -189,7 +213,10 @@ pub fn resolve_panel_slot(
         ProgressPanelKind::Shop => shop_items()
             .get(slot_idx)
             .map(|it| PanelSlotTarget::ShopItem(it.id)),
-        ProgressPanelKind::None | ProgressPanelKind::DanjiMenu => None,
+        ProgressPanelKind::None
+        | ProgressPanelKind::DanjiMenu
+        | ProgressPanelKind::SystemMenu
+        | ProgressPanelKind::Mail => None,
     }
 }
 
@@ -1653,6 +1680,81 @@ const DANJI_MENU_BUTTONS: [(&str, PanelAction); 4] = [
     ("任务", PanelAction::DanjiOpenQuest),
     ("关闭", PanelAction::Close),
 ];
+
+// Lightweight 60/70-style System Menu (reusing `assets/gui.png` 291x380 frame)
+const SYS_MENU_BTN_X: f32 = 28.0;
+const SYS_MENU_BTN_W: f32 = 235.0;
+const SYS_MENU_BTN_H: f32 = 28.0;
+const SYS_MENU_BGM_Y: f32 = 52.0;
+const SYS_MENU_SFX_Y: f32 = 88.0;
+const SYS_MENU_TITLE_Y: f32 = 272.0;
+const SYS_MENU_CLOSE_Y: f32 = 310.0;
+
+const SYS_MENU_KEYBIND_LINES: [&str; 5] = [
+    "方向键 移动 / 双击冲刺",
+    "X 普攻 · C 跳跃 · A-H 技能",
+    "1-6 消耗品 · Tab 切换地图",
+    "I 背包 · K 技能 · L 任务",
+    "N 城镇地图 · F4 回城 · Esc 关闭",
+];
+
+/// Logical 720x540 view-space rectangle for a System Menu button.
+pub fn system_menu_button_rect(action: PanelAction) -> Option<MapRect> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let rel_y = match action {
+        PanelAction::ToggleBgm => SYS_MENU_BGM_Y,
+        PanelAction::ToggleSfx => SYS_MENU_SFX_Y,
+        PanelAction::ReturnToTitle => SYS_MENU_TITLE_Y,
+        PanelAction::Close => SYS_MENU_CLOSE_Y,
+        _ => return None,
+    };
+    Some(MapRect {
+        x: ox + SYS_MENU_BTN_X,
+        y: oy + rel_y,
+        w: SYS_MENU_BTN_W,
+        h: SYS_MENU_BTN_H,
+    })
+}
+
+const MAIL_LIST_X: f32 = 22.0;
+const MAIL_LIST_Y: f32 = 34.0;
+const MAIL_ROW_W: f32 = 246.0;
+const MAIL_ROW_H: f32 = 30.0;
+const MAIL_ROW_PITCH: f32 = 32.0;
+const MAIL_VISIBLE_ROWS: usize = 4;
+const MAIL_BTN_Y: f32 = 342.0;
+const MAIL_BTN_H: f32 = 22.0;
+
+/// Logical 720x540 view-space rectangle for a Mail panel action button.
+pub fn mail_panel_button_rect(action: PanelAction) -> Option<MapRect> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (rel_x, w) = match action {
+        PanelAction::ClaimMailAttachment => (22.0, 80.0),
+        PanelAction::DeleteSelectedMail => (112.0, 60.0),
+        PanelAction::Close => (210.0, 58.0),
+        _ => return None,
+    };
+    Some(MapRect {
+        x: ox + rel_x,
+        y: oy + MAIL_BTN_Y,
+        w,
+        h: MAIL_BTN_H,
+    })
+}
+
+/// Logical 720x540 view-space rectangle for a visible Mail panel list row (`0..4`).
+pub fn mail_panel_row_rect(index: usize) -> Option<MapRect> {
+    if index >= MAIL_VISIBLE_ROWS {
+        return None;
+    }
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    Some(MapRect {
+        x: ox + MAIL_LIST_X,
+        y: oy + MAIL_LIST_Y + index as f32 * MAIL_ROW_PITCH,
+        w: MAIL_ROW_W,
+        h: MAIL_ROW_H,
+    })
+}
 const BAG_TAB_PITCH: f32 = 65.0;
 
 pub const BAG_TAB_CATEGORIES: [progress_rs::ItemCategory; 4] = [
@@ -2077,6 +2179,42 @@ pub fn hit_test_progress_panel_with_state(
                 let by = oy + DANJI_MENU_BTN_Y0 + idx as f32 * DANJI_MENU_BTN_PITCH;
                 if point_in_rect(ax, ay, bx, by, DANJI_MENU_BTN_W, DANJI_MENU_BTN_H) {
                     return Some(action);
+                }
+            }
+            None
+        }
+        ProgressPanelKind::SystemMenu => {
+            for action in [
+                PanelAction::ToggleBgm,
+                PanelAction::ToggleSfx,
+                PanelAction::ReturnToTitle,
+                PanelAction::Close,
+            ] {
+                if let Some(r) = system_menu_button_rect(action) {
+                    if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                        return Some(action);
+                    }
+                }
+            }
+            None
+        }
+        ProgressPanelKind::Mail => {
+            for action in [
+                PanelAction::Close,
+                PanelAction::ClaimMailAttachment,
+                PanelAction::DeleteSelectedMail,
+            ] {
+                if let Some(r) = mail_panel_button_rect(action) {
+                    if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                        return Some(action);
+                    }
+                }
+            }
+            for i in 0..progress.mails.len().min(MAIL_VISIBLE_ROWS) {
+                if let Some(r) = mail_panel_row_rect(i) {
+                    if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                        return Some(PanelAction::SelectMail(i));
+                    }
                 }
             }
             None
@@ -2603,6 +2741,31 @@ pub fn draw_progress_panel_with_state(
     confirm_repair_all: bool,
     hover_pos: Option<(f32, f32)>,
 ) {
+    draw_progress_panel_full(
+        c,
+        sprites,
+        panel,
+        progress,
+        bag_tab,
+        0,
+        confirm_repair_all,
+        SystemMenuState::default(),
+        hover_pos,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_progress_panel_full(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    mail_selected: usize,
+    confirm_repair_all: bool,
+    system_menu: SystemMenuState,
+    hover_pos: Option<(f32, f32)>,
+) {
     if panel == ProgressPanelKind::None {
         return;
     }
@@ -3043,6 +3206,436 @@ pub fn draw_progress_panel_with_state(
                     label,
                     hovered,
                 );
+            }
+        }
+        ProgressPanelKind::SystemMenu => {
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            // Solid opaque backing behind `assets/gui.png` frame
+            c.fill_rect(
+                ox + 2.0,
+                oy + 2.0,
+                GUI_WIN_W - 4.0,
+                GUI_SHOP_H - 4.0,
+                Rgba::new(22, 20, 17, 255),
+            );
+            draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
+            // Clean inner content well preserving the 60/70 bronze-gold outer frame & header bar
+            c.fill_round_rect(
+                ox + 14.0,
+                oy + 26.0,
+                GUI_WIN_W - 28.0,
+                GUI_SHOP_H - 40.0,
+                3.0,
+                Rgba::new(18, 17, 15, 252),
+            );
+            c.stroke_round_rect(
+                ox + 14.0,
+                oy + 26.0,
+                GUI_WIN_W - 28.0,
+                GUI_SHOP_H - 40.0,
+                3.0,
+                Rgba::new(104, 86, 52, 210),
+                1.0,
+            );
+            c.fill_text(
+                "系统菜单",
+                ox + GUI_WIN_W * 0.5,
+                oy + 20.0,
+                11.5,
+                Rgba::new(248, 222, 144, 255),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, 225)),
+            );
+
+            // Section 1: Audio toggles
+            c.fill_text(
+                "音频设置",
+                ox + SYS_MENU_BTN_X,
+                oy + 45.0,
+                10.0,
+                Rgba::new(226, 204, 148, 240),
+                TextAlign::Left,
+                None,
+            );
+            let draw_toggle_button =
+                |c: &mut Canvas<'_>, rect: MapRect, label: &str, enabled: bool, hovered: bool| {
+                    let bg = match (enabled, hovered) {
+                        (true, true) => Rgba::new(42, 74, 52, 245),
+                        (true, false) => Rgba::new(30, 56, 40, 240),
+                        (false, true) => Rgba::new(72, 38, 38, 245),
+                        (false, false) => Rgba::new(48, 30, 32, 240),
+                    };
+                    let border = match (enabled, hovered) {
+                        (true, true) => Rgba::new(165, 245, 165, 255),
+                        (true, false) => Rgba::new(112, 198, 128, 235),
+                        (false, true) => Rgba::new(235, 148, 132, 255),
+                        (false, false) => Rgba::new(168, 108, 102, 225),
+                    };
+                    let dot = if enabled {
+                        Rgba::new(124, 244, 138, 255)
+                    } else {
+                        Rgba::new(214, 104, 96, 255)
+                    };
+                    let text_col = if enabled {
+                        Rgba::new(238, 252, 236, 255)
+                    } else {
+                        Rgba::new(232, 206, 202, 245)
+                    };
+                    c.fill_round_rect(rect.x, rect.y, rect.w, rect.h, 3.0, bg);
+                    c.stroke_round_rect(rect.x, rect.y, rect.w, rect.h, 3.0, border, 1.3);
+                    c.fill_round_rect(rect.x + 12.0, rect.y + 9.0, 10.0, 10.0, 5.0, dot);
+                    c.fill_text(
+                        label,
+                        rect.x + rect.w * 0.5 + 4.0,
+                        rect.y + 18.5,
+                        11.0,
+                        text_col,
+                        TextAlign::Center,
+                        Some(Rgba::new(0, 0, 0, 220)),
+                    );
+                };
+
+            if let Some(bgm_rect) = system_menu_button_rect(PanelAction::ToggleBgm) {
+                let label = if system_menu.bgm_enabled {
+                    "背景音乐: 开启"
+                } else {
+                    "背景音乐: 关闭"
+                };
+                draw_toggle_button(
+                    c,
+                    bgm_rect,
+                    label,
+                    system_menu.bgm_enabled,
+                    is_hovered(bgm_rect.x, bgm_rect.y, bgm_rect.w, bgm_rect.h),
+                );
+            }
+            if let Some(sfx_rect) = system_menu_button_rect(PanelAction::ToggleSfx) {
+                let label = if system_menu.sfx_enabled {
+                    "游戏音效: 开启"
+                } else {
+                    "游戏音效: 关闭"
+                };
+                draw_toggle_button(
+                    c,
+                    sfx_rect,
+                    label,
+                    system_menu.sfx_enabled,
+                    is_hovered(sfx_rect.x, sfx_rect.y, sfx_rect.w, sfx_rect.h),
+                );
+            }
+
+            // Section 2: Core keybind quick reference
+            c.fill_text(
+                "操作键位说明",
+                ox + SYS_MENU_BTN_X,
+                oy + 136.0,
+                10.0,
+                Rgba::new(226, 204, 148, 240),
+                TextAlign::Left,
+                None,
+            );
+            c.fill_round_rect(
+                ox + SYS_MENU_BTN_X,
+                oy + 144.0,
+                SYS_MENU_BTN_W,
+                114.0,
+                3.0,
+                Rgba::new(11, 13, 19, 242),
+            );
+            c.stroke_round_rect(
+                ox + SYS_MENU_BTN_X,
+                oy + 144.0,
+                SYS_MENU_BTN_W,
+                114.0,
+                3.0,
+                Rgba::new(98, 84, 56, 205),
+                1.0,
+            );
+            for (idx, line) in SYS_MENU_KEYBIND_LINES.iter().enumerate() {
+                c.fill_text(
+                    line,
+                    ox + GUI_WIN_W * 0.5,
+                    oy + 165.0 + idx as f32 * 20.0,
+                    9.5,
+                    Rgba::new(224, 230, 240, 245),
+                    TextAlign::Center,
+                    None,
+                );
+            }
+
+            // Section 3: Return to title & Close buttons
+            if let Some(title_rect) = system_menu_button_rect(PanelAction::ReturnToTitle) {
+                draw_gui_button(
+                    c,
+                    title_rect.x,
+                    title_rect.y,
+                    title_rect.w,
+                    title_rect.h,
+                    "返回标题画面",
+                    is_hovered(title_rect.x, title_rect.y, title_rect.w, title_rect.h),
+                );
+            }
+            if let Some(close_rect) = system_menu_button_rect(PanelAction::Close) {
+                draw_gui_button(
+                    c,
+                    close_rect.x,
+                    close_rect.y,
+                    close_rect.w,
+                    close_rect.h,
+                    "关闭",
+                    is_hovered(close_rect.x, close_rect.y, close_rect.w, close_rect.h),
+                );
+            }
+        }
+        ProgressPanelKind::Mail => {
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
+            c.fill_rect(
+                ox + 2.0,
+                oy + 2.0,
+                GUI_WIN_W - 4.0,
+                GUI_SHOP_H - 4.0,
+                Rgba::new(22, 20, 17, 255),
+            );
+            draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
+            // Clean opaque interior plate covering baked Korean labels while keeping authentic 60/70 outer frame
+            c.fill_rect(
+                ox + 16.0,
+                oy + 28.0,
+                258.0,
+                310.0,
+                Rgba::new(22, 20, 18, 252),
+            );
+            c.stroke_rect(
+                ox + 16.0,
+                oy + 28.0,
+                258.0,
+                310.0,
+                Rgba::new(112, 94, 58, 210),
+                1.0,
+            );
+            c.fill_text(
+                "邮件箱",
+                ox + 145.0,
+                oy + 20.0,
+                11.0,
+                Rgba::new(245, 218, 140, 255),
+                TextAlign::Center,
+                None,
+            );
+
+            if progress.mails.is_empty() {
+                c.fill_text(
+                    "暂无邮件",
+                    ox + 145.0,
+                    oy + 175.0,
+                    12.5,
+                    Rgba::new(186, 194, 206, 225),
+                    TextAlign::Center,
+                    None,
+                );
+            } else {
+                let sel_idx = if mail_selected < progress.mails.len() {
+                    mail_selected
+                } else {
+                    0
+                };
+                for (i, mail) in progress.mails.iter().take(MAIL_VISIBLE_ROWS).enumerate() {
+                    let Some(row_rect) = mail_panel_row_rect(i) else {
+                        continue;
+                    };
+                    let (rx, ry, rw, rh) = (row_rect.x, row_rect.y, row_rect.w, row_rect.h);
+                    let selected = i == sel_idx;
+                    let hov = is_hovered(rx, ry, rw, rh);
+                    if selected {
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(78, 64, 38, 210));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(245, 210, 120, 240), 1.0);
+                    } else if hov {
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(56, 48, 34, 175));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(188, 162, 102, 200), 1.0);
+                    } else {
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(32, 29, 25, 220));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(76, 68, 52, 180), 1.0);
+                    }
+                    let (tag, tag_col) = if !mail.read {
+                        ("[未读]", Rgba::new(255, 218, 110, 255))
+                    } else if mail.has_unclaimed_attachment() {
+                        ("[有附件]", Rgba::new(115, 235, 130, 255))
+                    } else {
+                        ("[已读]", Rgba::new(158, 166, 180, 220))
+                    };
+                    c.fill_text(
+                        tag,
+                        rx + 6.0,
+                        ry + 13.0,
+                        9.5,
+                        tag_col,
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &mail.subject,
+                        rx + 56.0,
+                        ry + 13.0,
+                        10.0,
+                        Rgba::new(240, 244, 250, 250),
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &format!("发件人: {}", mail.sender),
+                        rx + 6.0,
+                        ry + 25.0,
+                        9.0,
+                        Rgba::new(185, 195, 210, 225),
+                        TextAlign::Left,
+                        None,
+                    );
+                }
+
+                // Divider between list and detail view
+                c.draw_line(
+                    ox + 22.0,
+                    oy + 166.0,
+                    ox + 268.0,
+                    oy + 166.0,
+                    Rgba::new(120, 102, 66, 200),
+                    1.0,
+                );
+
+                if let Some(mail) = progress.mails.get(sel_idx) {
+                    c.fill_text(
+                        &mail.subject,
+                        ox + 24.0,
+                        oy + 182.0,
+                        11.0,
+                        Rgba::new(245, 218, 132, 255),
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &format!("发件人: {}", mail.sender),
+                        ox + 24.0,
+                        oy + 196.0,
+                        9.5,
+                        Rgba::new(168, 200, 232, 240),
+                        TextAlign::Left,
+                        None,
+                    );
+
+                    // Wrap body text cleanly into lines of at most 20 chars
+                    let mut line_y = oy + 214.0;
+                    let chars: Vec<char> = mail.body.chars().collect();
+                    for chunk in chars.chunks(20).take(3) {
+                        let line: String = chunk.iter().collect();
+                        c.fill_text(
+                            &line,
+                            ox + 24.0,
+                            line_y,
+                            10.0,
+                            Rgba::new(228, 232, 240, 245),
+                            TextAlign::Left,
+                            None,
+                        );
+                        line_y += 15.0;
+                    }
+
+                    // Attachment box
+                    c.fill_rect(
+                        ox + 22.0,
+                        oy + 266.0,
+                        246.0,
+                        66.0,
+                        Rgba::new(16, 18, 24, 235),
+                    );
+                    c.stroke_rect(
+                        ox + 22.0,
+                        oy + 266.0,
+                        246.0,
+                        66.0,
+                        Rgba::new(98, 84, 54, 200),
+                        1.0,
+                    );
+                    let attach_header = if mail.has_unclaimed_attachment() {
+                        "附件（点击下方领取）"
+                    } else if mail.claimed {
+                        "附件（已领取）"
+                    } else {
+                        "附件（无）"
+                    };
+                    c.fill_text(
+                        attach_header,
+                        ox + 28.0,
+                        oy + 280.0,
+                        9.5,
+                        Rgba::new(238, 214, 145, 245),
+                        TextAlign::Left,
+                        None,
+                    );
+                    let mut ax_cur = ox + 28.0;
+                    if mail.gold > 0 {
+                        if let Some(gui) = sprites.get("gui") {
+                            c.draw_image(
+                                gui,
+                                GUI_GOLD_RECT[0],
+                                GUI_GOLD_RECT[1],
+                                GUI_GOLD_RECT[2],
+                                GUI_GOLD_RECT[3],
+                                ax_cur,
+                                oy + 292.0,
+                                16.0,
+                                19.0,
+                                false,
+                                1.0,
+                                0.0,
+                            );
+                        }
+                        c.fill_text(
+                            &format!("{} 金币", mail.gold),
+                            ax_cur + 20.0,
+                            oy + 306.0,
+                            10.0,
+                            if mail.claimed {
+                                Rgba::new(150, 155, 165, 200)
+                            } else {
+                                Rgba::new(255, 222, 112, 255)
+                            },
+                            TextAlign::Left,
+                            None,
+                        );
+                        ax_cur += 78.0;
+                    }
+                    for (item_id, cnt) in mail.items.iter().take(2) {
+                        draw_item_icon(c, sprites, item_id, ax_cur, oy + 289.0, 24.0);
+                        let iname = progress_rs::item_spec(item_id)
+                            .map(|s| s.name)
+                            .unwrap_or(item_id.as_str());
+                        c.fill_text(
+                            &format!("{iname}x{cnt}"),
+                            ax_cur + 27.0,
+                            oy + 306.0,
+                            9.0,
+                            if mail.claimed {
+                                Rgba::new(150, 155, 165, 200)
+                            } else {
+                                Rgba::new(232, 238, 248, 245)
+                            },
+                            TextAlign::Left,
+                            None,
+                        );
+                        ax_cur += 82.0;
+                    }
+                }
+            }
+
+            for (action, label) in [
+                (PanelAction::ClaimMailAttachment, "领取附件"),
+                (PanelAction::DeleteSelectedMail, "删除"),
+                (PanelAction::Close, "关闭"),
+            ] {
+                if let Some(r) = mail_panel_button_rect(action) {
+                    draw_gui_button(c, r.x, r.y, r.w, r.h, label, is_hovered(r.x, r.y, r.w, r.h));
+                }
             }
         }
         ProgressPanelKind::None => {}

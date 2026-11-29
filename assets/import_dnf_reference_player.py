@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Bake the 1:1 reference-video Male Slayer sprite sheets.
+"""Bake the 1:1 reference-video Male Slayer sprite sheets for all 4 weapon states.
 
-Outputs:
-  - assets/slayer-reference.png (13312x2640, 64x15 cells of 208x176)
-  - assets/normal-wave-body.png (3456x320, 9 cells of 384x320)
+Outputs (all 13312x2640, 64x15 cells of 208x176, sharing the unified 60/70 reference avatar):
+  - assets/slayer-reference.png  (unequipped default basic short sword: sswd0000b/c.img)
+  - assets/slayer-katana.png     (katana `starterBlade` 生锈的铁剑: katana0000b/c.img)
+  - assets/slayer-shortsword.png (shortsword `rustyBlade` 锈蚀短剑: sswd0006b/c.img)
+  - assets/slayer-greatsword.png (greatsword `ironGreatsword` 精炼的铁剑: lswd0203b/c.img)
+  - assets/normal-wave-body.png  (3456x320, 9 cells of 384x320)
 
-Per ADR 0074, this matches the protagonist in both reference videos
+Per ADR 0074 and Spec 0007, this matches the protagonist in both reference videos
 (00001-幽暗密林.mp4 and 00002-幽暗密林深处.mp4):
   - Clean un-subclassed Male Slayer body (sm_body0000.img, no face mask,
     no Berserker red-eye/blood overlays)
@@ -20,7 +23,7 @@ Per ADR 0074, this matches the protagonist in both reference videos
     silver-grey waist belt/sash (sm_pants0000a/b.img recolored)
   - Heavy warm grey-brown/taupe boots with light grey cuffs
     (sm_shoes0000a/b.img recolored)
-  - Brown short sword (sswd0006b/c.img)
+  - Per-weapon native .NPK weapon layers aligned to the unified reference body
 """
 from __future__ import annotations
 
@@ -50,8 +53,45 @@ REFERENCE_LAYERS = [
 ]
 
 
-def reference_packs() -> dict[str, tuple[str, str]]:
+WEAPON_PRESETS: dict[str, tuple[str, str, str, str]] = {
+    # weapon_kind -> (output filename, npk filename, weapon subdir/prefix, weapon id)
+    # "none": unequipped weapon slot (0 stats), renders default basic .NPK short sword sswd0000
+    "none": (
+        "assets/slayer-reference.png",
+        "sprite_character_swordman_equipment_weapon_sswd.NPK",
+        "sswd",
+        "0000",
+    ),
+    # "katana": starterBlade 生锈的铁剑 (icon katana.img #0: silver curved katana with purple hilt)
+    "katana": (
+        "assets/slayer-katana.png",
+        "sprite_character_swordman_equipment_weapon_katana.NPK",
+        "katana",
+        "0000",
+    ),
+    # "shortsword": rustyBlade 锈蚀短剑 (icon sswd.img #0: rusty brown short sword)
+    "shortsword": (
+        "assets/slayer-shortsword.png",
+        "sprite_character_swordman_equipment_weapon_sswd.NPK",
+        "sswd",
+        "0006",
+    ),
+    # "greatsword": ironGreatsword 精炼的铁剑 (icon lswd.img #0: wide bronze/brown heavy greatsword)
+    "greatsword": (
+        "assets/slayer-greatsword.png",
+        "sprite_character_swordman_equipment_weapon_lswd.NPK",
+        "lswd",
+        "0203",
+    ),
+}
+
+
+def reference_packs(weapon: str = "none") -> dict[str, tuple[str, str]]:
+    if weapon not in WEAPON_PRESETS:
+        raise ValueError(f"Unknown weapon preset {weapon!r}; expected one of {tuple(WEAPON_PRESETS)}")
     avatar = body.AVATAR
+    _out, npk_name, kind, wid = WEAPON_PRESETS[weapon]
+    base = f"sprite/character/swordman/equipment/weapon/{kind}/{kind}{wid}"
     return {
         "hair_d": (
             "sprite_character_swordman_equipment_avatar_hair.NPK",
@@ -61,14 +101,8 @@ def reference_packs() -> dict[str, tuple[str, str]]:
             "sprite_character_swordman_equipment_avatar_hair.NPK",
             f"{avatar}/hair/sm_hair12800a.img",
         ),
-        "weapon_b": (
-            "sprite_character_swordman_equipment_weapon_sswd.NPK",
-            "sprite/character/swordman/equipment/weapon/sswd/sswd0006b.img",
-        ),
-        "weapon_c": (
-            "sprite_character_swordman_equipment_weapon_sswd.NPK",
-            "sprite/character/swordman/equipment/weapon/sswd/sswd0006c.img",
-        ),
+        "weapon_b": (npk_name, f"{base}b.img"),
+        "weapon_c": (npk_name, f"{base}c.img"),
     }
 
 
@@ -252,8 +286,8 @@ class ReferenceDecoder(body.Decoder):
 
 
 @contextmanager
-def reference_avatar_profile():
-    overrides = reference_packs()
+def reference_avatar_profile(weapon: str = "none"):
+    overrides = reference_packs(weapon)
     saved_packs = {k: body.PACKS[k] for k in overrides if k in body.PACKS}
     added_packs = [k for k in overrides if k not in body.PACKS]
     saved_layers = list(body.LAYERS)
@@ -274,8 +308,8 @@ def reference_avatar_profile():
         body.Decoder = saved_decoder
 
 
-def native_wave_body(client: Path, force: bool = False) -> Image.Image:
-    with reference_avatar_profile():
+def native_wave_body(client: Path, force: bool = False, weapon: str = "none") -> Image.Image:
+    with reference_avatar_profile(weapon):
         decoder = ReferenceDecoder(client, force)
         layers = [(key, decoder.frames(key)) for key in body.LAYERS]
         overlays = []
@@ -293,15 +327,29 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client", type=Path, default=Path("/mnt/c/dnf/地下城与勇士"))
     parser.add_argument("--force", action="store_true", help="re-extract .img files from client")
-    args = parser.parse_args()
-    with reference_avatar_profile():
-        sheet = body.build(args.client, args.force)
-    sheet.save(ROOT / "assets/slayer-reference.png")
-    native_wave_body(args.client, args.force).save(ROOT / "assets/normal-wave-body.png")
-    print(
-        f"Baked reference player (white spiky hair, cream vest, slate-grey/gold pants, "
-        f"taupe boots, sswd0006): slayer-reference.png ({sheet.width}x{sheet.height}) + normal-wave-body.png"
+    parser.add_argument(
+        "--weapons",
+        nargs="+",
+        choices=tuple(WEAPON_PRESETS.keys()),
+        default=list(WEAPON_PRESETS.keys()),
+        help="weapon presets to bake (default: all 4 presets)",
     )
+    args = parser.parse_args()
+    for weapon in args.weapons:
+        out_rel, _npk, kind, wid = WEAPON_PRESETS[weapon]
+        with reference_avatar_profile(weapon):
+            sheet = body.build(args.client, args.force)
+        out_path = ROOT / out_rel
+        sheet.save(out_path)
+        print(
+            f"Baked reference Slayer [{weapon} -> {kind}{wid}]: "
+            f"{out_rel} ({sheet.width}x{sheet.height})"
+        )
+    if "none" in args.weapons:
+        native_wave_body(args.client, args.force, weapon="none").save(
+            ROOT / "assets/normal-wave-body.png"
+        )
+        print("Baked assets/normal-wave-body.png (3456x320)")
     return 0
 
 

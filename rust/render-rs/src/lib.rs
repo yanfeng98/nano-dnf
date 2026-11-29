@@ -13,17 +13,20 @@ pub mod world;
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
     bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
-    hit_test_inventory_equip_slot_for, hit_test_loadout_library, hit_test_loadout_panel,
-    hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
+    draw_progress_panel_full, draw_progress_panel_with_state, draw_title_test_mode_toggle,
+    hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot_for, hit_test_loadout_library,
+    hit_test_loadout_panel, hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
     hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
-    minimap_window_box, point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for,
-    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction,
-    PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box,
+    point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for, point_in_shop_drop_area,
+    radar_button_box, radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot,
+    shop_panel_origin, system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction,
+    PanelSlotTarget, ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES,
+    BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
-pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
+pub use hud_classic::{
+    hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
+};
 pub use region_select::{
     difficulty_arrow_rects, draw_region_select, draw_region_select_with_difficulty,
     hit_test_region_select, RegionSelectAction,
@@ -162,10 +165,12 @@ pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
 pub struct ModalOverlay<'a> {
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
+    pub mail_selected: usize,
     pub confirm_repair_all: bool,
     pub loadout_open: bool,
     pub loadout_slot: usize,
     pub town_map_open: bool,
+    pub system_menu: SystemMenuState,
     pub hint: Option<&'a str>,
     pub hover_view: Option<(f32, f32)>,
     pub drag_payload: Option<&'a DragPayload>,
@@ -347,13 +352,15 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     }
 
     if ov.progress_panel != ProgressPanelKind::None {
-        hud::draw_progress_panel_with_state(
+        hud::draw_progress_panel_full(
             c,
             sprites,
             ov.progress_panel,
             frame.progress,
             ov.bag_tab,
+            ov.mail_selected,
             ov.confirm_repair_all,
+            ov.system_menu,
             ov.hover_view,
         );
     }
@@ -1713,10 +1720,12 @@ mod tests {
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::Bag,
                     bag_tab: 0,
+                    mail_selected: 0,
                     confirm_repair_all: false,
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
+                    system_menu: SystemMenuState::default(),
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
@@ -1884,10 +1893,12 @@ mod tests {
             overlay: ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
                 bag_tab: 0,
+                mail_selected: 0,
                 confirm_repair_all: false,
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: false,
+                system_menu: SystemMenuState::default(),
                 hint: None,
                 hover_view: None,
                 drag_payload: None,
@@ -1909,6 +1920,372 @@ mod tests {
         assert!(
             pink_pixels >= 20,
             "expected pink boss overhead name pixels for 领主 - 落雷凯诺, got {pink_pixels}"
+        );
+    }
+
+    #[test]
+    fn test_render_frame_four_weapon_kinds_and_raging_share_avatar_and_differ_visibly() {
+        let mut fonts = GlyphCache::new(None);
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let kinds = ["none", "katana", "shortsword", "greatsword"];
+        let mut rendered: Vec<(&str, Vec<u8>)> = Vec::new();
+
+        let render_one = |weapon_kind: &str, frenzy_t: f64, fonts: &mut GlyphCache| -> Vec<u8> {
+            let mut state = create_state(&CreateStateOptions {
+                seed: Some(11),
+                stage: Some("mirkwood"),
+                reference_profile: true,
+                ..Default::default()
+            });
+            state.transition = 0.0;
+            state.intro_t = None;
+            state.enemies.clear();
+            state.player.x = 400.0;
+            state.player.z = 120.0;
+            state.player.facing = 1;
+            state.player.weapon_kind = weapon_kind.to_string();
+            if frenzy_t > 0.0 {
+                state.player.buffs.insert("bloodRage".to_string(), frenzy_t);
+            }
+            state.camera_x = 0.0;
+
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, fonts);
+            let frame = SceneFrame {
+                scene: SceneContent::Dungeon {
+                    state: &state,
+                    paused: false,
+                    show_help: false,
+                    reward: None,
+                },
+                loadout: &loadout,
+                progress: &progress,
+                records: &records,
+                region_selected: "mirkwood",
+                map_mode: MapMode::Radar,
+                overlay: ModalOverlay {
+                    progress_panel: ProgressPanelKind::None,
+                    bag_tab: 0,
+                    mail_selected: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    system_menu: SystemMenuState::default(),
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix.data().to_vec()
+        };
+
+        for &kind in &kinds {
+            rendered.push((kind, render_one(kind, 0.0, &mut fonts)));
+        }
+
+        // Compare rendered framebuffer pixels in the world band (y in 0..520, full width).
+        for i in 0..rendered.len() {
+            for j in (i + 1)..rendered.len() {
+                let (k1, buf1) = &rendered[i];
+                let (k2, buf2) = &rendered[j];
+                let mut diff_px = 0usize;
+                for y in 0..520u32 {
+                    for x in 0..RENDER_WIDTH {
+                        let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                        if buf1[idx..idx + 3] != buf2[idx..idx + 3] {
+                            diff_px += 1;
+                        }
+                    }
+                }
+                assert!(
+                    diff_px >= 50,
+                    "offscreen render_frame for {k1} vs {k2} must visibly differ in world band (got {diff_px} differing px)"
+                );
+            }
+        }
+
+        // Verify Blood Rage (`bloodRage` buff > 0) visibly tints the player red on greatsword too.
+        let gs_normal = &rendered[3].1;
+        let gs_raging = render_one("greatsword", 10.0, &mut fonts);
+        let mut red_shift_px = 0usize;
+        for y in 0..520u32 {
+            for x in 0..RENDER_WIDTH {
+                let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                let dr = i32::from(gs_raging[idx]) - i32::from(gs_normal[idx]);
+                let dg = i32::from(gs_raging[idx + 1]) - i32::from(gs_normal[idx + 1]);
+                if dr > 15 && dg < -15 {
+                    red_shift_px += 1;
+                }
+            }
+        }
+        assert!(
+            red_shift_px >= 80,
+            "Blood Rage greatsword must visibly shift player pixels red (got {red_shift_px} px)"
+        );
+    }
+
+    #[test]
+    fn test_hit_test_hud_bottom_button_covers_all_seven_icons() {
+        let to_view = |nx: f64, ny: f64| -> (f64, f64) {
+            (
+                hud_classic::native_x(nx as f32) as f64,
+                hud_classic::native_y(ny as f32) as f64,
+            )
+        };
+
+        // Central circular hub icons (native 800x600 pixel centers from assets/hud-classic.png)
+        let (sx, sy) = to_view(370.0, 555.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(sx, sy),
+            Some(HudBottomButton::Skill)
+        );
+        let (cx, cy) = to_view(400.0, 544.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(cx, cy),
+            Some(HudBottomButton::CashShop)
+        );
+        let (bx, by) = to_view(430.0, 555.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(bx, by),
+            Some(HudBottomButton::Bag)
+        );
+        let (ix, iy) = to_view(358.0, 585.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(ix, iy),
+            Some(HudBottomButton::CharacterInfo)
+        );
+        let (gx, gy) = to_view(442.0, 585.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(gx, gy),
+            Some(HudBottomButton::SystemMenu)
+        );
+
+        // Right-side Quest bar: BOTH "任务" button AND the orange quest-tracker icon next to it
+        let (qx, qy) = to_view(528.0, 542.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(qx, qy),
+            Some(HudBottomButton::Quest)
+        );
+        let (ox, oy) = to_view(624.0, 542.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(ox, oy),
+            Some(HudBottomButton::Quest)
+        );
+
+        // Right-side Mail envelope above the quest bar
+        let (mx, my) = to_view(696.0, 521.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(mx, my),
+            Some(HudBottomButton::Mail)
+        );
+
+        // Non-button areas (fatigue counter, skill slot A, consumable slot 1, arena center) return None
+        for &(nx, ny) in &[
+            (400.0, 589.0),
+            (494.0, 574.0),
+            (112.0, 574.0),
+            (400.0, 300.0),
+        ] {
+            let (vx, vy) = to_view(nx, ny);
+            assert_eq!(
+                hit_test_hud_bottom_button(vx, vy),
+                None,
+                "expected None at native ({nx}, {ny})"
+            );
+        }
+    }
+
+    #[test]
+    fn test_system_menu_panel_renders_and_hit_tests_cleanly() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let loadout: Vec<Option<String>> = vec![None; 6];
+        let state = core_rs::create_state(&core_rs::types::CreateStateOptions {
+            seed: Some(core_rs::constants::DEFAULT_SEED),
+            stage: Some(core_rs::constants::DEFAULT_STAGE),
+            reference_profile: true,
+            ..Default::default()
+        });
+
+        // Verify hit-testing all 4 SystemMenu actions and an outside miss
+        for action in [
+            PanelAction::ToggleBgm,
+            PanelAction::ToggleSfx,
+            PanelAction::ReturnToTitle,
+            PanelAction::Close,
+        ] {
+            let rect = system_menu_button_rect(action)
+                .unwrap_or_else(|| panic!("expected rect for {action:?}"));
+            let cx = rect.x + rect.w * 0.5;
+            let cy = rect.y + rect.h * 0.5;
+            assert_eq!(
+                hit_test_progress_panel(ProgressPanelKind::SystemMenu, &progress, cx, cy),
+                Some(action),
+                "center of {action:?} button must hit-test to {action:?}"
+            );
+        }
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::SystemMenu, &progress, 140.0, 10.0),
+            None
+        );
+
+        let render_with = |panel: ProgressPanelKind, sys: SystemMenuState| -> Vec<u8> {
+            let mut fonts = GlyphCache::new(None);
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, &mut fonts);
+            let frame = SceneFrame {
+                scene: SceneContent::Dungeon {
+                    state: &state,
+                    paused: false,
+                    show_help: false,
+                    reward: None,
+                },
+                loadout: &loadout,
+                progress: &progress,
+                records: &records,
+                region_selected: "mirkwood",
+                map_mode: MapMode::Radar,
+                overlay: ModalOverlay {
+                    progress_panel: panel,
+                    bag_tab: 0,
+                    mail_selected: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    system_menu: sys,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix.data().to_vec()
+        };
+
+        let base = render_with(ProgressPanelKind::None, SystemMenuState::default());
+        let open_all_on = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: true,
+                sfx_enabled: true,
+            },
+        );
+        let bgm_off = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: false,
+                sfx_enabled: true,
+            },
+        );
+        let sfx_off = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: true,
+                sfx_enabled: false,
+            },
+        );
+
+        let diff_count = |a: &[u8], b: &[u8]| -> usize {
+            a.chunks_exact(4)
+                .zip(b.chunks_exact(4))
+                .filter(|(pa, pb)| pa[..3] != pb[..3])
+                .count()
+        };
+
+        assert!(
+            diff_count(&base, &open_all_on) > 10_000,
+            "SystemMenu panel must visibly render over the scene"
+        );
+        assert!(
+            diff_count(&open_all_on, &bgm_off) > 50,
+            "Toggling bgm_enabled must visibly change SystemMenu rendering"
+        );
+        assert!(
+            diff_count(&open_all_on, &sfx_off) > 50,
+            "Toggling sfx_enabled must visibly change SystemMenu rendering"
+        );
+    }
+
+    #[test]
+    fn test_mail_panel_renders_and_hit_tests_list_claim_delete_close() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let progress = progress_rs::defaults();
+
+        // Render with default welcome mail
+        let mut pix_full = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_full, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::Mail,
+                &progress,
+                None,
+            );
+        }
+        let non_zero = pix_full
+            .data()
+            .chunks_exact(4)
+            .filter(|px| px[3] > 0 && (px[0] > 0 || px[1] > 0 || px[2] > 0))
+            .count();
+        assert!(
+            non_zero > 50_000,
+            "Mail panel should render 60/70 GUI frame, got {non_zero} pixels"
+        );
+
+        // Render empty state ("暂无邮件") and verify distinct visual content
+        let mut empty_progress = progress.clone();
+        empty_progress.mails.clear();
+        let mut pix_empty = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_empty, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::Mail,
+                &empty_progress,
+                None,
+            );
+        }
+        let empty_diff = pix_full
+            .data()
+            .chunks_exact(4)
+            .zip(pix_empty.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            empty_diff > 1_000,
+            "Populated vs empty Mail panel must differ visibly, got {empty_diff} diff pixels"
+        );
+
+        // Hit-test list row 0, Claim ("领取附件"), Delete ("删除"), Close ("关闭")
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 480.0, 129.0),
+            Some(PanelAction::SelectMail(0))
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 397.0, 433.0),
+            Some(PanelAction::ClaimMailAttachment)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 477.0, 433.0),
+            Some(PanelAction::DeleteSelectedMail)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 574.0, 433.0),
+            Some(PanelAction::Close)
         );
     }
 }

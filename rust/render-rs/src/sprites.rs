@@ -12,12 +12,12 @@ pub struct SpriteStore {
     pub loaded: usize,
     pub total: usize,
     root: PathBuf,
+    slayer_katana: OnceLock<Option<Pixmap>>,
     slayer_greatsword: OnceLock<Option<Pixmap>>,
     slayer_shortsword: OnceLock<Option<Pixmap>>,
-    slayer_barehand: OnceLock<Option<Pixmap>>,
+    raging_katana: OnceLock<Option<Pixmap>>,
     raging_greatsword: OnceLock<Option<Pixmap>>,
     raging_shortsword: OnceLock<Option<Pixmap>>,
-    raging_barehand: OnceLock<Option<Pixmap>>,
 }
 
 pub const ASSET_ENTRIES: [(&str, &str); 39] = [
@@ -148,12 +148,12 @@ impl SpriteStore {
             loaded,
             total,
             root: root.to_path_buf(),
+            slayer_katana: OnceLock::new(),
             slayer_greatsword: OnceLock::new(),
             slayer_shortsword: OnceLock::new(),
-            slayer_barehand: OnceLock::new(),
+            raging_katana: OnceLock::new(),
             raging_greatsword: OnceLock::new(),
             raging_shortsword: OnceLock::new(),
-            raging_barehand: OnceLock::new(),
         }
     }
 
@@ -180,6 +180,10 @@ impl SpriteStore {
 
     pub fn slayer_sheet(&self, weapon_kind: &str, raging: bool) -> Option<&Pixmap> {
         let base = match weapon_kind {
+            "katana" => self
+                .slayer_katana
+                .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-katana.png")))
+                .as_ref(),
             "greatsword" => self
                 .slayer_greatsword
                 .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-greatsword.png")))
@@ -188,26 +192,24 @@ impl SpriteStore {
                 .slayer_shortsword
                 .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-shortsword.png")))
                 .as_ref(),
-            "none" => self
-                .slayer_barehand
-                .get_or_init(|| Self::load_pixmap(&self.root.join("assets/slayer-barehand.png")))
-                .as_ref(),
+            // Unequipped ("none") and fallback render the unified 60/70 reference Slayer
+            // holding the default basic .NPK short sword (`sswd0000`, `slayer-reference.png`).
             _ => self.get("slayer"),
         };
         if !raging {
             return base.or_else(|| self.get("slayer"));
         }
         let raging_opt = match weapon_kind {
+            "katana" => self
+                .raging_katana
+                .get_or_init(|| base.and_then(make_raging_sheet))
+                .as_ref(),
             "greatsword" => self
                 .raging_greatsword
                 .get_or_init(|| base.and_then(make_raging_sheet))
                 .as_ref(),
             "shortsword" => self
                 .raging_shortsword
-                .get_or_init(|| base.and_then(make_raging_sheet))
-                .as_ref(),
-            "none" => self
-                .raging_barehand
                 .get_or_init(|| base.and_then(make_raging_sheet))
                 .as_ref(),
             _ => self.raging_slayer.as_ref(),
@@ -472,6 +474,194 @@ mod tests {
         assert!(
             cutscene_opaque > 400_000,
             "westcoast cutscene unexpectedly sparse ({cutscene_opaque} px)"
+        );
+    }
+
+    #[test]
+    fn all_four_weapon_sheets_share_reference_avatar_are_distinct_and_support_raging() {
+        let store = SpriteStore::load_from_root(&repo_root());
+        let kinds = ["none", "katana", "shortsword", "greatsword"];
+
+        // 1. All 4 weapon states must use the unified 60/70 reference Slayer avatar
+        // (no legacy royal-blue coat/pants, bright ivory-white spiky hair crown)
+        // and support red-tinted Blood Rage (raging = true) cleanly.
+        let mut idle_cells: Vec<(&str, Vec<[u8; 4]>)> = Vec::new();
+        for &kind in &kinds {
+            let sheet = store
+                .slayer_sheet(kind, false)
+                .unwrap_or_else(|| panic!("slayer_sheet({kind}, false) missing"));
+            assert_eq!(
+                (sheet.width(), sheet.height()),
+                (13312, 2640),
+                "{kind} sheet geometry mismatch"
+            );
+
+            for &(row, col, label) in &[(0, 0, "idle"), (1, 0, "run"), (12, 0, "town_walk")] {
+                let mut royal_blue = 0usize;
+                let mut bright_hair = 0usize;
+                let mut crown_above_80 = 0usize;
+                let mut min_y = 176u32;
+                for (_dx, dy, px) in cell_pixels(sheet, row, col, 208, 176) {
+                    let a = px[3];
+                    if a < 128 {
+                        continue;
+                    }
+                    min_y = min_y.min(dy);
+                    if dy < 80 {
+                        crown_above_80 += 1;
+                    }
+                    let r = (u16::from(px[0]) * 255 / u16::from(a)).min(255) as u8;
+                    let g = (u16::from(px[1]) * 255 / u16::from(a)).min(255) as u8;
+                    let b = (u16::from(px[2]) * 255 / u16::from(a)).min(255) as u8;
+                    if b > 120 && b > r.saturating_add(40) && b > g.saturating_add(20) {
+                        royal_blue += 1;
+                    }
+                    if (55..95).contains(&dy) && r >= 200 && g >= 195 && b >= 175 {
+                        bright_hair += 1;
+                    }
+                }
+                assert!(
+                    royal_blue <= 5,
+                    "{kind} {label} still has {royal_blue} legacy royal-blue avatar pixels"
+                );
+                assert!(
+                    bright_hair >= 15,
+                    "{kind} {label} missing bright ivory/white hair pixels (got {bright_hair})"
+                );
+                if matches!(label, "idle" | "town_walk") {
+                    assert!(
+                        (72..=74).contains(&min_y),
+                        "{kind} {label} hair silhouette height out of 60/70 spiky range (min_y={min_y})"
+                    );
+                    assert!(
+                        crown_above_80 >= 55,
+                        "{kind} {label} hair crown too flat/short (crown_above_80={crown_above_80})"
+                    );
+                }
+            }
+
+            // Raging variant preserves alpha mask and applies strong red tint
+            let raging = store
+                .slayer_sheet(kind, true)
+                .unwrap_or_else(|| panic!("slayer_sheet({kind}, true) missing"));
+            assert_eq!((raging.width(), raging.height()), (13312, 2640));
+            let mut sum_r = 0u64;
+            let mut sum_g = 0u64;
+            let mut sum_b = 0u64;
+            for ((_, _, s), (_, _, d)) in
+                cell_pixels(sheet, 0, 0, 208, 176).zip(cell_pixels(raging, 0, 0, 208, 176))
+            {
+                assert_eq!(s[3], d[3], "{kind} raging alpha mismatch");
+                if d[3] > 64 {
+                    sum_r += u64::from(d[0]);
+                    sum_g += u64::from(d[1]);
+                    sum_b += u64::from(d[2]);
+                }
+            }
+            assert!(
+                sum_r > sum_g * 2 && sum_r > sum_b * 2,
+                "{kind} raging idle not strongly red-tinted: R={sum_r} G={sum_g} B={sum_b}"
+            );
+
+            let pixels: Vec<[u8; 4]> = cell_pixels(sheet, 0, 0, 208, 176)
+                .map(|(_, _, px)| [px[0], px[1], px[2], px[3]])
+                .collect();
+            idle_cells.push((kind, pixels));
+        }
+
+        // 2. Head/hair region (dy in 70..95) must match the unified reference Slayer avatar
+        // within tiny 0.68x Lanczos sub-pixel resampling tolerance (weapon bbox can shift by 1px).
+        let base_head: Vec<[u8; 4]> = idle_cells[0]
+            .1
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| {
+                let dy = (*idx as u32) / 208;
+                (70..95).contains(&dy)
+            })
+            .map(|(_, &px)| px)
+            .collect();
+        for (kind, pixels) in &idle_cells[1..] {
+            let head: Vec<[u8; 4]> = pixels
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| {
+                    let dy = (*idx as u32) / 208;
+                    (70..95).contains(&dy)
+                })
+                .map(|(_, &px)| px)
+                .collect();
+            let total_diff: u64 = base_head
+                .iter()
+                .zip(head.iter())
+                .map(|(a, b)| {
+                    u64::from(a[0].abs_diff(b[0]))
+                        + u64::from(a[1].abs_diff(b[1]))
+                        + u64::from(a[2].abs_diff(b[2]))
+                        + u64::from(a[3].abs_diff(b[3]))
+                })
+                .sum();
+            let mean_channel_diff = total_diff as f64 / (base_head.len() * 4) as f64;
+            assert!(
+                mean_channel_diff < 4.0,
+                "{kind} head/hair region diverges from unified reference Slayer avatar (mean_channel_diff={mean_channel_diff:.2})"
+            );
+        }
+
+        // 3. All 4 weapon sheets must be pairwise distinct (none=sswd0000, katana=katana0000,
+        // shortsword=sswd0006, greatsword=lswd0203).
+        for i in 0..idle_cells.len() {
+            for j in (i + 1)..idle_cells.len() {
+                let (k1, p1) = &idle_cells[i];
+                let (k2, p2) = &idle_cells[j];
+                let diff = p1.iter().zip(p2.iter()).filter(|(a, b)| a != b).count();
+                assert!(
+                    diff >= 80,
+                    "weapon sheets {k1} and {k2} are not visually distinct (only {diff} differing px in idle cell)"
+                );
+            }
+        }
+
+        // 4. Unequipped "none" must NOT be barehand: sword blade extends in front of the hand (dx >= 96, dy in 115..160).
+        let none_weapon_px = idle_cells[0]
+            .1
+            .iter()
+            .enumerate()
+            .filter(|(idx, px)| {
+                let dx = (*idx as u32) % 208;
+                let dy = (*idx as u32) / 208;
+                dx >= 96 && (115..160).contains(&dy) && px[3] > 64
+            })
+            .count();
+        assert!(
+            none_weapon_px >= 60,
+            "unequipped 'none' appears barehand (only {none_weapon_px} opaque px in weapon region)"
+        );
+
+        // 5. Greatsword must have a broader/heavier blade footprint than katana in the weapon region (dx >= 96, dy >= 115).
+        let katana_weapon_px = idle_cells[1]
+            .1
+            .iter()
+            .enumerate()
+            .filter(|(idx, px)| {
+                let dx = (*idx as u32) % 208;
+                let dy = (*idx as u32) / 208;
+                dx >= 96 && dy >= 115 && px[3] > 64
+            })
+            .count();
+        let greatsword_weapon_px = idle_cells[3]
+            .1
+            .iter()
+            .enumerate()
+            .filter(|(idx, px)| {
+                let dx = (*idx as u32) % 208;
+                let dy = (*idx as u32) / 208;
+                dx >= 96 && dy >= 115 && px[3] > 64
+            })
+            .count();
+        assert!(
+            greatsword_weapon_px > katana_weapon_px + 100,
+            "greatsword blade ({greatsword_weapon_px} px) should be visibly broader/heavier than katana ({katana_weapon_px} px)"
         );
     }
 }
