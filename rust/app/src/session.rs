@@ -327,6 +327,7 @@ impl GameSession {
                     self.test_mode = !self.test_mode;
                     return effects;
                 }
+                self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
                 self.mode = ScreenMode::Town;
             }
@@ -558,6 +559,7 @@ impl GameSession {
 
         match self.mode {
             ScreenMode::Title => {
+                self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
                 self.mode = ScreenMode::Town;
             }
@@ -1010,11 +1012,43 @@ impl GameSession {
     }
 
     fn restore_player_on_town_return(&mut self) {
-        self.state.player.hp = self.state.player.max_hp;
-        self.state.player.mp = self.state.player.max_mp;
-        self.state.player.dead = false;
-        self.state.player.freeze_timer = 0.0;
-        self.state.player.buffs.clear();
+        let p = &mut self.state.player;
+        p.hp = p.max_hp;
+        p.mp = p.max_mp;
+        p.dead = false;
+        p.freeze_timer = 0.0;
+        p.buffs.clear();
+        for cd in p.skill_cooldowns.values_mut() {
+            *cd = 0.0;
+        }
+        p.consumable_cooldowns = [0.0; 6];
+        p.hellbenter_tier = 0;
+        p.hellbenter_charge = 0;
+        p.stance_drain_timer = 0.0;
+        p.buff_icon_timer = 0.0;
+        p.buff_icon_id = None;
+        p.skill_id = None;
+        p.skill_timer = 0.0;
+        p.skill_hit_done = false;
+        p.skill_hits_done = 0;
+        p.cast_origin_x = None;
+        p.field_spawned = false;
+        p.leap_done = false;
+        p.channel_released_at = None;
+        p.channel_tick_at = 0.0;
+        p.attack_timer = 0.0;
+        p.attack_cooldown = 0.0;
+        p.attack_hit_done = false;
+        p.combo_index = 0;
+        p.combo_timer = 0.0;
+        p.attack_buffer = 0.0;
+        p.jump_buffer = 0.0;
+        p.triple_slash_stage = 0;
+        p.triple_slash_window = 0.0;
+        p.invuln = 0.0;
+        p.solid_invuln = 0.0;
+        p.hurt_timer = 0.0;
+        p.air_hit_timer = 0.0;
         self.state.defeat = false;
     }
 
@@ -2711,5 +2745,275 @@ mod tests {
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(shop_drop_x, shop_drop_y);
         assert_eq!(s.progress.items.get("material").copied(), Some(2));
+    }
+
+    fn seed_active_combat_cooldowns_and_gauges(session: &mut GameSession) {
+        // Trigger real consumable cooldown on slot 0 (HP potion) via headless input
+        session.state.player.hp = session.state.player.max_hp * 0.5;
+        let _ = session.on_key(SessionKey::Digit1, true);
+        let _ = session.on_key(SessionKey::Digit1, false);
+        assert!(
+            session.state.player.consumable_cooldowns[0] > 0.0,
+            "using HP potion in dungeon must start consumable slot 0 cooldown"
+        );
+        // Also populate additional consumable slots, skill cooldowns, and combat gauges
+        session.state.player.consumable_cooldowns[1] = 2.5;
+        session.state.player.consumable_cooldowns[5] = 4.0;
+        for cd in session.state.player.skill_cooldowns.values_mut() {
+            *cd = 6.5;
+        }
+        session.state.player.hellbenter_tier = 4;
+        session.state.player.hellbenter_charge = 3;
+        session.state.player.stance_drain_timer = 1.25;
+        session.state.player.buff_icon_timer = 9.0;
+        session.state.player.buff_icon_id = Some("frenzy".to_string());
+        session
+            .state
+            .player
+            .buffs
+            .insert("frenzy".to_string(), 15.0);
+        session.state.player.freeze_timer = 2.0;
+    }
+
+    fn assert_all_cooldowns_and_combat_gauges_cleared(session: &GameSession, ctx: &str) {
+        assert!(
+            !session.state.player.skill_cooldowns.is_empty(),
+            "{ctx}: skill_cooldowns map should retain castable skill entries"
+        );
+        for (skill_id, &cd) in &session.state.player.skill_cooldowns {
+            assert_eq!(
+                cd, 0.0,
+                "{ctx}: skill cooldown for `{skill_id}` must reset to 0.0, got {cd}"
+            );
+        }
+        assert_eq!(
+            session.state.player.consumable_cooldowns, [0.0; 6],
+            "{ctx}: all 6 consumable cooldown slots must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.hellbenter_tier, 0,
+            "{ctx}: hellbenter_tier must reset to 0"
+        );
+        assert_eq!(
+            session.state.player.hellbenter_charge, 0,
+            "{ctx}: hellbenter_charge must reset to 0"
+        );
+        assert_eq!(
+            session.state.player.stance_drain_timer, 0.0,
+            "{ctx}: stance_drain_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.buff_icon_timer, 0.0,
+            "{ctx}: buff_icon_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.buff_icon_id, None,
+            "{ctx}: buff_icon_id must reset to None"
+        );
+        assert!(
+            session.state.player.buffs.is_empty(),
+            "{ctx}: active buffs must be cleared"
+        );
+        assert_eq!(
+            session.state.player.freeze_timer, 0.0,
+            "{ctx}: freeze_timer must reset to 0.0"
+        );
+    }
+
+    #[test]
+    fn test_f4_return_to_town_clears_all_cooldowns_and_combat_gauges() {
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 123);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+
+        let _ = session.on_key(SessionKey::F4, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "F4 return to town");
+    }
+
+    #[test]
+    fn test_post_clear_continue_return_town_region_return_and_retry_clear_cooldowns() {
+        // 1. Post-clear Continue menu -> ReturnTown (mouse click)
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 321);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 145.0);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Continue ReturnTown");
+
+        // 2. Post-clear Continue menu -> SelectStage -> Region Select -> Escape
+        session.restart_run("mirkwood", 322);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 110.0);
+        assert_eq!(session.mode, ScreenMode::Region);
+        let _ = session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Region Select Escape");
+
+        // 3. Post-clear Continue menu -> SelectStage -> Region Select -> ReturnTown button click
+        session.restart_run("mirkwood", 323);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 110.0);
+        assert_eq!(session.mode, ScreenMode::Region);
+        let (rx, ry) = crate::render_to_view_coords(600.0, 530.0);
+        assert_eq!(
+            hit_test_region_select(&session.region_selected, rx, ry),
+            Some(RegionSelectAction::ReturnTown)
+        );
+        let _ = session.on_mouse_down(rx, ry);
+        assert_eq!(session.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Region Select ReturnTown click");
+
+        // 4. Post-clear Continue menu -> Retry ("再次挑战")
+        session.restart_run("mirkwood", 324);
+        seed_active_combat_cooldowns_and_gauges(&mut session);
+        session.state.victory = true;
+        session.state.post_clear = true;
+        let _ = session.on_mouse_down(650.0, 75.0);
+        assert_eq!(session.mode, ScreenMode::Playing);
+        assert_all_cooldowns_and_combat_gauges_cleared(&session, "Continue Retry");
+    }
+
+    #[test]
+    fn test_real_skill_and_consumable_cast_then_town_return_hud_has_no_cooldown_overlay() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let sprites = render_rs::SpriteStore::load_from_root(&root);
+        let mut fonts = render_rs::GlyphCache::new(None);
+
+        let render_town_pixmap = |session: &GameSession, fonts: &mut render_rs::GlyphCache| {
+            let mut pix = tiny_skia::Pixmap::new(render_rs::RENDER_WIDTH, render_rs::RENDER_HEIGHT)
+                .expect("800x600");
+            let mut c = render_rs::Canvas::new(&mut pix, fonts);
+            let pname = session
+                .state
+                .player
+                .name
+                .as_deref()
+                .unwrap_or(&session.player_name);
+            let frame = render_rs::SceneFrame {
+                scene: render_rs::SceneContent::Town {
+                    view: render_rs::TownView {
+                        zone: session.town.zone,
+                        player_x: session.town.x,
+                        player_z: session.town.z,
+                        facing: session.town.facing,
+                        camera_x: session.town.camera_x,
+                        time: session.town_time,
+                        moving: session.town.moving,
+                        walk: session.town.walk,
+                        player_level: session.state.player.level.max(1),
+                        player_name: pname,
+                        zone_fade_alpha: session.town.zone_fade_alpha(),
+                        title_alpha: session.town.title_alpha(),
+                    },
+                    state: &session.state,
+                },
+                progress: &session.progress,
+                records: &session.records,
+                loadout: &session.loadout,
+                map_mode: session.map_mode,
+                region_selected: &session.region_selected,
+                overlay: render_rs::ModalOverlay {
+                    progress_panel: session.progress_panel,
+                    bag_tab: session.bag_tab,
+                    confirm_repair_all: session.confirm_repair_all,
+                    loadout_open: session.loadout_open,
+                    loadout_slot: session.loadout_slot,
+                    town_map_open: session.town_map_open,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_rs::render_frame(&mut c, &sprites, &frame);
+            pix
+        };
+
+        // Baseline clean town session at exact same town pose
+        let mut baseline = GameSession::default_headless();
+        baseline.town = TownMotion::return_from_dungeon();
+        baseline.mode = ScreenMode::Town;
+        baseline.town_time = 0.0;
+
+        // Dungeon session: cast a real skill (slot A) + use consumable (slot 1)
+        let mut session = GameSession::default_headless();
+        session.restart_run("mirkwood", 555);
+        // Step past room entry transition so input is active
+        for _ in 0..30 {
+            let _ = session.tick(DT);
+        }
+        let first_skill = session.loadout[0]
+            .clone()
+            .expect("slot 0 must have a bound skill");
+        let _ = session.on_key(SessionKey::KeyA, true);
+        let _ = session.tick(DT);
+        let _ = session.on_key(SessionKey::KeyA, false);
+        for _ in 0..10 {
+            let _ = session.tick(DT);
+        }
+        assert!(
+            session
+                .state
+                .player
+                .skill_cooldowns
+                .get(&first_skill)
+                .copied()
+                .unwrap_or(0.0)
+                > 0.0,
+            "casting `{first_skill}` via KeyA must put it on cooldown"
+        );
+        session.state.player.hp = session.state.player.max_hp * 0.5;
+        let _ = session.on_key(SessionKey::Digit1, true);
+        let _ = session.on_key(SessionKey::Digit1, false);
+        assert!(
+            session.state.player.consumable_cooldowns[0] > 0.0,
+            "using HP potion via Digit1 must put consumable slot 0 on cooldown"
+        );
+        // Match baseline consumable stack count so HUD badges are identical
+        baseline.progress = session.progress.clone();
+        baseline.state.player.level = session.state.player.level;
+
+        // Return to town via F4
+        let _ = session.on_key(SessionKey::F4, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+        session.town_time = 0.0;
+
+        let pix_clean = render_town_pixmap(&baseline, &mut fonts);
+        let pix_after_return = render_town_pixmap(&session, &mut fonts);
+
+        // Compare pixels inside both skill slot 0 and consumable slot 0: must match clean town 1:1
+        let check_slot_identical = |rect: [f32; 4], label: &str| {
+            let x0 = rect[0].floor() as u32;
+            let y0 = rect[1].floor() as u32;
+            let x1 = (rect[0] + rect[2]).ceil() as u32;
+            let y1 = (rect[1] + rect[3]).ceil() as u32;
+            let mut diff_pixels = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let idx = ((py * render_rs::RENDER_WIDTH + px) * 4) as usize;
+                    if pix_clean.data()[idx..idx + 4] != pix_after_return.data()[idx..idx + 4] {
+                        diff_pixels += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                diff_pixels, 0,
+                "{label} must have zero cooldown overlay or countdown text pixels in town (diff={diff_pixels})"
+            );
+        };
+
+        check_slot_identical(render_rs::hud_classic::SKILL_SLOT_RECTS[0], "skill slot 0");
+        check_slot_identical(
+            render_rs::hud_classic::CONSUMABLE_SLOT_RECTS[0],
+            "consumable slot 0",
+        );
     }
 }
