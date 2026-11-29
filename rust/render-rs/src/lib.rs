@@ -23,7 +23,9 @@ pub use hud::{
     PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
     DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
-pub use hud_classic::{hit_test_consumable_slot, hit_test_hud_skill_slot};
+pub use hud_classic::{
+    hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
+};
 pub use region_select::{
     difficulty_arrow_rects, draw_region_select, draw_region_select_with_difficulty,
     hit_test_region_select, RegionSelectAction,
@@ -2016,5 +2018,76 @@ mod tests {
             red_shift_px >= 80,
             "Blood Rage greatsword must visibly shift player pixels red (got {red_shift_px} px)"
         );
+    }
+
+    #[test]
+    fn test_hit_test_hud_bottom_button_covers_all_seven_icons() {
+        let to_view = |nx: f64, ny: f64| -> (f64, f64) {
+            (
+                hud_classic::native_x(nx as f32) as f64,
+                hud_classic::native_y(ny as f32) as f64,
+            )
+        };
+
+        // Central circular hub icons (native 800x600 pixel centers from assets/hud-classic.png)
+        let (sx, sy) = to_view(370.0, 555.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(sx, sy),
+            Some(HudBottomButton::Skill)
+        );
+        let (cx, cy) = to_view(400.0, 544.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(cx, cy),
+            Some(HudBottomButton::CashShop)
+        );
+        let (bx, by) = to_view(430.0, 555.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(bx, by),
+            Some(HudBottomButton::Bag)
+        );
+        let (ix, iy) = to_view(358.0, 585.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(ix, iy),
+            Some(HudBottomButton::CharacterInfo)
+        );
+        let (gx, gy) = to_view(442.0, 585.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(gx, gy),
+            Some(HudBottomButton::SystemMenu)
+        );
+
+        // Right-side Quest bar: BOTH "任务" button AND the orange quest-tracker icon next to it
+        let (qx, qy) = to_view(528.0, 542.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(qx, qy),
+            Some(HudBottomButton::Quest)
+        );
+        let (ox, oy) = to_view(624.0, 542.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(ox, oy),
+            Some(HudBottomButton::Quest)
+        );
+
+        // Right-side Mail envelope above the quest bar
+        let (mx, my) = to_view(696.0, 521.0);
+        assert_eq!(
+            hit_test_hud_bottom_button(mx, my),
+            Some(HudBottomButton::Mail)
+        );
+
+        // Non-button areas (fatigue counter, skill slot A, consumable slot 1, arena center) return None
+        for &(nx, ny) in &[
+            (400.0, 589.0),
+            (494.0, 574.0),
+            (112.0, 574.0),
+            (400.0, 300.0),
+        ] {
+            let (vx, vy) = to_view(nx, ny);
+            assert_eq!(
+                hit_test_hud_bottom_button(vx, vy),
+                None,
+                "expected None at native ({nx}, {ny})"
+            );
+        }
     }
 }
