@@ -27,9 +27,8 @@ use progress_rs::{
 use records_rs::{record_for_difficulty, RecordStore, RunInput};
 use render_rs::{
     hit_test_consumable_slot, hit_test_continue, hit_test_hud_bottom_button,
-    hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel_with_state,
-    hit_test_region_select, hit_test_reward_card, ContinueAction, HudBottomButton, MapMode,
-    PanelAction, ProgressPanelKind, RegionSelectAction,
+    hit_test_loadout_panel, hit_test_minimap, hit_test_region_select, hit_test_reward_card,
+    ContinueAction, HudBottomButton, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction,
 };
 use reward_rs::{
     create as create_reward, pick as pick_reward, step as step_reward, take_prize, RewardState,
@@ -145,6 +144,8 @@ pub struct GameSession {
     cmd_upslash_timer: f64,
     pub drag_payload: Option<render_rs::DragPayload>,
     drag_origin: (f32, f32),
+    pub panel_offset: (f32, f32),
+    panel_drag_anchor: Option<(f32, f32)>,
 }
 
 impl GameSession {
@@ -197,6 +198,8 @@ impl GameSession {
             cmd_upslash_timer: 0.0,
             drag_payload: None,
             drag_origin: (0.0, 0.0),
+            panel_offset: (0.0, 0.0),
+            panel_drag_anchor: None,
         };
         session.sync_equipment_to_player();
         session
@@ -282,13 +285,27 @@ impl GameSession {
             }
             return effects;
         }
+        if self.progress_panel != ProgressPanelKind::None
+            && render_rs::hit_test_panel_title_bar(self.progress_panel, self.panel_offset, ax, ay)
+        {
+            self.panel_drag_anchor = Some((ax - self.panel_offset.0, ay - self.panel_offset.1));
+            return effects;
+        }
         if matches!(
             self.progress_panel,
-            ProgressPanelKind::Bag | ProgressPanelKind::Equip | ProgressPanelKind::Shop
+            ProgressPanelKind::Bag | ProgressPanelKind::Shop
         ) {
-            if let Some(equip_idx) =
-                render_rs::hit_test_inventory_equip_slot_for(self.progress_panel, ax, ay)
-            {
+            let off = if self.progress_panel == ProgressPanelKind::Shop {
+                (0.0, 0.0)
+            } else {
+                self.panel_offset
+            };
+            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot_with_offset(
+                self.progress_panel,
+                off,
+                ax,
+                ay,
+            ) {
                 if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
                     if let Some(item_id) = self
                         .progress
@@ -302,10 +319,11 @@ impl GameSession {
                 }
                 return effects;
             }
-            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_for(
+            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_with_offset(
                 self.progress_panel,
                 &self.progress,
                 self.bag_tab,
+                off,
                 ax,
                 ay,
             ) {
@@ -315,10 +333,11 @@ impl GameSession {
                 }
                 return effects;
             }
-            if let Some(action) = hit_test_progress_panel_with_state(
+            if let Some(action) = render_rs::hit_test_progress_panel_with_offset(
                 self.progress_panel,
                 &self.progress,
                 self.bag_tab,
+                off,
                 ax,
                 ay,
             ) {
@@ -327,10 +346,11 @@ impl GameSession {
             return effects;
         }
         if self.progress_panel != ProgressPanelKind::None {
-            if let Some(action) = hit_test_progress_panel_with_state(
+            if let Some(action) = render_rs::hit_test_progress_panel_with_offset(
                 self.progress_panel,
                 &self.progress,
                 self.bag_tab,
+                self.panel_offset,
                 ax,
                 ay,
             ) {
@@ -446,9 +466,18 @@ impl GameSession {
         effects
     }
 
+    /// Handle pointer movement (updates draggable window position when title bar is held).
+    pub fn on_mouse_move(&mut self, ax: f32, ay: f32) {
+        if let Some((anchor_x, anchor_y)) = self.panel_drag_anchor {
+            let proposed = (ax - anchor_x, ay - anchor_y);
+            self.panel_offset = render_rs::clamp_panel_offset(self.progress_panel, proposed);
+        }
+    }
+
     /// Handle left mouse button release (completes skill / inventory drag-and-drop).
     pub fn on_mouse_up(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
+        self.panel_drag_anchor = None;
         let Some(payload) = self.drag_payload.take() else {
             return effects;
         };
@@ -489,26 +518,46 @@ impl GameSession {
                 }
             }
             render_rs::DragPayload::BagItem(item_id) => {
+                let off = if self.progress_panel == ProgressPanelKind::Shop {
+                    (0.0, 0.0)
+                } else {
+                    self.panel_offset
+                };
                 if self.progress_panel == ProgressPanelKind::Shop
                     && dist >= 6.0
                     && render_rs::point_in_shop_drop_area(ax, ay)
                 {
                     self.try_sell_bag_item(&item_id, &mut effects);
                 } else if dist < 6.0
-                    || render_rs::point_in_inventory_equip_area_for(self.progress_panel, ax, ay)
+                    || render_rs::point_in_inventory_equip_area_with_offset(
+                        self.progress_panel,
+                        off,
+                        ax,
+                        ay,
+                    )
                 {
                     self.use_or_equip_bag_item(&item_id, &mut effects);
                     self.sync_equipment_to_player();
                 }
             }
             render_rs::DragPayload::EquipSlot(slot_key, _item_id) => {
+                let off = if self.progress_panel == ProgressPanelKind::Shop {
+                    (0.0, 0.0)
+                } else {
+                    self.panel_offset
+                };
                 if self.progress_panel == ProgressPanelKind::Shop
                     && dist >= 6.0
                     && render_rs::point_in_shop_drop_area(ax, ay)
                 {
                     self.active_hint = Some(("已穿戴装备请先卸回背包再出售".to_string(), 2.2));
                 } else if (dist < 6.0
-                    || render_rs::point_in_inventory_bag_grid_for(self.progress_panel, ax, ay))
+                    || render_rs::point_in_inventory_bag_grid_with_offset(
+                        self.progress_panel,
+                        off,
+                        ax,
+                        ay,
+                    ))
                     && progress_rs::unequip(&mut self.progress, slot_key)
                 {
                     self.sync_equipment_to_player();
@@ -532,11 +581,19 @@ impl GameSession {
         }
         if matches!(
             self.progress_panel,
-            ProgressPanelKind::Bag | ProgressPanelKind::Equip | ProgressPanelKind::Shop
+            ProgressPanelKind::Bag | ProgressPanelKind::Shop
         ) {
-            if let Some(equip_idx) =
-                render_rs::hit_test_inventory_equip_slot_for(self.progress_panel, ax, ay)
-            {
+            let off = if self.progress_panel == ProgressPanelKind::Shop {
+                (0.0, 0.0)
+            } else {
+                self.panel_offset
+            };
+            if let Some(equip_idx) = render_rs::hit_test_inventory_equip_slot_with_offset(
+                self.progress_panel,
+                off,
+                ax,
+                ay,
+            ) {
                 if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
                     if progress_rs::unequip(&mut self.progress, slot_key) {
                         self.sync_equipment_to_player();
@@ -545,10 +602,11 @@ impl GameSession {
                 }
                 return effects;
             }
-            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_for(
+            if let Some(bag_idx) = render_rs::hit_test_inventory_bag_slot_with_offset(
                 self.progress_panel,
                 &self.progress,
                 self.bag_tab,
+                off,
                 ax,
                 ay,
             ) {
@@ -808,6 +866,8 @@ impl GameSession {
                     }
                     TownStepEvent::None | TownStepEvent::ZoneSwitched(_) => {}
                 }
+                self.state.door_dwell_dir = self.town.door_dwell_dir;
+                self.state.door_dwell_timer = self.town.door_dwell_timer;
             }
             ScreenMode::Playing => {
                 let boss_cell = self.state.dungeon.as_ref().map(|d| d.boss);
@@ -1054,6 +1114,10 @@ impl GameSession {
         self.loadout_open = false;
         self.town_map_open = false;
         self.confirm_repair_all = false;
+        self.panel_drag_anchor = None;
+        if self.progress_panel != kind {
+            self.panel_offset = (0.0, 0.0);
+        }
         self.progress_panel = if self.progress_panel == kind {
             ProgressPanelKind::None
         } else {
@@ -3051,6 +3115,7 @@ mod tests {
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
+                    panel_offset: (0.0, 0.0),
                 },
             };
             render_rs::render_frame(&mut c, &sprites, &frame);
@@ -3480,5 +3545,50 @@ mod tests {
             "expected dungeon mail notice, got {:?}",
             s.active_hint
         );
+    }
+
+    #[test]
+    fn test_inventory_and_character_info_window_dragging_and_hit_testing() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // 1. Open Bag (物品栏), drag its title bar right+down by (+80, +40), verify offset & close at new pos
+        let _ = s.on_key(SessionKey::KeyI, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        let (ox0, oy0) = render_rs::inventory_panel_origin_with_offset(false, s.panel_offset);
+        let title_x = ox0 + 210.0;
+        let title_y = oy0 + 16.0;
+        let _ = s.on_mouse_down(title_x, title_y);
+        s.on_mouse_move(title_x + 80.0, title_y + 40.0);
+        let _ = s.on_mouse_up(title_x + 80.0, title_y + 40.0);
+        assert!(
+            s.panel_offset.0 > 40.0 && s.panel_offset.1 > 10.0,
+            "bag window should move when dragged by title bar, got {:?}",
+            s.panel_offset
+        );
+        let (ox1, oy1) = render_rs::inventory_panel_origin_with_offset(false, s.panel_offset);
+        // Clicking Close at the dragged position closes the Bag
+        let _ = s.on_mouse_down(ox1 + 230.0, oy1 + 354.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 2. Open independent CharacterInfo (个人信息) via bottom HUD button, drag its title bar, close at dragged pos
+        let _ = s.on_mouse_down(
+            render_rs::hud_classic::native_x(358.0),
+            render_rs::hud_classic::native_y(585.0),
+        );
+        assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
+        assert_eq!(s.panel_offset, (0.0, 0.0));
+        let (sox0, soy0) = render_rs::status_panel_origin_with_offset(s.panel_offset);
+        let _ = s.on_mouse_down(sox0 + 140.0, soy0 + 10.0);
+        s.on_mouse_move(sox0 + 80.0, soy0 + 40.0);
+        let _ = s.on_mouse_up(sox0 + 80.0, soy0 + 40.0);
+        assert!(
+            s.panel_offset.0 < -20.0 && s.panel_offset.1 > 10.0,
+            "character info window should move when dragged by title bar, got {:?}",
+            s.panel_offset
+        );
+        let (sox1, soy1) = render_rs::status_panel_origin_with_offset(s.panel_offset);
+        let _ = s.on_mouse_down(sox1 + 240.0, soy1 + 360.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
     }
 }

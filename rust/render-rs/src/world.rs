@@ -721,6 +721,91 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     }
 }
 
+/// Draw classic 60/70 DNF white speech-bubble with black directional arrow (`↑`/`↓`/`←`/`→`)
+/// above the player's top-right shoulder while dwelling at a doorway (`00005-雷鸣废墟.mp4` 2:41).
+fn draw_door_dwell_bubble(c: &mut Canvas<'_>, cx: f32, cy: f32, dir: &str, time: f64, scale: f32) {
+    let bob = ((time * 9.0).sin() as f32) * 1.0 * scale;
+    let bx = cx;
+    let by = cy + bob;
+    let rx = 10.5 * scale;
+    let ry = 8.0 * scale;
+
+    // Small downward-left speech tail behind the oval
+    let tail_x = bx - rx * 0.52;
+    let tail_y = by + ry * 0.62;
+    c.fill_ellipse(
+        tail_x,
+        tail_y,
+        3.2 * scale,
+        2.4 * scale,
+        Rgba::new(28, 30, 36, 235),
+    );
+    c.fill_ellipse(
+        tail_x - 1.6 * scale,
+        tail_y + 2.2 * scale,
+        1.8 * scale,
+        1.4 * scale,
+        Rgba::new(28, 30, 36, 225),
+    );
+    c.fill_ellipse(
+        tail_x + 0.2 * scale,
+        tail_y - 0.2 * scale,
+        2.4 * scale,
+        1.8 * scale,
+        Rgba::new(252, 252, 252, 250),
+    );
+    c.fill_ellipse(
+        tail_x - 1.5 * scale,
+        tail_y + 2.0 * scale,
+        1.2 * scale,
+        0.9 * scale,
+        Rgba::new(252, 252, 252, 245),
+    );
+
+    // Main white rounded oval bubble + crisp dark rim
+    c.fill_ellipse(bx, by, rx, ry, Rgba::new(252, 252, 252, 252));
+    c.stroke_ellipse(bx, by, rx, ry, Rgba::new(34, 38, 46, 235), 1.2 * scale);
+
+    // Bold black directional arrow inside the bubble
+    let ink = Rgba::new(18, 20, 24, 255);
+    let sw = 2.6 * scale;
+    match dir {
+        "S" => {
+            c.fill_rect(bx - sw * 0.5, by - 4.6 * scale, sw, 5.2 * scale, ink);
+            for step in 0..4 {
+                let half = (4.2 - step as f32 * 1.15) * scale;
+                let y = by + (0.2 + step as f32 * 1.05) * scale;
+                c.fill_rect(bx - half, y, half * 2.0, 1.25 * scale, ink);
+            }
+        }
+        "N" => {
+            c.fill_rect(bx - sw * 0.5, by - 0.6 * scale, sw, 5.2 * scale, ink);
+            for step in 0..4 {
+                let half = (4.2 - step as f32 * 1.15) * scale;
+                let y = by - (1.4 + step as f32 * 1.05) * scale;
+                c.fill_rect(bx - half, y, half * 2.0, 1.25 * scale, ink);
+            }
+        }
+        "E" => {
+            c.fill_rect(bx - 4.8 * scale, by - sw * 0.5, 5.4 * scale, sw, ink);
+            for step in 0..4 {
+                let half = (4.2 - step as f32 * 1.15) * scale;
+                let x = bx + (0.2 + step as f32 * 1.05) * scale;
+                c.fill_rect(x, by - half, 1.25 * scale, half * 2.0, ink);
+            }
+        }
+        "W" => {
+            c.fill_rect(bx - 0.6 * scale, by - sw * 0.5, 5.4 * scale, sw, ink);
+            for step in 0..4 {
+                let half = (4.2 - step as f32 * 1.15) * scale;
+                let x = bx - (1.4 + step as f32 * 1.05) * scale;
+                c.fill_rect(x, by - half, 1.25 * scale, half * 2.0, ink);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     let p = &state.player;
     if p.dead {
@@ -930,6 +1015,11 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 Rgba::new(255, 76, 48, (145.0 + kpulse * 75.0) as u8),
                 1.8,
             );
+        }
+
+        // Classic 60/70 DNF doorway dwell speech-bubble arrow above top-right shoulder
+        if let Some(dir) = state.door_dwell_dir {
+            draw_door_dwell_bubble(c, px + 18.0, py - 74.0, dir, state.time, 0.86);
         }
 
         // Native `.NPK` TripleSlash slash arcs (`sprite_character_swordman_effect_tripleslash.NPK`)
@@ -1828,6 +1918,17 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         kind: 6,
         idx: 0,
     });
+    if state.post_clear {
+        let camp_z = state
+            .post_clear_camp_pos
+            .map(|(_, z)| z)
+            .unwrap_or(state.player.z + 6.0);
+        items.push(WorldItem {
+            z: camp_z,
+            kind: 7,
+            idx: 0,
+        });
+    }
 
     items.sort_by(|a, b| b.z.total_cmp(&a.z).then_with(|| a.kind.cmp(&b.kind)));
 
@@ -2327,65 +2428,126 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 }
             }
             6 => {
-                if state.post_clear {
-                    let dx = (state.player.x as f32 - 86.0)
-                        .clamp(110.0, core_rs::room_width(state) as f32 - 110.0);
-                    let dy = floor_y(state.player.z);
-                    if let Some(npc_sh) = sprites.get("sunderlandNpcs") {
-                        let col = (((state.time * 4.0) as u32) % 4) * 96;
-                        c.draw_image(
-                            npc_sh,
-                            col,
-                            0,
-                            96,
-                            128,
-                            dx - 48.0,
-                            dy - 122.0,
-                            96.0,
-                            128.0,
-                            false,
-                            1.0,
-                            0.0,
-                        );
-                    } else if let Some(npc_sh) = sprites.get("npc") {
-                        let f = KANNA_FRAMES[((state.time * 4.0) as usize) % KANNA_FRAMES.len()];
-                        let dw = f[2] as f32 * 0.96;
-                        let dh = f[3] as f32 * 0.96;
-                        c.draw_image(
-                            npc_sh,
-                            f[0],
-                            f[1],
-                            f[2],
-                            f[3],
-                            dx - dw * 0.5,
-                            dy - dh,
-                            dw,
-                            dh,
-                            false,
-                            1.0,
-                            0.0,
-                        );
-                    }
-                    c.fill_text(
-                        "德利拉",
-                        dx,
-                        dy - 108.0,
-                        11.0,
-                        Rgba::new(255, 224, 128, 255),
-                        TextAlign::Center,
-                        Some(Rgba::new(0, 0, 0, 235)),
-                    );
-                    c.fill_text(
-                        "[U] 商店 / 全部修理",
-                        dx,
+                draw_player(c, state, sprites);
+            }
+            7 => {
+                let (dx, cz) = state.post_clear_camp_pos.unwrap_or_else(|| {
+                    (
+                        (state.player.x - 78.0)
+                            .clamp(110.0, (core_rs::room_width(state) - 180.0).max(110.0)),
+                        state.player.z + 6.0,
+                    )
+                });
+                let dx = dx as f32;
+                let dy = floor_y(cz);
+
+                // Fixed post-clear 修理商德利拉
+                if let Some(npc_sh) = sprites.get("sunderlandNpcs") {
+                    let col = (((state.time * 4.0) as u32) % 4) * 96;
+                    c.draw_image(
+                        npc_sh,
+                        col,
+                        0,
+                        96,
+                        128,
+                        dx - 48.0,
                         dy - 122.0,
-                        9.5,
-                        Rgba::new(165, 240, 175, 240),
-                        TextAlign::Center,
-                        Some(Rgba::new(0, 0, 0, 230)),
+                        96.0,
+                        128.0,
+                        false,
+                        1.0,
+                        0.0,
+                    );
+                } else if let Some(npc_sh) = sprites.get("npc") {
+                    let f = KANNA_FRAMES[((state.time * 4.0) as usize) % KANNA_FRAMES.len()];
+                    let dw = f[2] as f32 * 0.96;
+                    let dh = f[3] as f32 * 0.96;
+                    c.draw_image(
+                        npc_sh,
+                        f[0],
+                        f[1],
+                        f[2],
+                        f[3],
+                        dx - dw * 0.5,
+                        dy - dh,
+                        dw,
+                        dh,
+                        false,
+                        1.0,
+                        0.0,
                     );
                 }
-                draw_player(c, state, sprites);
+                c.fill_text(
+                    "修理商德利拉",
+                    dx,
+                    dy - 108.0,
+                    11.0,
+                    Rgba::new(255, 224, 128, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 235)),
+                );
+                c.fill_text(
+                    "[U] 商店 / 全部修理",
+                    dx,
+                    dy - 122.0,
+                    9.5,
+                    Rgba::new(165, 240, 175, 240),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 230)),
+                );
+
+                // Native `.NPK` post-clear campfire (`sprite/map/campfire.img`, 17 frames) right of Delilah
+                let fx = dx + 76.0;
+                let fy = dy + 4.0;
+                let pulse = 0.85 + 0.15 * (state.time * 11.0).sin() as f32;
+                // Subtle warm ground glow under the firewood pile
+                c.fill_ellipse(
+                    fx,
+                    fy - 6.0,
+                    38.0 * pulse,
+                    13.0 * pulse,
+                    Rgba::new(255, 168, 56, 52),
+                );
+                if let Some(fire_sh) = sprites.get("campfire") {
+                    const CELL_W: u32 = 128;
+                    const CELL_H: u32 = 208;
+                    let scale = NATIVE_SCALE as f32;
+                    let dw = CELL_W as f32 * scale;
+                    let dh = CELL_H as f32 * scale;
+                    let draw_x = fx - dw * 0.5;
+                    let draw_y = fy - dh + 6.0;
+                    // Col 16: firewood pile base
+                    c.draw_image(
+                        fire_sh,
+                        16 * CELL_W,
+                        0,
+                        CELL_W,
+                        CELL_H,
+                        draw_x,
+                        draw_y,
+                        dw,
+                        dh,
+                        false,
+                        1.0,
+                        0.0,
+                    );
+                    // Cols 0..15: animated flame (14 FPS, additive glow)
+                    let flame_col = ((state.time * 14.0) as u32) % 16;
+                    c.draw_image_additive(
+                        fire_sh,
+                        flame_col * CELL_W,
+                        0,
+                        CELL_W,
+                        CELL_H,
+                        draw_x,
+                        draw_y,
+                        dw,
+                        dh,
+                        false,
+                        0.96,
+                        0.0,
+                    );
+                }
             }
             _ => {}
         }
@@ -4031,6 +4193,16 @@ pub fn draw_town_view_with_weapon(
     weapon_kind: &str,
     sprites: &SpriteStore,
 ) {
+    draw_town_view_with_weapon_and_dwell(c, view, weapon_kind, None, sprites);
+}
+
+pub fn draw_town_view_with_weapon_and_dwell(
+    c: &mut Canvas<'_>,
+    view: &TownView<'_>,
+    weapon_kind: &str,
+    door_dwell_dir: Option<&str>,
+    sprites: &SpriteStore,
+) {
     const ART_SCALE: f32 = 1.125;
     const MID_Y: f32 = 76.0;
     const WALL_Y: f32 = 216.0;
@@ -4495,6 +4667,9 @@ pub fn draw_town_view_with_weapon(
                 TextAlign::Center,
                 Some(Rgba::new(10, 12, 18, 245)),
             );
+            if let Some(dir) = door_dwell_dir {
+                draw_door_dwell_bubble(c, px + 26.0, py - 116.0, dir, view.time, 1.15);
+            }
         }
     }
 

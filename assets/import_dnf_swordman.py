@@ -396,7 +396,9 @@ class Decoder:
 
     def _pack(self, name: str) -> NPK:
         if name not in self._packs:
-            path = self.client / "ImagePacks2" / name
+            path = self.client / "ImagePacks2_70" / name
+            if not path.exists():
+                path = self.client / "ImagePacks2" / name
             if not path.exists():
                 raise SystemExit(f"missing client pack: {path}")
             handle = open(path, "rb")  # kept open: entries load lazily

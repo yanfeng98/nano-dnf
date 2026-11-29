@@ -1676,6 +1676,8 @@ pub fn enter_cell(state: &mut State, dir: &str) {
     mark_seen(state);
     state.entry_door = back.clone();
     state.transition = TRANSITION_DUR;
+    state.door_dwell_dir = None;
+    state.door_dwell_timer = 0.0;
     begin_room(state, back.as_deref());
 }
 

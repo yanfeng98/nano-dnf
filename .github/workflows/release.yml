@@ -38,14 +38,8 @@ jobs:
           Copy-Item "rust/target/release/nano-dnf.exe" "$stage/nano-dnf.exe"
           Copy-Item "README.md" "$stage/README.md"
 
-          # Copy runtime assets (sprites, sfx, music) excluding Python importer scripts
-          Get-ChildItem -Path "assets" -File -Filter "*.png" | Copy-Item -Destination "$stage/assets/"
-          if (Test-Path "assets/sfx") {
-            Copy-Item -Recurse -Force "assets/sfx" "$stage/assets/sfx"
-          }
-          if (Test-Path "assets/music") {
-            Copy-Item -Recurse -Force "assets/music" "$stage/assets/music"
-          }
+          # Sync ONLY runtime-loaded assets (sprites, sfx, music) via the single-source allowlist
+          python scripts/sync-runtime-assets.py "$stage/assets"
 
           $zipName = "nano-dnf-windows-x86_64-$tag.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zipName -Force

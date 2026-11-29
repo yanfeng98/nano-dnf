@@ -1767,6 +1767,19 @@ pub const BAG_TAB_CATEGORIES: [progress_rs::ItemCategory; 4] = [
 pub const BAG_TAB_LABELS: [&str; 4] = ["装备", "消耗品", "材料", "任务"];
 
 const SHOP_SIDE_GAP: f32 = 12.0;
+pub const STATUS_WIN_W: f32 = 291.0;
+pub const STATUS_WIN_H: f32 = 380.0;
+
+fn clamp_panel_origin(ox: f32, oy: f32, w: f32, h: f32) -> (f32, f32) {
+    let min_x = VIEW_LEFT as f32 + 4.0;
+    let max_x = (VIEW_LEFT + VIEW_WIDTH) as f32 - w - 4.0;
+    let min_y = 4.0;
+    let max_y = (ARENA_HEIGHT as f32 - h - 4.0).max(min_y);
+    (
+        ox.clamp(min_x, max_x).floor(),
+        oy.clamp(min_y, max_y).floor(),
+    )
+}
 
 pub fn shop_panel_origin() -> (f32, f32) {
     let total_w = GUI_WIN_W * 2.0 + SHOP_SIDE_GAP;
@@ -1777,6 +1790,13 @@ pub fn shop_panel_origin() -> (f32, f32) {
 }
 
 pub fn inventory_panel_origin(side_by_side_with_shop: bool) -> (f32, f32) {
+    inventory_panel_origin_with_offset(side_by_side_with_shop, (0.0, 0.0))
+}
+
+pub fn inventory_panel_origin_with_offset(
+    side_by_side_with_shop: bool,
+    offset: (f32, f32),
+) -> (f32, f32) {
     if side_by_side_with_shop {
         let (shop_ox, _) = shop_panel_origin();
         (
@@ -1784,7 +1804,52 @@ pub fn inventory_panel_origin(side_by_side_with_shop: bool) -> (f32, f32) {
             ((ARENA_HEIGHT as f32 - GUI_INV_H) * 0.5).floor(),
         )
     } else {
-        panel_origin(GUI_WIN_W, GUI_INV_H)
+        let (bx, by) = panel_origin(GUI_WIN_W, GUI_INV_H);
+        clamp_panel_origin(bx + offset.0, by + offset.1, GUI_WIN_W, GUI_INV_H)
+    }
+}
+
+pub fn status_panel_origin_with_offset(offset: (f32, f32)) -> (f32, f32) {
+    let (bx, by) = panel_origin(STATUS_WIN_W, STATUS_WIN_H);
+    clamp_panel_origin(bx + offset.0, by + offset.1, STATUS_WIN_W, STATUS_WIN_H)
+}
+
+/// True if `(ax, ay)` lies on the draggable title bar of the currently open panel.
+pub fn hit_test_panel_title_bar(
+    panel: ProgressPanelKind,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> bool {
+    match panel {
+        ProgressPanelKind::Bag => {
+            let (ox, oy) = inventory_panel_origin_with_offset(false, offset);
+            point_in_rect(ax, ay, ox + 148.0, oy, 134.0, 32.0)
+                || point_in_rect(ax, ay, ox, oy + 22.0, GUI_WIN_W, 14.0)
+        }
+        ProgressPanelKind::Equip => {
+            let (ox, oy) = status_panel_origin_with_offset(offset);
+            point_in_rect(ax, ay, ox, oy, STATUS_WIN_W, 24.0)
+        }
+        _ => false,
+    }
+}
+
+/// Clamp a proposed panel drag offset so the dragged window stays inside the viewport.
+pub fn clamp_panel_offset(panel: ProgressPanelKind, offset: (f32, f32)) -> (f32, f32) {
+    match panel {
+        ProgressPanelKind::Bag => {
+            let (bx, by) = panel_origin(GUI_WIN_W, GUI_INV_H);
+            let (cx, cy) = clamp_panel_origin(bx + offset.0, by + offset.1, GUI_WIN_W, GUI_INV_H);
+            (cx - bx, cy - by)
+        }
+        ProgressPanelKind::Equip => {
+            let (bx, by) = panel_origin(STATUS_WIN_W, STATUS_WIN_H);
+            let (cx, cy) =
+                clamp_panel_origin(bx + offset.0, by + offset.1, STATUS_WIN_W, STATUS_WIN_H);
+            (cx - bx, cy - by)
+        }
+        _ => (0.0, 0.0),
     }
 }
 
@@ -2096,10 +2161,11 @@ fn hit_test_inventory_at(
     panel: ProgressPanelKind,
     progress: &ProgressProfile,
     bag_tab: usize,
+    offset: (f32, f32),
     ax: f32,
     ay: f32,
 ) -> Option<PanelAction> {
-    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
+    let (ox, oy) = inventory_panel_origin_with_offset(panel == ProgressPanelKind::Shop, offset);
     if point_in_rect(ax, ay, ox + 212.0, oy + 345.0, 58.0, 22.0) {
         return Some(PanelAction::Close);
     }
@@ -2113,11 +2179,22 @@ fn hit_test_inventory_at(
             return Some(PanelAction::SelectBagTab(tab_idx));
         }
     }
-    if let Some(idx) = hit_test_inventory_equip_slot_for(panel, ax, ay) {
+    if let Some(idx) = hit_test_inventory_equip_slot_with_offset(panel, offset, ax, ay) {
         return Some(PanelAction::InteractEquipSlot(idx));
     }
-    if let Some(idx) = hit_test_inventory_bag_slot_for(panel, progress, bag_tab, ax, ay) {
+    if let Some(idx) =
+        hit_test_inventory_bag_slot_with_offset(panel, progress, bag_tab, offset, ax, ay)
+    {
         return Some(PanelAction::InteractBagSlot(idx));
+    }
+    None
+}
+
+fn hit_test_character_info_at(offset: (f32, f32), ax: f32, ay: f32) -> Option<PanelAction> {
+    let (ox, oy) = status_panel_origin_with_offset(offset);
+    // Close button at bottom-right of status window
+    if point_in_rect(ax, ay, ox + 218.0, oy + 350.0, 56.0, 22.0) {
+        return Some(PanelAction::Close);
     }
     None
 }
@@ -2129,11 +2206,21 @@ pub fn hit_test_progress_panel_with_state(
     ax: f32,
     ay: f32,
 ) -> Option<PanelAction> {
+    hit_test_progress_panel_with_offset(panel, progress, bag_tab, (0.0, 0.0), ax, ay)
+}
+
+pub fn hit_test_progress_panel_with_offset(
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> Option<PanelAction> {
     match panel {
         ProgressPanelKind::None => None,
-        ProgressPanelKind::Bag | ProgressPanelKind::Equip => {
-            hit_test_inventory_at(panel, progress, bag_tab, ax, ay)
-        }
+        ProgressPanelKind::Bag => hit_test_inventory_at(panel, progress, bag_tab, offset, ax, ay),
+        ProgressPanelKind::Equip => hit_test_character_info_at(offset, ax, ay),
         ProgressPanelKind::Quest => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
             if point_in_rect(ax, ay, ox + 210.0, oy + 342.0, 56.0, 22.0) {
@@ -2170,7 +2257,7 @@ pub fn hit_test_progress_panel_with_state(
                 }
             }
             // Right pane: full side-by-side inventory window
-            hit_test_inventory_at(panel, progress, bag_tab, ax, ay)
+            hit_test_inventory_at(panel, progress, bag_tab, (0.0, 0.0), ax, ay)
         }
         ProgressPanelKind::DanjiMenu => {
             let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);
@@ -2257,7 +2344,16 @@ pub fn hit_test_inventory_equip_slot_for(
     ax: f32,
     ay: f32,
 ) -> Option<usize> {
-    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
+    hit_test_inventory_equip_slot_with_offset(panel, (0.0, 0.0), ax, ay)
+}
+
+pub fn hit_test_inventory_equip_slot_with_offset(
+    panel: ProgressPanelKind,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> Option<usize> {
+    let (ox, oy) = inventory_panel_origin_with_offset(panel == ProgressPanelKind::Shop, offset);
     for (idx, &(sx, sy, _)) in EQUIP_SLOT_RECTS.iter().enumerate() {
         if point_in_rect(ax, ay, ox + sx, oy + sy, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE) {
             return Some(idx);
@@ -2273,7 +2369,18 @@ pub fn hit_test_inventory_bag_slot_for(
     ax: f32,
     ay: f32,
 ) -> Option<usize> {
-    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
+    hit_test_inventory_bag_slot_with_offset(panel, progress, bag_tab, (0.0, 0.0), ax, ay)
+}
+
+pub fn hit_test_inventory_bag_slot_with_offset(
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> Option<usize> {
+    let (ox, oy) = inventory_panel_origin_with_offset(panel == ProgressPanelKind::Shop, offset);
     let entries = bag_entries_for_tab(progress, bag_tab);
     for idx in 0..entries.len().min(INV_GRID_COLS * INV_GRID_ROWS) {
         let col = idx % INV_GRID_COLS;
@@ -2288,7 +2395,16 @@ pub fn hit_test_inventory_bag_slot_for(
 }
 
 pub fn point_in_inventory_bag_grid_for(panel: ProgressPanelKind, ax: f32, ay: f32) -> bool {
-    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
+    point_in_inventory_bag_grid_with_offset(panel, (0.0, 0.0), ax, ay)
+}
+
+pub fn point_in_inventory_bag_grid_with_offset(
+    panel: ProgressPanelKind,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> bool {
+    let (ox, oy) = inventory_panel_origin_with_offset(panel == ProgressPanelKind::Shop, offset);
     point_in_rect(
         ax,
         ay,
@@ -2300,7 +2416,16 @@ pub fn point_in_inventory_bag_grid_for(panel: ProgressPanelKind, ax: f32, ay: f3
 }
 
 pub fn point_in_inventory_equip_area_for(panel: ProgressPanelKind, ax: f32, ay: f32) -> bool {
-    let (ox, oy) = inventory_panel_origin(panel == ProgressPanelKind::Shop);
+    point_in_inventory_equip_area_with_offset(panel, (0.0, 0.0), ax, ay)
+}
+
+pub fn point_in_inventory_equip_area_with_offset(
+    panel: ProgressPanelKind,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> bool {
+    let (ox, oy) = inventory_panel_origin_with_offset(panel == ProgressPanelKind::Shop, offset);
     point_in_rect(ax, ay, ox + 12.0, oy + 36.0, 266.0, 108.0)
 }
 
@@ -2405,11 +2530,12 @@ fn draw_inventory_panel(
     bag_tab: usize,
     hover_pos: Option<(f32, f32)>,
     side_by_side_with_shop: bool,
+    offset: (f32, f32),
 ) {
     let is_hovered = |x: f32, y: f32, w: f32, h: f32| -> bool {
         hover_pos.is_some_and(|(hx, hy)| point_in_rect(hx, hy, x, y, w, h))
     };
-    let (ox, oy) = inventory_panel_origin(side_by_side_with_shop);
+    let (ox, oy) = inventory_panel_origin_with_offset(side_by_side_with_shop, offset);
 
     // Solid opaque backing plate behind the native `iteminventorywindow.img` so transparent
     // bottom cutouts, resurrect coin holes, and curved skirt edges never leak the town behind it.
@@ -2754,6 +2880,299 @@ pub fn draw_progress_panel_with_state(
     );
 }
 
+fn draw_character_info_panel(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    progress: &ProgressProfile,
+    hover_pos: Option<(f32, f32)>,
+    offset: (f32, f32),
+) {
+    let is_hovered = |x: f32, y: f32, w: f32, h: f32| -> bool {
+        hover_pos.is_some_and(|(hx, hy)| point_in_rect(hx, hy, x, y, w, h))
+    };
+    let (ox, oy) = status_panel_origin_with_offset(offset);
+
+    // Solid opaque backing behind native `statuswindow.img` so cutouts never bleed scene pixels
+    c.fill_rect(
+        ox + 4.0,
+        oy + 4.0,
+        STATUS_WIN_W - 8.0,
+        STATUS_WIN_H - 8.0,
+        Rgba::new(22, 20, 17, 255),
+    );
+    if let Some(sheet) = sprites.get("statusWindow") {
+        c.draw_image(
+            sheet,
+            0,
+            0,
+            sheet.width(),
+            sheet.height(),
+            ox,
+            oy,
+            STATUS_WIN_W,
+            STATUS_WIN_H,
+            false,
+            1.0,
+            0.0,
+        );
+    } else {
+        c.stroke_rect(
+            ox,
+            oy,
+            STATUS_WIN_W,
+            STATUS_WIN_H,
+            Rgba::new(150, 134, 96, 255),
+            1.5,
+        );
+    }
+
+    // Draggable title bar strip at top center
+    c.fill_rect(ox + 96.0, oy + 2.0, 99.0, 15.0, Rgba::new(34, 29, 22, 240));
+    c.fill_text(
+        "个人信息",
+        ox + STATUS_WIN_W * 0.5,
+        oy + 13.0,
+        10.5,
+        Rgba::new(245, 218, 140, 255),
+        TextAlign::Center,
+        None,
+    );
+
+    // Top-left portrait box (18..78, 21..104)
+    c.fill_rect(ox + 18.0, oy + 21.0, 60.0, 83.0, Rgba::new(18, 20, 26, 255));
+    let eq_stats = progress_rs::effective_equipment_stats(progress);
+    if let Some(slayer) = sprites.slayer_sheet(eq_stats.weapon_kind.as_str(), false) {
+        // Crop bust/head from town idle frame (row 0, col 0, anchor around (88, 156))
+        c.draw_image(
+            slayer,
+            56,
+            64,
+            64,
+            88,
+            ox + 19.0,
+            oy + 22.0,
+            58.0,
+            81.0,
+            false,
+            1.0,
+            0.0,
+        );
+    }
+    c.stroke_rect(
+        ox + 18.0,
+        oy + 21.0,
+        60.0,
+        83.0,
+        Rgba::new(118, 106, 80, 255),
+        1.0,
+    );
+
+    // Top 4 profile rows right of portrait
+    let cleared_cnt = progress.cleared.len();
+    let lvl = (3 + cleared_cnt as u32 * 2).min(60);
+    let equipped_cnt = progress.equipment.values().filter(|v| v.is_some()).count();
+    let profile_rows = [
+        (
+            "名称",
+            "阿努纳奇".to_string(),
+            Rgba::new(248, 236, 198, 255),
+        ),
+        (
+            "职业",
+            "鬼剑士 · 狂战士".to_string(),
+            Rgba::new(210, 224, 244, 255),
+        ),
+        (
+            "等级",
+            format!("Lv.{lvl} · 已装备 {equipped_cnt} 件"),
+            Rgba::new(150, 232, 168, 255),
+        ),
+        (
+            "战绩",
+            format!("已通关 {cleared_cnt} 处 · {} 金币", progress.gold),
+            Rgba::new(236, 206, 128, 255),
+        ),
+    ];
+    let profile_ys = [33.0, 54.0, 75.0, 97.0];
+    for (i, (lbl, val, col)) in profile_rows.iter().enumerate() {
+        let ty = oy + profile_ys[i];
+        c.fill_text(
+            lbl,
+            ox + 86.0,
+            ty,
+            9.5,
+            Rgba::new(168, 162, 146, 255),
+            TextAlign::Left,
+            None,
+        );
+        c.fill_text(val, ox + 268.0, ty, 9.5, *col, TextAlign::Right, None);
+    }
+
+    // Derived character attributes (base by level + equipped gear bonuses)
+    let lv_u = lvl;
+    let max_hp = 240 + (lv_u - 1) * 32 + eq_stats.bonus_hp;
+    let max_mp = 140 + (lv_u - 1) * 18 + eq_stats.bonus_mp;
+    let str_stat = 38 + (lv_u - 1) * 6 + eq_stats.phys_atk / 4;
+    let vit_stat = 32 + (lv_u - 1) * 5 + eq_stats.phys_def / 6;
+    let int_stat = 22 + (lv_u - 1) * 3 + eq_stats.mag_atk / 4;
+    let spr_stat = 24 + (lv_u - 1) * 3 + eq_stats.bonus_mp / 12;
+    let patk = 46 + (lv_u - 1) * 7 + eq_stats.phys_atk;
+    let pdef = 110 + (lv_u - 1) * 18 + eq_stats.phys_def;
+    let matk = 32 + (lv_u - 1) * 5 + eq_stats.mag_atk;
+    let mdef = 96 + (lv_u - 1) * 14 + eq_stats.phys_def / 2;
+
+    let draw_stat_pair =
+        |c: &mut Canvas<'_>, y: f32, l_lbl: &str, l_val: String, r_lbl: &str, r_val: String| {
+            c.fill_text(
+                l_lbl,
+                ox + 41.0,
+                oy + y,
+                9.5,
+                Rgba::new(186, 180, 164, 255),
+                TextAlign::Left,
+                None,
+            );
+            c.fill_text(
+                &l_val,
+                ox + 137.0,
+                oy + y,
+                10.0,
+                Rgba::new(244, 236, 206, 255),
+                TextAlign::Right,
+                None,
+            );
+            c.fill_text(
+                r_lbl,
+                ox + 171.0,
+                oy + y,
+                9.5,
+                Rgba::new(186, 180, 164, 255),
+                TextAlign::Left,
+                None,
+            );
+            c.fill_text(
+                &r_val,
+                ox + 269.0,
+                oy + y,
+                10.0,
+                Rgba::new(244, 236, 206, 255),
+                TextAlign::Right,
+                None,
+            );
+        };
+
+    // Primary stats (HP/MP, STR/VIT, INT/SPR)
+    draw_stat_pair(
+        c,
+        135.0,
+        "HP",
+        format!("{max_hp}"),
+        "MP",
+        format!("{max_mp}"),
+    );
+    draw_stat_pair(
+        c,
+        162.0,
+        "力量",
+        format!("{str_stat}"),
+        "体力",
+        format!("{vit_stat}"),
+    );
+    draw_stat_pair(
+        c,
+        189.0,
+        "智力",
+        format!("{int_stat}"),
+        "精神",
+        format!("{spr_stat}"),
+    );
+
+    // Combat stats (PATK/PDEF, MATK/MDEF)
+    draw_stat_pair(
+        c,
+        223.0,
+        "物理攻击",
+        format!("{patk}"),
+        "物理防御",
+        format!("{pdef}"),
+    );
+    draw_stat_pair(
+        c,
+        249.0,
+        "魔法攻击",
+        format!("{matk}"),
+        "魔法防御",
+        format!("{mdef}"),
+    );
+
+    // Resistance tab header & 4 elemental resistances
+    c.fill_text(
+        "属性抗性",
+        ox + 57.0,
+        oy + 281.0,
+        9.5,
+        Rgba::new(236, 224, 188, 255),
+        TextAlign::Center,
+        None,
+    );
+    draw_stat_pair(c, 305.0, "火属性", "0".into(), "冰属性", "0".into());
+    draw_stat_pair(c, 332.0, "光属性", "0".into(), "暗属性", "0".into());
+
+    // Footer: weapon attack speed info + Close button
+    let weapon_zh = match eq_stats.weapon_kind {
+        progress_rs::WeaponKind::Katana => "太刀",
+        progress_rs::WeaponKind::Greatsword => "巨剑",
+        progress_rs::WeaponKind::ShortSword => "短剑",
+        progress_rs::WeaponKind::None => "基础短剑",
+    };
+    c.fill_text(
+        &format!(
+            "武器: {weapon_zh}  攻速 {:+.0}%",
+            (eq_stats.atk_speed_mult - 1.0) * 100.0
+        ),
+        ox + 16.0,
+        oy + 365.0,
+        9.5,
+        Rgba::new(204, 198, 178, 240),
+        TextAlign::Left,
+        None,
+    );
+
+    let close_x = ox + 218.0;
+    let close_y = oy + 350.0;
+    let close_hov = is_hovered(close_x, close_y, 56.0, 22.0);
+    c.fill_round_rect(
+        close_x,
+        close_y,
+        56.0,
+        22.0,
+        3.0,
+        if close_hov {
+            Rgba::new(72, 64, 46, 255)
+        } else {
+            Rgba::new(40, 36, 28, 255)
+        },
+    );
+    c.stroke_round_rect(
+        close_x,
+        close_y,
+        56.0,
+        22.0,
+        3.0,
+        Rgba::new(150, 134, 96, 255),
+        1.0,
+    );
+    c.fill_text(
+        "关闭",
+        close_x + 28.0,
+        close_y + 15.0,
+        10.0,
+        Rgba::new(242, 232, 206, 255),
+        TextAlign::Center,
+        None,
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_progress_panel_full(
     c: &mut Canvas<'_>,
@@ -2766,6 +3185,33 @@ pub fn draw_progress_panel_full(
     system_menu: SystemMenuState,
     hover_pos: Option<(f32, f32)>,
 ) {
+    draw_progress_panel_with_offset(
+        c,
+        sprites,
+        panel,
+        progress,
+        bag_tab,
+        mail_selected,
+        confirm_repair_all,
+        system_menu,
+        (0.0, 0.0),
+        hover_pos,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_progress_panel_with_offset(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    mail_selected: usize,
+    confirm_repair_all: bool,
+    system_menu: SystemMenuState,
+    panel_offset: (f32, f32),
+    hover_pos: Option<(f32, f32)>,
+) {
     if panel == ProgressPanelKind::None {
         return;
     }
@@ -2774,8 +3220,19 @@ pub fn draw_progress_panel_full(
     };
 
     match panel {
-        ProgressPanelKind::Bag | ProgressPanelKind::Equip => {
-            draw_inventory_panel(c, sprites, progress, bag_tab, hover_pos, false);
+        ProgressPanelKind::Bag => {
+            draw_inventory_panel(
+                c,
+                sprites,
+                progress,
+                bag_tab,
+                hover_pos,
+                false,
+                panel_offset,
+            );
+        }
+        ProgressPanelKind::Equip => {
+            draw_character_info_panel(c, sprites, progress, hover_pos, panel_offset);
         }
         ProgressPanelKind::Quest => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
@@ -3116,7 +3573,7 @@ pub fn draw_progress_panel_full(
             );
 
             // Right pane: full side-by-side opaque inventory window for drag-sell & equip/unequip
-            draw_inventory_panel(c, sprites, progress, bag_tab, hover_pos, true);
+            draw_inventory_panel(c, sprites, progress, bag_tab, hover_pos, true, (0.0, 0.0));
         }
         ProgressPanelKind::DanjiMenu => {
             let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);

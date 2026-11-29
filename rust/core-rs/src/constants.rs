@@ -134,6 +134,7 @@ pub const BLOOD_ORB_TRAIL_STEP: f64 = 0.55;
 pub const CHEST_OF_HEIGHT: f64 = 0.75;
 
 pub const TRANSITION_DUR: f64 = 0.3;
+pub const DOOR_DWELL_DUR: f64 = 0.35;
 
 pub const DOOR_SIDE: f64 = 60.0;
 pub const DOOR_DEPTH: f64 = 46.0;

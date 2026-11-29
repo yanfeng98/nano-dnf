@@ -5,7 +5,7 @@
 //! BGM lookup. Both `app` (`GameSession`) and `render-rs` depend downward on this
 //! module.
 
-use crate::constants::VIEW_WIDTH;
+use crate::constants::{DOOR_DWELL_DUR, VIEW_WIDTH};
 
 /// Horizontal width of Seria's Room (`赛丽亚的房间`, single-screen interior matching V1 @ 6s).
 pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
@@ -154,6 +154,8 @@ pub struct TownMotion {
     pub zone_fade_timer: f64,
     pending_spawn: Option<PendingTownSpawn>,
     pub title_timer: f64,
+    pub door_dwell_dir: Option<&'static str>,
+    pub door_dwell_timer: f64,
 }
 
 impl Default for TownMotion {
@@ -176,6 +178,8 @@ impl TownMotion {
             zone_fade_timer: 0.0,
             pending_spawn: None,
             title_timer: 0.0,
+            door_dwell_dir: None,
+            door_dwell_timer: 0.0,
         }
     }
 
@@ -194,6 +198,8 @@ impl TownMotion {
             zone_fade_timer: 0.0,
             pending_spawn: None,
             title_timer: TOWN_TITLE_DUR,
+            door_dwell_dir: None,
+            door_dwell_timer: 0.0,
         }
     }
 
@@ -212,6 +218,8 @@ impl TownMotion {
             zone_fade_timer: 0.0,
             pending_spawn: None,
             title_timer: 0.0,
+            door_dwell_dir: None,
+            door_dwell_timer: 0.0,
         }
     }
 
@@ -266,6 +274,13 @@ fn queue_zone_switch(m: &mut TownMotion, dest: PendingTownSpawn) {
     m.pending_spawn = Some(dest);
     m.moving = false;
     m.walk = 0.0;
+    m.door_dwell_dir = None;
+    m.door_dwell_timer = 0.0;
+}
+
+enum TownDoorTarget {
+    Zone(PendingTownSpawn),
+    OpenRegion,
 }
 
 /// Step 赫顿玛尔 town movement, walkable doorway fades, and camera follow by `dt` seconds.
@@ -336,46 +351,49 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
     let alpha = 1.0 - (-TOWN_CAMERA_EASE_K * dt).exp();
     m.camera_x = (m.camera_x + (target - m.camera_x) * alpha).clamp(0.0, max_cam);
 
-    // Authentic walkable doorway & west-bridge transitions
+    // Authentic walkable doorway & west-bridge transitions (with cancelable 0.35s dwell)
+    let mut pending_door: Option<(&'static str, TownDoorTarget)> = None;
     match m.zone {
         TownZone::SeriaRoom => {
             if dz < 0 && m.z <= 4.0 && (m.x - SERIA_DOOR_X).abs() <= 105.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "S",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::Alley,
                         x: ALLEY_SERIA_ARCH_X,
                         z: 66.0,
                         facing: -1,
                         show_title: true,
-                    },
-                );
+                    }),
+                ));
             }
         }
         TownZone::Alley => {
             if dz > 0 && m.z >= max_z - 6.0 && (m.x - ALLEY_SERIA_ARCH_X).abs() <= 72.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "N",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::SeriaRoom,
                         x: SERIA_DOOR_X,
                         z: 24.0,
                         facing: 1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dz < 0 && m.z <= 4.0 && (m.x - ALLEY_SOUTH_ARCH_X).abs() <= 84.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "S",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::Plaza,
                         x: PLAZA_NORTH_ARCH_X,
                         z: 74.0,
                         facing: -1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dx < 0 && m.x <= min_x + 4.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
                 if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
                     return TownStepEvent::BlockedUnopened(msg);
                 }
@@ -383,84 +401,83 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
         }
         TownZone::Plaza => {
             if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "N",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::Alley,
                         x: ALLEY_SOUTH_ARCH_X,
                         z: 24.0,
                         facing: 1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "W",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::WestBridge,
                         x: WEST_BRIDGE_WIDTH - 140.0,
                         z: m.z.clamp(20.0, 75.0),
                         facing: -1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "E",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::WestCoast,
                         x: 150.0,
                         z: m.z.clamp(20.0, 75.0),
                         facing: 1,
                         show_title: true,
-                    },
-                );
+                    }),
+                ));
             }
         }
         TownZone::WestBridge => {
             if dx > 0 && m.x >= max_x - 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "E",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::Plaza,
                         x: 150.0,
                         z: m.z.clamp(20.0, 75.0),
                         facing: 1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dx < 0 && m.x <= min_x + 10.0 {
-                m.x = min_x + 42.0;
-                m.moving = false;
-                m.walk = 0.0;
-                return TownStepEvent::OpenRegion;
+                pending_door = Some(("W", TownDoorTarget::OpenRegion));
             }
         }
         TownZone::WestCoast => {
             if dx < 0 && m.x <= min_x + 10.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "W",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::Plaza,
                         x: PLAZA_WIDTH - 150.0,
                         z: m.z.clamp(20.0, 75.0),
                         facing: -1,
                         show_title: true,
-                    },
-                );
+                    }),
+                ));
             } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - WEST_COAST_NORTH_ARCH_X).abs() <= 78.0
             {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "N",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::WestCoastNorth,
                         x: WEST_COAST_NORTH_SOUTH_ARCH_X,
                         z: 24.0,
                         facing: 1,
                         show_title: true,
-                    },
-                );
+                    }),
+                ));
             } else if dx > 0 && m.x >= max_x - 4.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
                 if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
                     return TownStepEvent::BlockedUnopened(msg);
                 }
@@ -468,22 +485,49 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
         }
         TownZone::WestCoastNorth => {
             if dz < 0 && m.z <= 4.0 && (m.x - WEST_COAST_NORTH_SOUTH_ARCH_X).abs() <= 84.0 {
-                queue_zone_switch(
-                    m,
-                    PendingTownSpawn {
+                pending_door = Some((
+                    "S",
+                    TownDoorTarget::Zone(PendingTownSpawn {
                         zone: TownZone::WestCoast,
                         x: WEST_COAST_NORTH_ARCH_X,
                         z: 74.0,
                         facing: -1,
                         show_title: false,
-                    },
-                );
+                    }),
+                ));
             } else if dx > 0 && m.x >= max_x - 4.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
                 if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
                     return TownStepEvent::BlockedUnopened(msg);
                 }
             }
         }
+    }
+
+    if let Some((dir, target)) = pending_door {
+        if m.door_dwell_dir == Some(dir) {
+            m.door_dwell_timer += dt;
+        } else {
+            m.door_dwell_dir = Some(dir);
+            m.door_dwell_timer = dt;
+        }
+        if m.door_dwell_timer >= DOOR_DWELL_DUR {
+            m.door_dwell_dir = None;
+            m.door_dwell_timer = 0.0;
+            match target {
+                TownDoorTarget::Zone(dest) => queue_zone_switch(m, dest),
+                TownDoorTarget::OpenRegion => {
+                    m.x = min_x + 42.0;
+                    m.moving = false;
+                    m.walk = 0.0;
+                    return TownStepEvent::OpenRegion;
+                }
+            }
+        }
+    } else {
+        m.door_dwell_dir = None;
+        m.door_dwell_timer = 0.0;
     }
 
     TownStepEvent::None

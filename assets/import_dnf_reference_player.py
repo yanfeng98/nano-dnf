@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 REFERENCE_LAYERS = [
     "hair_d",
+    "weapon_b",
     "body",
     "shoes_b",
     "shoes",
@@ -48,7 +49,6 @@ REFERENCE_LAYERS = [
     "pants",
     "coat",
     "hair",
-    "weapon_b",
     "weapon_c",
 ]
 
@@ -76,12 +76,12 @@ WEAPON_PRESETS: dict[str, tuple[str, str, str, str]] = {
         "sswd",
         "0006",
     ),
-    # "greatsword": ironGreatsword 精炼的铁剑 (icon lswd.img #0: wide bronze/brown heavy greatsword)
+    # "greatsword": ironGreatsword 精炼的铁剑 (heavy dark-grey steel greatsword matching 00005-雷鸣废墟.mp4)
     "greatsword": (
         "assets/slayer-greatsword.png",
         "sprite_character_swordman_equipment_weapon_lswd.NPK",
         "lswd",
-        "0203",
+        "3800",
     ),
 }
 

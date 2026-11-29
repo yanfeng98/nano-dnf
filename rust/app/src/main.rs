@@ -354,6 +354,7 @@ impl AppState {
                     hint: s.active_hint.as_ref().map(|(t, _)| t.as_str()),
                     hover_view,
                     drag_payload: s.drag_payload.as_ref(),
+                    panel_offset: s.panel_offset,
                 },
             };
             render_frame(&mut canvas, &self.sprites, &frame);
@@ -437,6 +438,8 @@ impl ApplicationHandler for AppState {
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some((rx, ry)) = self.map_window_cursor(position.x, position.y) {
                     self.cursor_pos = (rx, ry);
+                    let (ax, ay) = render_to_view_coords(rx, ry);
+                    self.session.on_mouse_move(ax, ay);
                 }
             }
             WindowEvent::MouseInput {

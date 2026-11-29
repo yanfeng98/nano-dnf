@@ -1752,7 +1752,7 @@ pub fn update_waves(state: &mut State) {
     }
 }
 
-pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool) {
+pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool, dt: f64) {
     for e in &mut state.enemies {
         if !e.dead && (e.hp <= 0.0 || e.gone) {
             e.dead = true;
@@ -1825,11 +1825,28 @@ pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool) {
     }
 
     if state.victory_delay.is_some() || state.dungeon.is_none() {
+        state.door_dwell_dir = None;
+        state.door_dwell_timer = 0.0;
         return;
     }
     let Some(dir) = door_at(state) else {
+        state.door_dwell_dir = None;
+        state.door_dwell_timer = 0.0;
         return;
     };
+    let backing_out = could_steer
+        && match dir {
+            "N" => input.down && !input.up,
+            "S" => input.up && !input.down,
+            "E" => input.left && !input.right,
+            "W" => input.right && !input.left,
+            _ => false,
+        };
+    if backing_out {
+        state.door_dwell_dir = None;
+        state.door_dwell_timer = 0.0;
+        return;
+    }
     let cleared = state.room.as_ref().is_some_and(|r| r.cleared);
     if !cleared {
         let steering_out = could_steer
@@ -1841,6 +1858,8 @@ pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool) {
                 _ => false,
             };
         if !steering_out {
+            state.door_dwell_dir = None;
+            state.door_dwell_timer = 0.0;
             return;
         }
         let p = &state.player;
@@ -1856,8 +1875,20 @@ pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool) {
             0.0
         };
         if edge > margin + 8.0 {
+            state.door_dwell_dir = None;
+            state.door_dwell_timer = 0.0;
             return;
         }
     }
-    enter_cell(state, dir);
+    if state.door_dwell_dir == Some(dir) {
+        state.door_dwell_timer += dt;
+    } else {
+        state.door_dwell_dir = Some(dir);
+        state.door_dwell_timer = dt;
+    }
+    if state.door_dwell_timer >= DOOR_DWELL_DUR {
+        state.door_dwell_dir = None;
+        state.door_dwell_timer = 0.0;
+        enter_cell(state, dir);
+    }
 }

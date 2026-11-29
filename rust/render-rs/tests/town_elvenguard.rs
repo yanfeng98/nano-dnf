@@ -855,6 +855,7 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
                 hint: None,
                 hover_view: None,
                 drag_payload: None,
+                panel_offset: (0.0, 0.0),
             },
         };
         render_rs::render_frame(&mut canvas, &sprites, &frame);

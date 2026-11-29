@@ -12,17 +12,22 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_full, draw_progress_panel_with_state, draw_title_test_mode_toggle,
-    hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot_for, hit_test_loadout_library,
-    hit_test_loadout_panel, hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
-    hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
+    bag_entries_for_tab, clamp_panel_offset, draw_drag_ghost, draw_hint_bar, draw_loadout_panel,
+    draw_progress_panel, draw_progress_panel_full, draw_progress_panel_with_offset,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
+    hit_test_inventory_bag_slot_with_offset, hit_test_inventory_equip_slot_for,
+    hit_test_inventory_equip_slot_with_offset, hit_test_loadout_library, hit_test_loadout_panel,
+    hit_test_loadout_slot, hit_test_minimap, hit_test_panel_title_bar, hit_test_progress_panel,
+    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state,
+    hit_test_title_test_mode, inventory_panel_origin, inventory_panel_origin_with_offset,
     mail_panel_button_rect, mail_panel_row_rect, minimap_window_box,
-    point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for, point_in_shop_drop_area,
-    radar_button_box, radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot,
-    shop_panel_origin, system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction,
-    PanelSlotTarget, ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES,
-    BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_with_offset,
+    point_in_inventory_equip_area_for, point_in_inventory_equip_area_with_offset,
+    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
+    resolve_sell_bag_slot, shop_panel_origin, status_panel_origin_with_offset,
+    system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
+    ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
+    DANJI_GREETING, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -174,6 +179,7 @@ pub struct ModalOverlay<'a> {
     pub hint: Option<&'a str>,
     pub hover_view: Option<(f32, f32)>,
     pub drag_payload: Option<&'a DragPayload>,
+    pub panel_offset: (f32, f32),
 }
 
 /// Tagged scene payload rendered by [`render_frame`].
@@ -220,7 +226,13 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     let ov = &frame.overlay;
     match &frame.scene {
         SceneContent::Town { view, state } => {
-            world::draw_town_view_with_weapon(c, view, &state.player.weapon_kind, sprites);
+            world::draw_town_view_with_weapon_and_dwell(
+                c,
+                view,
+                &state.player.weapon_kind,
+                state.door_dwell_dir,
+                sprites,
+            );
             let town_meta = RenderMeta {
                 title: false,
                 attract: false,
@@ -352,7 +364,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     }
 
     if ov.progress_panel != ProgressPanelKind::None {
-        hud::draw_progress_panel_full(
+        hud::draw_progress_panel_with_offset(
             c,
             sprites,
             ov.progress_panel,
@@ -361,6 +373,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.mail_selected,
             ov.confirm_repair_all,
             ov.system_menu,
+            ov.panel_offset,
             ov.hover_view,
         );
     }
@@ -967,10 +980,25 @@ mod tests {
             Some(PanelAction::Close)
         );
 
-        // Hit-testing Equip: weapon slot at (334+210, 65+78) = (544, 143)
+        // Hit-testing Bag equipment area: weapon slot at (334+210, 65+78) = (544, 143)
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Bag, &progress, 558.0, 157.0),
+            Some(PanelAction::InteractEquipSlot(0))
+        );
+        // Hit-testing independent CharacterInfo (Equip) panel: close button at (334+240, 80+360)
         assert_eq!(
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
-            Some(PanelAction::InteractEquipSlot(0))
+            None
+        );
+        let (st_ox, st_oy) = status_panel_origin_with_offset((0.0, 0.0));
+        assert_eq!(
+            hit_test_progress_panel(
+                ProgressPanelKind::Equip,
+                &progress,
+                st_ox + 240.0,
+                st_oy + 360.0
+            ),
+            Some(PanelAction::Close)
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)
@@ -1729,6 +1757,7 @@ mod tests {
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
+                    panel_offset: (0.0, 0.0),
                 },
             };
             render_frame(&mut c, &sprites, &frame);
@@ -1902,6 +1931,7 @@ mod tests {
                 hint: None,
                 hover_view: None,
                 drag_payload: None,
+                panel_offset: (0.0, 0.0),
             },
         };
         render_frame(&mut c, &sprites, &frame);
@@ -1980,6 +2010,7 @@ mod tests {
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
+                    panel_offset: (0.0, 0.0),
                 },
             };
             render_frame(&mut c, &sprites, &frame);
@@ -2166,6 +2197,7 @@ mod tests {
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
+                    panel_offset: (0.0, 0.0),
                 },
             };
             render_frame(&mut c, &sprites, &frame);

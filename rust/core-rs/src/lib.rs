@@ -400,8 +400,11 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         finished_at: None,
         result_rating: None,
         transition: TRANSITION_DUR,
+        door_dwell_dir: None,
+        door_dwell_timer: 0.0,
         victory: false,
         post_clear: false,
+        post_clear_camp_pos: None,
         victory_delay: None,
         defeat: false,
         xp_gauge_flash_until: 0.0,
@@ -624,7 +627,7 @@ pub fn step(state: &mut State, input: &Input, dt_override: Option<f64>) {
     update_breakables(state, dt);
     update_pickups(state, dt);
     if !state.post_clear && !state.defeat {
-        resolve_room(state, &input, could_steer);
+        resolve_room(state, &input, could_steer, dt);
     }
     update_camera(state);
     if state.finished_at.is_none() && (state.victory || state.defeat) {
@@ -638,6 +641,13 @@ pub fn resume_after_clear(state: &mut State) -> bool {
         return false;
     }
     state.post_clear = true;
+    if state.post_clear_camp_pos.is_none() {
+        let rw = room_width(state);
+        let max_z = band_depth(state.band_back_y);
+        let camp_x = (state.player.x - 78.0).clamp(110.0, (rw - 180.0).max(110.0));
+        let camp_z = state.player.z.clamp(22.0, (max_z - 18.0).max(22.0));
+        state.post_clear_camp_pos = Some((camp_x, camp_z));
+    }
     true
 }
 
@@ -1335,6 +1345,111 @@ mod tests {
             (elite_bubbles[0].life - 2.0).abs() < 1e-6,
             "speech bubble starts at 2.0s life (got {})",
             elite_bubbles[0].life
+        );
+    }
+
+    #[test]
+    fn test_door_dwell_delays_transition_and_cancels_on_backout() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("mirkwood"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        let start_cell = s.cell;
+        // Clear current room so doors open
+        s.enemies.clear();
+        step(&mut s, &Input::default(), None);
+        assert!(s.room.as_ref().is_some_and(|r| r.cleared));
+
+        // Find an open door direction and place player inside its zone
+        let open_dir = dungeon::MINIMAP_DIRS
+            .iter()
+            .copied()
+            .find(|&d| dungeon::exit_mode(&s, d) == ExitMode::Open)
+            .expect("cleared room has at least one open exit");
+        let cur_cell = dungeon::current_cell(&s).expect("current cell").clone();
+        match open_dir {
+            "W" => {
+                s.player.x = dungeon::room_left(&s) + 12.0;
+                s.player.z = 40.0;
+            }
+            "E" => {
+                s.player.x = dungeon::room_right(&s) - 12.0;
+                s.player.z = 40.0;
+            }
+            "N" => {
+                s.player.x = dungeon::door_x(&s, &cur_cell, "N");
+                s.player.z = band_depth(s.band_back_y) - 8.0;
+            }
+            _ => {
+                s.player.x = dungeon::door_x(&s, &cur_cell, "S");
+                s.player.z = 8.0;
+            }
+        }
+
+        // 1. Stepping for 0.1s (< DOOR_DWELL_DUR 0.35s) sets dwell bubble without changing room
+        for _ in 0..6 {
+            step(&mut s, &Input::default(), None);
+        }
+        assert_eq!(s.cell, start_cell, "must not transition before 0.35s dwell");
+        assert_eq!(s.door_dwell_dir, Some(open_dir));
+        assert!(s.door_dwell_timer > 0.0 && s.door_dwell_timer < DOOR_DWELL_DUR);
+
+        // 2. Pressing opposite direction cancels dwell immediately
+        let mut back = Input::default();
+        match open_dir {
+            "W" => back.right = true,
+            "E" => back.left = true,
+            "N" => back.down = true,
+            _ => back.up = true,
+        }
+        step(&mut s, &back, None);
+        assert_eq!(s.cell, start_cell);
+        assert_eq!(s.door_dwell_dir, None);
+        assert_eq!(s.door_dwell_timer, 0.0);
+
+        // 3. Returning to door zone and dwelling >= 0.35s completes the transition
+        match open_dir {
+            "W" => s.player.x = dungeon::room_left(&s) + 12.0,
+            "E" => s.player.x = dungeon::room_right(&s) - 12.0,
+            "N" => s.player.z = band_depth(s.band_back_y) - 8.0,
+            _ => s.player.z = 8.0,
+        }
+        for _ in 0..30 {
+            step(&mut s, &Input::default(), None);
+            if s.cell != start_cell {
+                break;
+            }
+        }
+        assert_ne!(s.cell, start_cell, "should transition after 0.35s dwell");
+        assert_eq!(s.door_dwell_dir, None);
+    }
+
+    #[test]
+    fn test_calibrated_boss_sizes_and_fixed_post_clear_campfire_position() {
+        assert_eq!(TABLES.enemy_types["boss"].height, 138.0);
+        assert_eq!(TABLES.enemy_types["kinolBoss"].height, 68.0);
+        assert_eq!(TABLES.enemy_types["tauVanguard"].height, 118.0);
+        assert_eq!(TABLES.enemy_types["lugaruBoss"].height, 62.0);
+
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        s.victory = true;
+        s.player.x = 420.0;
+        s.player.z = 52.0;
+        assert!(resume_after_clear(&mut s));
+        let camp = s
+            .post_clear_camp_pos
+            .expect("resume_after_clear snapshots fixed Delilah + campfire position");
+        s.player.x = 760.0;
+        s.player.z = 12.0;
+        assert_eq!(
+            s.post_clear_camp_pos,
+            Some(camp),
+            "post-clear Delilah + campfire must remain fixed when player moves"
         );
     }
 }
