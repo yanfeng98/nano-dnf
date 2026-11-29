@@ -2208,4 +2208,77 @@ mod tests {
             "Toggling sfx_enabled must visibly change SystemMenu rendering"
         );
     }
+
+    #[test]
+    fn test_mail_panel_renders_and_hit_tests_list_claim_delete_close() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        let progress = progress_rs::defaults();
+
+        // Render with default welcome mail
+        let mut pix_full = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_full, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::Mail,
+                &progress,
+                None,
+            );
+        }
+        let non_zero = pix_full
+            .data()
+            .chunks_exact(4)
+            .filter(|px| px[3] > 0 && (px[0] > 0 || px[1] > 0 || px[2] > 0))
+            .count();
+        assert!(
+            non_zero > 50_000,
+            "Mail panel should render 60/70 GUI frame, got {non_zero} pixels"
+        );
+
+        // Render empty state ("暂无邮件") and verify distinct visual content
+        let mut empty_progress = progress.clone();
+        empty_progress.mails.clear();
+        let mut pix_empty = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut pix_empty, &mut fonts);
+            draw_progress_panel(
+                &mut canvas,
+                &sprites,
+                ProgressPanelKind::Mail,
+                &empty_progress,
+                None,
+            );
+        }
+        let empty_diff = pix_full
+            .data()
+            .chunks_exact(4)
+            .zip(pix_empty.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            empty_diff > 1_000,
+            "Populated vs empty Mail panel must differ visibly, got {empty_diff} diff pixels"
+        );
+
+        // Hit-test list row 0, Claim ("领取附件"), Delete ("删除"), Close ("关闭")
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 480.0, 129.0),
+            Some(PanelAction::SelectMail(0))
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 397.0, 433.0),
+            Some(PanelAction::ClaimMailAttachment)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 477.0, 433.0),
+            Some(PanelAction::DeleteSelectedMail)
+        );
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 574.0, 433.0),
+            Some(PanelAction::Close)
+        );
+    }
 }
