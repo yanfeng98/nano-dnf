@@ -26,9 +26,10 @@ use progress_rs::{
 };
 use records_rs::{record_for_difficulty, RecordStore, RunInput};
 use render_rs::{
-    hit_test_consumable_slot, hit_test_continue, hit_test_loadout_panel, hit_test_minimap,
-    hit_test_progress_panel_with_state, hit_test_region_select, hit_test_reward_card,
-    ContinueAction, MapMode, PanelAction, ProgressPanelKind, RegionSelectAction,
+    hit_test_consumable_slot, hit_test_continue, hit_test_hud_bottom_button,
+    hit_test_loadout_panel, hit_test_minimap, hit_test_progress_panel_with_state,
+    hit_test_region_select, hit_test_reward_card, ContinueAction, HudBottomButton, MapMode,
+    PanelAction, ProgressPanelKind, RegionSelectAction,
 };
 use reward_rs::{
     create as create_reward, pick as pick_reward, step as step_reward, take_prize, RewardState,
@@ -227,6 +228,23 @@ impl GameSession {
         let mut effects = Vec::new();
         self.drag_payload = None;
         self.drag_origin = (ax, ay);
+
+        let bottom_hud_interactive = match self.mode {
+            ScreenMode::Town => true,
+            ScreenMode::Playing => {
+                !self.paused
+                    && !self.show_help
+                    && !self.state.defeat
+                    && (!self.state.victory || self.state.post_clear)
+            }
+            ScreenMode::Title | ScreenMode::Region => false,
+        };
+        if bottom_hud_interactive {
+            if let Some(btn) = hit_test_hud_bottom_button(f64::from(ax), f64::from(ay)) {
+                self.handle_hud_bottom_button(btn);
+                return effects;
+            }
+        }
 
         if self.loadout_open {
             if let Some(skill_idx) = render_rs::hit_test_loadout_library(ax, ay) {
@@ -1034,6 +1052,24 @@ impl GameSession {
         self.town_map_open = false;
         self.confirm_repair_all = false;
         self.loadout_open = !self.loadout_open;
+    }
+
+    fn handle_hud_bottom_button(&mut self, button: HudBottomButton) {
+        match button {
+            HudBottomButton::Bag => self.toggle_progress_panel(ProgressPanelKind::Bag),
+            HudBottomButton::Skill => self.toggle_loadout_panel(),
+            HudBottomButton::Quest => self.toggle_progress_panel(ProgressPanelKind::Quest),
+            HudBottomButton::CharacterInfo => self.toggle_progress_panel(ProgressPanelKind::Equip),
+            HudBottomButton::CashShop => {
+                self.active_hint = Some(("单机版暂不开放商城".to_string(), 2.2));
+            }
+            HudBottomButton::Mail => {
+                // Wired in Ticket 05 (single-player Mail panel).
+            }
+            HudBottomButton::SystemMenu => {
+                // Wired in Ticket 06 (System menu).
+            }
+        }
     }
 
     fn apply_panel_action(&mut self, action: PanelAction, effects: &mut Vec<SessionEffect>) {
@@ -2557,5 +2593,147 @@ mod tests {
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(shop_drop_x, shop_drop_y);
         assert_eq!(s.progress.items.get("material").copied(), Some(2));
+    }
+
+    #[test]
+    fn test_bottom_hud_buttons_toggle_panels_in_town_and_dungeon() {
+        let pt = |nx: f32, ny: f32| -> (f32, f32) {
+            (
+                render_rs::hud_classic::native_x(nx),
+                render_rs::hud_classic::native_y(ny),
+            )
+        };
+        let bag_pt = pt(430.0, 555.0);
+        let skill_pt = pt(370.0, 555.0);
+        let quest_text_pt = pt(528.0, 542.0);
+        let quest_orange_pt = pt(624.0, 542.0);
+        let char_info_pt = pt(358.0, 585.0);
+        let cash_shop_pt = pt(400.0, 544.0);
+        let mail_pt = pt(696.0, 521.0);
+        let sys_menu_pt = pt(442.0, 585.0);
+
+        // --- Town mode ---
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // Bag toggle
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Skill toggle
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(!s.loadout_open);
+
+        // Quest toggle via "任务" text + Esc close
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Quest toggle via orange quest-tracker icon
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // CharacterInfo toggle
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Mutual exclusion across panels
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert!(!s.loadout_open);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Clicking any panel button while town_map_open is true closes town_map_open
+        for (btn, expected_panel, expected_loadout) in [
+            (bag_pt, ProgressPanelKind::Bag, false),
+            (skill_pt, ProgressPanelKind::None, true),
+            (quest_orange_pt, ProgressPanelKind::Quest, false),
+            (char_info_pt, ProgressPanelKind::Equip, false),
+        ] {
+            s.progress_panel = ProgressPanelKind::None;
+            s.loadout_open = false;
+            s.town_map_open = true;
+            s.on_mouse_down(btn.0, btn.1);
+            assert!(
+                !s.town_map_open,
+                "town_map_open must close when clicking bottom HUD panel button"
+            );
+            assert_eq!(s.progress_panel, expected_panel);
+            assert_eq!(s.loadout_open, expected_loadout);
+        }
+
+        // CashShop pushes non-intrusive offline notice without opening any modal
+        s.progress_panel = ProgressPanelKind::None;
+        s.loadout_open = false;
+        s.active_hint = None;
+        s.on_mouse_down(cash_shop_pt.0, cash_shop_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("单机版暂不开放商城")),
+            "expected offline cash-shop notice, got {:?}",
+            s.active_hint
+        );
+
+        // Mail & SystemMenu arms are wired cleanly without opening unrelated panels
+        s.on_mouse_down(mail_pt.0, mail_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+
+        // --- Playing (Dungeon) mode ---
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.on_mouse_down(bag_pt.0, bag_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(s.loadout_open);
+        s.on_mouse_down(skill_pt.0, skill_pt.1);
+        assert!(!s.loadout_open);
+
+        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
+        s.on_mouse_down(char_info_pt.0, char_info_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.active_hint = None;
+        s.on_mouse_down(cash_shop_pt.0, cash_shop_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("单机版暂不开放商城")),
+            "expected offline cash-shop notice in dungeon, got {:?}",
+            s.active_hint
+        );
     }
 }
