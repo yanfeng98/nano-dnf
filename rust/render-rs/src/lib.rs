@@ -13,15 +13,15 @@ pub mod world;
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
     bag_entries_for_tab, draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
-    hit_test_inventory_equip_slot_for, hit_test_loadout_library, hit_test_loadout_panel,
-    hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
+    draw_progress_panel_full, draw_progress_panel_with_state, draw_title_test_mode_toggle,
+    hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot_for, hit_test_loadout_library,
+    hit_test_loadout_panel, hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
     hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
     minimap_window_box, point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for,
     point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_panel_origin, DragPayload, MapMode, MapRect, PanelAction,
-    PanelSlotTarget, ProgressPanelKind, RenderMeta, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    resolve_sell_bag_slot, shop_panel_origin, system_menu_button_rect, DragPayload, MapMode,
+    MapRect, PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, SystemMenuState,
+    BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -168,6 +168,7 @@ pub struct ModalOverlay<'a> {
     pub loadout_open: bool,
     pub loadout_slot: usize,
     pub town_map_open: bool,
+    pub system_menu: SystemMenuState,
     pub hint: Option<&'a str>,
     pub hover_view: Option<(f32, f32)>,
     pub drag_payload: Option<&'a DragPayload>,
@@ -349,13 +350,14 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     }
 
     if ov.progress_panel != ProgressPanelKind::None {
-        hud::draw_progress_panel_with_state(
+        hud::draw_progress_panel_full(
             c,
             sprites,
             ov.progress_panel,
             frame.progress,
             ov.bag_tab,
             ov.confirm_repair_all,
+            ov.system_menu,
             ov.hover_view,
         );
     }
@@ -1719,6 +1721,7 @@ mod tests {
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
+                    system_menu: SystemMenuState::default(),
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
@@ -1890,6 +1893,7 @@ mod tests {
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: false,
+                system_menu: SystemMenuState::default(),
                 hint: None,
                 hover_view: None,
                 drag_payload: None,
@@ -1966,6 +1970,7 @@ mod tests {
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
+                    system_menu: SystemMenuState::default(),
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
@@ -2089,5 +2094,118 @@ mod tests {
                 "expected None at native ({nx}, {ny})"
             );
         }
+    }
+
+    #[test]
+    fn test_system_menu_panel_renders_and_hit_tests_cleanly() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let loadout: Vec<Option<String>> = vec![None; 6];
+        let state = core_rs::create_state(&core_rs::types::CreateStateOptions {
+            seed: Some(core_rs::constants::DEFAULT_SEED),
+            stage: Some(core_rs::constants::DEFAULT_STAGE),
+            reference_profile: true,
+            ..Default::default()
+        });
+
+        // Verify hit-testing all 4 SystemMenu actions and an outside miss
+        for action in [
+            PanelAction::ToggleBgm,
+            PanelAction::ToggleSfx,
+            PanelAction::ReturnToTitle,
+            PanelAction::Close,
+        ] {
+            let rect = system_menu_button_rect(action)
+                .unwrap_or_else(|| panic!("expected rect for {action:?}"));
+            let cx = rect.x + rect.w * 0.5;
+            let cy = rect.y + rect.h * 0.5;
+            assert_eq!(
+                hit_test_progress_panel(ProgressPanelKind::SystemMenu, &progress, cx, cy),
+                Some(action),
+                "center of {action:?} button must hit-test to {action:?}"
+            );
+        }
+        assert_eq!(
+            hit_test_progress_panel(ProgressPanelKind::SystemMenu, &progress, 140.0, 10.0),
+            None
+        );
+
+        let render_with = |panel: ProgressPanelKind, sys: SystemMenuState| -> Vec<u8> {
+            let mut fonts = GlyphCache::new(None);
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, &mut fonts);
+            let frame = SceneFrame {
+                scene: SceneContent::Dungeon {
+                    state: &state,
+                    paused: false,
+                    show_help: false,
+                    reward: None,
+                },
+                loadout: &loadout,
+                progress: &progress,
+                records: &records,
+                region_selected: "mirkwood",
+                map_mode: MapMode::Radar,
+                overlay: ModalOverlay {
+                    progress_panel: panel,
+                    bag_tab: 0,
+                    confirm_repair_all: false,
+                    loadout_open: false,
+                    loadout_slot: 0,
+                    town_map_open: false,
+                    system_menu: sys,
+                    hint: None,
+                    hover_view: None,
+                    drag_payload: None,
+                },
+            };
+            render_frame(&mut c, &sprites, &frame);
+            pix.data().to_vec()
+        };
+
+        let base = render_with(ProgressPanelKind::None, SystemMenuState::default());
+        let open_all_on = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: true,
+                sfx_enabled: true,
+            },
+        );
+        let bgm_off = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: false,
+                sfx_enabled: true,
+            },
+        );
+        let sfx_off = render_with(
+            ProgressPanelKind::SystemMenu,
+            SystemMenuState {
+                bgm_enabled: true,
+                sfx_enabled: false,
+            },
+        );
+
+        let diff_count = |a: &[u8], b: &[u8]| -> usize {
+            a.chunks_exact(4)
+                .zip(b.chunks_exact(4))
+                .filter(|(pa, pb)| pa[..3] != pb[..3])
+                .count()
+        };
+
+        assert!(
+            diff_count(&base, &open_all_on) > 10_000,
+            "SystemMenu panel must visibly render over the scene"
+        );
+        assert!(
+            diff_count(&open_all_on, &bgm_off) > 50,
+            "Toggling bgm_enabled must visibly change SystemMenu rendering"
+        );
+        assert!(
+            diff_count(&open_all_on, &sfx_off) > 50,
+            "Toggling sfx_enabled must visibly change SystemMenu rendering"
+        );
     }
 }

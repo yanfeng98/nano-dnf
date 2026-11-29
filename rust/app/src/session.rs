@@ -101,7 +101,8 @@ pub enum SessionEffect {
     SyncAmbient(AmbientMode),
     ToggleFullscreen,
     ToggleMute,
-    ToggleMusic,
+    SetBgmEnabled(bool),
+    SetSfxEnabled(bool),
 }
 
 pub fn is_fullscreen_toggle(key: SessionKey, held_keys: &HashSet<SessionKey>) -> bool {
@@ -126,6 +127,8 @@ pub struct GameSession {
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
     pub confirm_repair_all: bool,
+    pub bgm_enabled: bool,
+    pub sfx_enabled: bool,
     pub map_mode: MapMode,
     pub region_selected: String,
     pub region_difficulty: StageDifficulty,
@@ -175,6 +178,8 @@ impl GameSession {
             progress_panel: ProgressPanelKind::None,
             bag_tab: 0,
             confirm_repair_all: false,
+            bgm_enabled: true,
+            sfx_enabled: true,
             map_mode: MapMode::Radar,
             region_selected: DEFAULT_STAGE.to_string(),
             region_difficulty: StageDifficulty::Normal,
@@ -571,7 +576,9 @@ impl GameSession {
             return effects;
         }
         if key == SessionKey::F2 {
-            effects.push(SessionEffect::ToggleMusic);
+            self.bgm_enabled = !self.bgm_enabled;
+            self.set_music_hint(self.bgm_enabled);
+            effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
             return effects;
         }
 
@@ -806,7 +813,7 @@ impl GameSession {
                     let inp = self.current_input();
                     step_core(&mut self.state, &inp, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
-                    if !sounds.is_empty() {
+                    if self.sfx_enabled && !sounds.is_empty() {
                         effects.push(SessionEffect::PlaySounds(sounds));
                     }
 
@@ -1101,7 +1108,7 @@ impl GameSession {
                 // Wired in Ticket 05 (single-player Mail panel).
             }
             HudBottomButton::SystemMenu => {
-                // Wired in Ticket 06 (System menu).
+                self.toggle_progress_panel(ProgressPanelKind::SystemMenu);
             }
         }
     }
@@ -1242,6 +1249,36 @@ impl GameSession {
                 }
             }
             PanelAction::CycleLoadoutSkill(delta) => self.cycle_loadout_skill(delta, effects),
+            PanelAction::ToggleBgm => {
+                self.bgm_enabled = !self.bgm_enabled;
+                self.set_music_hint(self.bgm_enabled);
+                effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
+            }
+            PanelAction::ToggleSfx => {
+                self.sfx_enabled = !self.sfx_enabled;
+                self.active_hint = Some((
+                    if self.sfx_enabled {
+                        "游戏音效: 开启".to_string()
+                    } else {
+                        "游戏音效: 关闭".to_string()
+                    },
+                    2.0,
+                ));
+                effects.push(SessionEffect::SetSfxEnabled(self.sfx_enabled));
+            }
+            PanelAction::ReturnToTitle => {
+                self.progress_panel = ProgressPanelKind::None;
+                self.loadout_open = false;
+                self.town_map_open = false;
+                self.confirm_repair_all = false;
+                self.paused = false;
+                self.show_help = false;
+                self.reward = None;
+                self.drag_payload = None;
+                self.held_keys.clear();
+                self.restore_player_on_town_return();
+                self.mode = ScreenMode::Title;
+            }
         }
     }
 
@@ -1308,6 +1345,9 @@ impl GameSession {
     }
 
     fn push_reward_open_sfx(&self, effects: &mut Vec<SessionEffect>) {
+        if !self.sfx_enabled {
+            return;
+        }
         effects.push(SessionEffect::PlaySounds(vec![SoundEvent {
             kind: "rewardOpen".to_string(),
             x: self.state.player.x,
@@ -2964,6 +3004,10 @@ mod tests {
                     loadout_open: session.loadout_open,
                     loadout_slot: session.loadout_slot,
                     town_map_open: session.town_map_open,
+                    system_menu: render_rs::SystemMenuState {
+                        bgm_enabled: session.bgm_enabled,
+                        sfx_enabled: session.sfx_enabled,
+                    },
                     hint: None,
                     hover_view: None,
                     drag_payload: None,
@@ -3150,13 +3194,15 @@ mod tests {
             s.active_hint
         );
 
-        // Mail & SystemMenu arms are wired cleanly without opening unrelated panels
+        // Mail arm is wired cleanly; SystemMenu gear toggles ProgressPanelKind::SystemMenu
         s.on_mouse_down(mail_pt.0, mail_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         assert!(!s.loadout_open);
         s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
-        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
         assert!(!s.loadout_open);
+        s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
         // --- Playing (Dungeon) mode ---
         s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
@@ -3193,5 +3239,104 @@ mod tests {
             "expected offline cash-shop notice in dungeon, got {:?}",
             s.active_hint
         );
+    }
+
+    #[test]
+    fn test_system_menu_gear_audio_toggles_return_to_title_and_close() {
+        let gear_pt = (
+            render_rs::hud_classic::native_x(442.0),
+            render_rs::hud_classic::native_y(585.0),
+        );
+        let btn_center = |action: PanelAction| -> (f32, f32) {
+            let r = render_rs::system_menu_button_rect(action).expect("system menu button rect");
+            (r.x + r.w * 0.5, r.y + r.h * 0.5)
+        };
+        let bgm_pt = btn_center(PanelAction::ToggleBgm);
+        let sfx_pt = btn_center(PanelAction::ToggleSfx);
+        let title_pt = btn_center(PanelAction::ReturnToTitle);
+        let close_pt = btn_center(PanelAction::Close);
+
+        // --- Town mode: open via gear closes town_map_open & loadout_open ---
+        let mut s = GameSession::default_headless();
+        assert!(s.bgm_enabled);
+        assert!(s.sfx_enabled);
+        s.mode = ScreenMode::Town;
+        s.town_map_open = true;
+        s.loadout_open = true;
+
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        assert!(!s.town_map_open);
+        assert!(!s.loadout_open);
+
+        // Toggle BGM off -> on
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(!s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(false)));
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(true)));
+
+        // Toggle SFX off -> on
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(!s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(false)));
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(true)));
+
+        // Close via "关闭" button
+        s.on_mouse_down(close_pt.0, close_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // Re-open and close via Esc
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // --- Playing (Dungeon) mode: gear opens SystemMenu, SFX mute suppresses PlaySounds,
+        // and "返回标题画面" returns cleanly to Title and stops combat ---
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+
+        // Turn SFX off and verify combat tick emits no PlaySounds
+        let eff = s.on_mouse_down(sfx_pt.0, sfx_pt.1);
+        assert!(!s.sfx_enabled);
+        assert!(eff.contains(&SessionEffect::SetSfxEnabled(false)));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.on_key(SessionKey::KeyX, true);
+        let tick_eff = s.tick(0.05);
+        assert!(
+            !tick_eff
+                .iter()
+                .any(|e| matches!(e, SessionEffect::PlaySounds(_))),
+            "PlaySounds must be suppressed when sfx_enabled is false"
+        );
+        s.on_key(SessionKey::KeyX, false);
+
+        // Open SystemMenu in dungeon and click "返回标题画面"
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);
+        let combat_time_before = s.state.time;
+        s.on_mouse_down(title_pt.0, title_pt.1);
+        assert_eq!(s.mode, ScreenMode::Title);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.loadout_open);
+        assert!(!s.town_map_open);
+        assert!(!s.paused);
+        assert!(s.reward.is_none());
+
+        // Subsequent tick runs Title mode without advancing dungeon combat state
+        let title_eff = s.tick(0.05);
+        assert_eq!(s.state.time, combat_time_before);
+        assert!(title_eff
+            .iter()
+            .any(|e| matches!(e, SessionEffect::SyncTrack(_))));
     }
 }
