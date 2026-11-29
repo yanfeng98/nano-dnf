@@ -54,6 +54,7 @@ mod win_audio {
         current_ambient: AmbientMode,
         muted: bool,
         music_enabled: bool,
+        sfx_enabled: bool,
         asset_root: PathBuf,
         sfx_cache: HashMap<String, Arc<[u8]>>,
     }
@@ -75,6 +76,7 @@ mod win_audio {
                 current_ambient: AmbientMode::None,
                 muted: false,
                 music_enabled: true,
+                sfx_enabled: true,
                 asset_root: asset_root.to_path_buf(),
                 sfx_cache: HashMap::new(),
             }
@@ -108,10 +110,30 @@ mod win_audio {
             self.refresh_volumes();
         }
 
+        #[cfg(test)]
         pub fn toggle_music(&mut self) -> bool {
             self.music_enabled = !self.music_enabled;
             self.refresh_volumes();
             self.music_enabled
+        }
+
+        pub fn set_bgm_enabled(&mut self, enabled: bool) {
+            self.music_enabled = enabled;
+            self.refresh_volumes();
+        }
+
+        pub fn set_sfx_enabled(&mut self, enabled: bool) {
+            self.sfx_enabled = enabled;
+        }
+
+        #[cfg(test)]
+        pub fn bgm_enabled(&self) -> bool {
+            self.music_enabled
+        }
+
+        #[cfg(test)]
+        pub fn sfx_enabled(&self) -> bool {
+            self.sfx_enabled
         }
 
         #[cfg(test)]
@@ -219,7 +241,7 @@ mod win_audio {
         }
 
         pub fn play_events(&mut self, events: &[SoundEvent]) {
-            if self.muted || self.handle.is_none() {
+            if self.muted || !self.sfx_enabled || self.handle.is_none() {
                 return;
             }
             for ev in events {
@@ -374,6 +396,7 @@ mod win_audio {
     pub struct AudioEngine {
         muted: bool,
         music_enabled: bool,
+        sfx_enabled: bool,
         current_ambient: AmbientMode,
     }
 
@@ -382,6 +405,7 @@ mod win_audio {
             Self {
                 muted: false,
                 music_enabled: true,
+                sfx_enabled: true,
                 current_ambient: AmbientMode::None,
             }
         }
@@ -390,9 +414,28 @@ mod win_audio {
             self.muted = !self.muted;
         }
 
+        #[cfg(test)]
         pub fn toggle_music(&mut self) -> bool {
             self.music_enabled = !self.music_enabled;
             self.music_enabled
+        }
+
+        pub fn set_bgm_enabled(&mut self, enabled: bool) {
+            self.music_enabled = enabled;
+        }
+
+        pub fn set_sfx_enabled(&mut self, enabled: bool) {
+            self.sfx_enabled = enabled;
+        }
+
+        #[cfg(test)]
+        pub fn bgm_enabled(&self) -> bool {
+            self.music_enabled
+        }
+
+        #[cfg(test)]
+        pub fn sfx_enabled(&self) -> bool {
+            self.sfx_enabled
         }
 
         #[cfg(test)]
@@ -452,5 +495,30 @@ mod tests {
         eng.sync_ambient(AmbientMode::Forest);
         let (f2, r2) = eng.effective_ambient_volumes();
         assert!(f2 > 0.0 && r2 == 0.0);
+    }
+
+    #[test]
+    fn test_audio_engine_independent_bgm_and_sfx_switches() {
+        let mut eng = AudioEngine::new(Path::new("."));
+        eng.sync_ambient(AmbientMode::ForestRain);
+        assert!(eng.bgm_enabled());
+        assert!(eng.sfx_enabled());
+
+        eng.set_bgm_enabled(false);
+        assert!(!eng.bgm_enabled());
+        assert!(eng.sfx_enabled());
+        assert_eq!(eng.effective_ambient_volumes(), (0.0, 0.0));
+
+        eng.set_sfx_enabled(false);
+        assert!(!eng.sfx_enabled());
+
+        eng.set_bgm_enabled(true);
+        assert!(eng.bgm_enabled());
+        assert!(!eng.sfx_enabled());
+        let (f, r) = eng.effective_ambient_volumes();
+        assert!(f > 0.0 && r > 0.0);
+
+        eng.set_sfx_enabled(true);
+        assert!(eng.sfx_enabled());
     }
 }

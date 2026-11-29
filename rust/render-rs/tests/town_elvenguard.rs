@@ -850,6 +850,7 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: true,
+                system_menu: render_rs::SystemMenuState::default(),
                 hint: None,
                 hover_view: None,
                 drag_payload: None,
