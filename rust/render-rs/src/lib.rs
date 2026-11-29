@@ -17,11 +17,12 @@ pub use hud::{
     hit_test_inventory_bag_slot_for, hit_test_inventory_equip_slot_for, hit_test_loadout_library,
     hit_test_loadout_panel, hit_test_loadout_slot, hit_test_minimap, hit_test_progress_panel,
     hit_test_progress_panel_with_state, hit_test_title_test_mode, inventory_panel_origin,
-    minimap_window_box, point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for,
-    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_panel_origin, system_menu_button_rect, DragPayload, MapMode,
-    MapRect, PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, SystemMenuState,
-    BAG_TAB_CATEGORIES, BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
+    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box,
+    point_in_inventory_bag_grid_for, point_in_inventory_equip_area_for, point_in_shop_drop_area,
+    radar_button_box, radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot,
+    shop_panel_origin, system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction,
+    PanelSlotTarget, ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES,
+    BAG_TAB_LABELS, DANJI_GREETING, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -164,6 +165,7 @@ pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
 pub struct ModalOverlay<'a> {
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
+    pub mail_selected: usize,
     pub confirm_repair_all: bool,
     pub loadout_open: bool,
     pub loadout_slot: usize,
@@ -356,6 +358,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.progress_panel,
             frame.progress,
             ov.bag_tab,
+            ov.mail_selected,
             ov.confirm_repair_all,
             ov.system_menu,
             ov.hover_view,
@@ -1717,6 +1720,7 @@ mod tests {
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::Bag,
                     bag_tab: 0,
+                    mail_selected: 0,
                     confirm_repair_all: false,
                     loadout_open: false,
                     loadout_slot: 0,
@@ -1889,6 +1893,7 @@ mod tests {
             overlay: ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
                 bag_tab: 0,
+                mail_selected: 0,
                 confirm_repair_all: false,
                 loadout_open: false,
                 loadout_slot: 0,
@@ -1966,6 +1971,7 @@ mod tests {
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::None,
                     bag_tab: 0,
+                    mail_selected: 0,
                     confirm_repair_all: false,
                     loadout_open: false,
                     loadout_slot: 0,
@@ -2151,6 +2157,7 @@ mod tests {
                 overlay: ModalOverlay {
                     progress_panel: panel,
                     bag_tab: 0,
+                    mail_selected: 0,
                     confirm_repair_all: false,
                     loadout_open: false,
                     loadout_slot: 0,

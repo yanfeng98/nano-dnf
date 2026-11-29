@@ -846,6 +846,7 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
             overlay: render_rs::ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
                 bag_tab: 0,
+                mail_selected: 0,
                 confirm_repair_all: false,
                 loadout_open: false,
                 loadout_slot: 0,

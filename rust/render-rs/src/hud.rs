@@ -1715,6 +1715,46 @@ pub fn system_menu_button_rect(action: PanelAction) -> Option<MapRect> {
         h: SYS_MENU_BTN_H,
     })
 }
+
+const MAIL_LIST_X: f32 = 22.0;
+const MAIL_LIST_Y: f32 = 34.0;
+const MAIL_ROW_W: f32 = 246.0;
+const MAIL_ROW_H: f32 = 30.0;
+const MAIL_ROW_PITCH: f32 = 32.0;
+const MAIL_VISIBLE_ROWS: usize = 4;
+const MAIL_BTN_Y: f32 = 342.0;
+const MAIL_BTN_H: f32 = 22.0;
+
+/// Logical 720x540 view-space rectangle for a Mail panel action button.
+pub fn mail_panel_button_rect(action: PanelAction) -> Option<MapRect> {
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (rel_x, w) = match action {
+        PanelAction::ClaimMailAttachment => (22.0, 80.0),
+        PanelAction::DeleteSelectedMail => (112.0, 60.0),
+        PanelAction::Close => (210.0, 58.0),
+        _ => return None,
+    };
+    Some(MapRect {
+        x: ox + rel_x,
+        y: oy + MAIL_BTN_Y,
+        w,
+        h: MAIL_BTN_H,
+    })
+}
+
+/// Logical 720x540 view-space rectangle for a visible Mail panel list row (`0..4`).
+pub fn mail_panel_row_rect(index: usize) -> Option<MapRect> {
+    if index >= MAIL_VISIBLE_ROWS {
+        return None;
+    }
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    Some(MapRect {
+        x: ox + MAIL_LIST_X,
+        y: oy + MAIL_LIST_Y + index as f32 * MAIL_ROW_PITCH,
+        w: MAIL_ROW_W,
+        h: MAIL_ROW_H,
+    })
+}
 const BAG_TAB_PITCH: f32 = 65.0;
 
 pub const BAG_TAB_CATEGORIES: [progress_rs::ItemCategory; 4] = [
@@ -2159,21 +2199,22 @@ pub fn hit_test_progress_panel_with_state(
             None
         }
         ProgressPanelKind::Mail => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
-            if point_in_rect(ax, ay, ox + 210.0, oy + 342.0, 58.0, 22.0) {
-                return Some(PanelAction::Close);
+            for action in [
+                PanelAction::Close,
+                PanelAction::ClaimMailAttachment,
+                PanelAction::DeleteSelectedMail,
+            ] {
+                if let Some(r) = mail_panel_button_rect(action) {
+                    if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                        return Some(action);
+                    }
+                }
             }
-            if point_in_rect(ax, ay, ox + 22.0, oy + 342.0, 80.0, 22.0) {
-                return Some(PanelAction::ClaimMailAttachment);
-            }
-            if point_in_rect(ax, ay, ox + 112.0, oy + 342.0, 60.0, 22.0) {
-                return Some(PanelAction::DeleteSelectedMail);
-            }
-            for i in 0..progress.mails.len().min(4) {
-                let rx = ox + 22.0;
-                let ry = oy + 34.0 + i as f32 * 32.0;
-                if point_in_rect(ax, ay, rx, ry, 246.0, 30.0) {
-                    return Some(PanelAction::SelectMail(i));
+            for i in 0..progress.mails.len().min(MAIL_VISIBLE_ROWS) {
+                if let Some(r) = mail_panel_row_rect(i) {
+                    if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                        return Some(PanelAction::SelectMail(i));
+                    }
                 }
             }
             None
@@ -2706,6 +2747,7 @@ pub fn draw_progress_panel_with_state(
         panel,
         progress,
         bag_tab,
+        0,
         confirm_repair_all,
         SystemMenuState::default(),
         hover_pos,
@@ -2719,6 +2761,7 @@ pub fn draw_progress_panel_full(
     panel: ProgressPanelKind,
     progress: &ProgressProfile,
     bag_tab: usize,
+    mail_selected: usize,
     confirm_repair_all: bool,
     system_menu: SystemMenuState,
     hover_pos: Option<(f32, f32)>,
@@ -3392,25 +3435,27 @@ pub fn draw_progress_panel_full(
                     None,
                 );
             } else {
-                let sel_idx = if bag_tab < progress.mails.len() {
-                    bag_tab
+                let sel_idx = if mail_selected < progress.mails.len() {
+                    mail_selected
                 } else {
                     0
                 };
-                for (i, mail) in progress.mails.iter().take(4).enumerate() {
-                    let rx = ox + 22.0;
-                    let ry = oy + 34.0 + i as f32 * 32.0;
+                for (i, mail) in progress.mails.iter().take(MAIL_VISIBLE_ROWS).enumerate() {
+                    let Some(row_rect) = mail_panel_row_rect(i) else {
+                        continue;
+                    };
+                    let (rx, ry, rw, rh) = (row_rect.x, row_rect.y, row_rect.w, row_rect.h);
                     let selected = i == sel_idx;
-                    let hov = is_hovered(rx, ry, 246.0, 30.0);
+                    let hov = is_hovered(rx, ry, rw, rh);
                     if selected {
-                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(78, 64, 38, 210));
-                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(245, 210, 120, 240), 1.0);
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(78, 64, 38, 210));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(245, 210, 120, 240), 1.0);
                     } else if hov {
-                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(56, 48, 34, 175));
-                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(188, 162, 102, 200), 1.0);
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(56, 48, 34, 175));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(188, 162, 102, 200), 1.0);
                     } else {
-                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(32, 29, 25, 220));
-                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(76, 68, 52, 180), 1.0);
+                        c.fill_rect(rx, ry, rw, rh, Rgba::new(32, 29, 25, 220));
+                        c.stroke_rect(rx, ry, rw, rh, Rgba::new(76, 68, 52, 180), 1.0);
                     }
                     let (tag, tag_col) = if !mail.read {
                         ("[未读]", Rgba::new(255, 218, 110, 255))
@@ -3583,33 +3628,15 @@ pub fn draw_progress_panel_full(
                 }
             }
 
-            draw_gui_button(
-                c,
-                ox + 22.0,
-                oy + 342.0,
-                80.0,
-                22.0,
-                "领取附件",
-                is_hovered(ox + 22.0, oy + 342.0, 80.0, 22.0),
-            );
-            draw_gui_button(
-                c,
-                ox + 112.0,
-                oy + 342.0,
-                60.0,
-                22.0,
-                "删除",
-                is_hovered(ox + 112.0, oy + 342.0, 60.0, 22.0),
-            );
-            draw_gui_button(
-                c,
-                ox + 210.0,
-                oy + 342.0,
-                58.0,
-                22.0,
-                "关闭",
-                is_hovered(ox + 210.0, oy + 342.0, 58.0, 22.0),
-            );
+            for (action, label) in [
+                (PanelAction::ClaimMailAttachment, "领取附件"),
+                (PanelAction::DeleteSelectedMail, "删除"),
+                (PanelAction::Close, "关闭"),
+            ] {
+                if let Some(r) = mail_panel_button_rect(action) {
+                    draw_gui_button(c, r.x, r.y, r.w, r.h, label, is_hovered(r.x, r.y, r.w, r.h));
+                }
+            }
         }
         ProgressPanelKind::None => {}
     }

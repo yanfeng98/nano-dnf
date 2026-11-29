@@ -230,27 +230,33 @@ impl GameSession {
         ));
     }
 
+    fn toggle_bgm(&mut self, effects: &mut Vec<SessionEffect>) {
+        self.bgm_enabled = !self.bgm_enabled;
+        self.set_music_hint(self.bgm_enabled);
+        effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
+    }
+
     /// Handle left mouse button press in `render_rs` view coordinates `(ax, ay)`.
     pub fn on_mouse_down(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
         self.drag_payload = None;
         self.drag_origin = (ax, ay);
 
-        let bottom_hud_interactive = match self.mode {
-            ScreenMode::Town => true,
-            ScreenMode::Playing => {
-                !self.paused
-                    && !self.show_help
+        let bottom_hud_btn = match self.mode {
+            ScreenMode::Town => hit_test_hud_bottom_button(f64::from(ax), f64::from(ay)),
+            ScreenMode::Playing
+                if !self.show_help
                     && !self.state.defeat
-                    && (!self.state.victory || self.state.post_clear)
+                    && (!self.state.victory || self.state.post_clear) =>
+            {
+                hit_test_hud_bottom_button(f64::from(ax), f64::from(ay))
+                    .filter(|btn| !self.paused || *btn == HudBottomButton::SystemMenu)
             }
-            ScreenMode::Title | ScreenMode::Region => false,
+            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region => None,
         };
-        if bottom_hud_interactive {
-            if let Some(btn) = hit_test_hud_bottom_button(f64::from(ax), f64::from(ay)) {
-                self.handle_hud_bottom_button(btn, &mut effects);
-                return effects;
-            }
+        if let Some(btn) = bottom_hud_btn {
+            self.handle_hud_bottom_button(btn, &mut effects);
+            return effects;
         }
 
         if self.loadout_open {
@@ -578,9 +584,7 @@ impl GameSession {
             return effects;
         }
         if key == SessionKey::F2 {
-            self.bgm_enabled = !self.bgm_enabled;
-            self.set_music_hint(self.bgm_enabled);
-            effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
+            self.toggle_bgm(&mut effects);
             return effects;
         }
 
@@ -1042,43 +1046,7 @@ impl GameSession {
     }
 
     fn restore_player_on_town_return(&mut self) {
-        let p = &mut self.state.player;
-        p.hp = p.max_hp;
-        p.mp = p.max_mp;
-        p.dead = false;
-        p.freeze_timer = 0.0;
-        p.buffs.clear();
-        for cd in p.skill_cooldowns.values_mut() {
-            *cd = 0.0;
-        }
-        p.consumable_cooldowns = [0.0; 6];
-        p.hellbenter_tier = 0;
-        p.hellbenter_charge = 0;
-        p.stance_drain_timer = 0.0;
-        p.buff_icon_timer = 0.0;
-        p.buff_icon_id = None;
-        p.skill_id = None;
-        p.skill_timer = 0.0;
-        p.skill_hit_done = false;
-        p.skill_hits_done = 0;
-        p.cast_origin_x = None;
-        p.field_spawned = false;
-        p.leap_done = false;
-        p.channel_released_at = None;
-        p.channel_tick_at = 0.0;
-        p.attack_timer = 0.0;
-        p.attack_cooldown = 0.0;
-        p.attack_hit_done = false;
-        p.combo_index = 0;
-        p.combo_timer = 0.0;
-        p.attack_buffer = 0.0;
-        p.jump_buffer = 0.0;
-        p.triple_slash_stage = 0;
-        p.triple_slash_window = 0.0;
-        p.invuln = 0.0;
-        p.solid_invuln = 0.0;
-        p.hurt_timer = 0.0;
-        p.air_hit_timer = 0.0;
+        self.state.player.reset_for_town_return();
         self.state.defeat = false;
     }
 
@@ -1279,11 +1247,7 @@ impl GameSession {
                 }
             }
             PanelAction::CycleLoadoutSkill(delta) => self.cycle_loadout_skill(delta, effects),
-            PanelAction::ToggleBgm => {
-                self.bgm_enabled = !self.bgm_enabled;
-                self.set_music_hint(self.bgm_enabled);
-                effects.push(SessionEffect::SetBgmEnabled(self.bgm_enabled));
-            }
+            PanelAction::ToggleBgm => self.toggle_bgm(effects),
             PanelAction::ToggleSfx => {
                 self.sfx_enabled = !self.sfx_enabled;
                 self.active_hint = Some((
@@ -3075,6 +3039,7 @@ mod tests {
                 overlay: render_rs::ModalOverlay {
                     progress_panel: session.progress_panel,
                     bag_tab: session.bag_tab,
+                    mail_selected: session.mail_selected,
                     confirm_repair_all: session.confirm_repair_all,
                     loadout_open: session.loadout_open,
                     loadout_slot: session.loadout_slot,
@@ -3372,10 +3337,30 @@ mod tests {
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        // --- Playing (Dungeon) mode: gear opens SystemMenu, SFX mute suppresses PlaySounds,
-        // and "返回标题画面" returns cleanly to Title and stops combat ---
+        // --- Playing (Dungeon) mode: paused dungeon still allows clicking gear to open & use SystemMenu ---
         s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
         assert_eq!(s.mode, ScreenMode::Playing);
+        s.on_key(SessionKey::KeyP, true);
+        assert!(s.paused);
+        s.on_mouse_down(gear_pt.0, gear_pt.1);
+        assert_eq!(
+            s.progress_panel,
+            ProgressPanelKind::SystemMenu,
+            "Paused dungeon must allow opening SystemMenu via bottom HUD gear button"
+        );
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(!s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(false)));
+        let eff = s.on_mouse_down(bgm_pt.0, bgm_pt.1);
+        assert!(s.bgm_enabled);
+        assert!(eff.contains(&SessionEffect::SetBgmEnabled(true)));
+        s.on_mouse_down(close_pt.0, close_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.on_key(SessionKey::KeyP, true);
+        assert!(!s.paused);
+
+        // --- Playing (Dungeon) mode: gear opens SystemMenu, SFX mute suppresses PlaySounds,
+        // and "返回标题画面" returns cleanly to Title and stops combat ---
 
         s.on_mouse_down(gear_pt.0, gear_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::SystemMenu);

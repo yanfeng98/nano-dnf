@@ -1,6 +1,6 @@
 # Spec 0007：鬼剑士统一本体与全武器 `.NPK` 外观、城镇地图自由移动、底部 HUD 全单机入口（含邮件与系统菜单）及回城冷却清零
 
-- **状态**：`in_progress`（集成分支 `feat/spec-0007-weapons-hud-map-cooldown`）
+- **状态**：`done`（集成分支 `feat/spec-0007-weapons-hud-map-cooldown`）
 - **关联术语与决策**：`CONTEXT.md`、`ADR-0074`、`ADR-0076`
 
 ---

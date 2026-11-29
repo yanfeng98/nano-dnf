@@ -131,6 +131,50 @@ pub struct Player {
     pub name: Option<String>,
 }
 
+impl Player {
+    /// Restore HP/MP and clear all transient dungeon combat state (cooldowns, buffs,
+    /// hellbenter charge/tier, stance drain, cast/attack/hurt/invuln timers) when
+    /// returning to town or title.
+    pub fn reset_for_town_return(&mut self) {
+        self.hp = self.max_hp;
+        self.mp = self.max_mp;
+        self.dead = false;
+        self.freeze_timer = 0.0;
+        self.buffs.clear();
+        for cd in self.skill_cooldowns.values_mut() {
+            *cd = 0.0;
+        }
+        self.consumable_cooldowns = [0.0; 6];
+        self.hellbenter_tier = 0;
+        self.hellbenter_charge = 0;
+        self.stance_drain_timer = 0.0;
+        self.buff_icon_timer = 0.0;
+        self.buff_icon_id = None;
+        self.skill_id = None;
+        self.skill_timer = 0.0;
+        self.skill_hit_done = false;
+        self.skill_hits_done = 0;
+        self.cast_origin_x = None;
+        self.field_spawned = false;
+        self.leap_done = false;
+        self.channel_released_at = None;
+        self.channel_tick_at = 0.0;
+        self.attack_timer = 0.0;
+        self.attack_cooldown = 0.0;
+        self.attack_hit_done = false;
+        self.combo_index = 0;
+        self.combo_timer = 0.0;
+        self.attack_buffer = 0.0;
+        self.jump_buffer = 0.0;
+        self.triple_slash_stage = 0;
+        self.triple_slash_window = 0.0;
+        self.invuln = 0.0;
+        self.solid_invuln = 0.0;
+        self.hurt_timer = 0.0;
+        self.air_hit_timer = 0.0;
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct EnemyBleed {
     pub damage: f64,
