@@ -125,6 +125,7 @@ pub struct GameSession {
     pub town_map_open: bool,
     pub progress_panel: ProgressPanelKind,
     pub bag_tab: usize,
+    pub mail_selected: usize,
     pub confirm_repair_all: bool,
     pub map_mode: MapMode,
     pub region_selected: String,
@@ -174,6 +175,7 @@ impl GameSession {
             town_map_open: false,
             progress_panel: ProgressPanelKind::None,
             bag_tab: 0,
+            mail_selected: 0,
             confirm_repair_all: false,
             map_mode: MapMode::Radar,
             region_selected: DEFAULT_STAGE.to_string(),
@@ -241,7 +243,7 @@ impl GameSession {
         };
         if bottom_hud_interactive {
             if let Some(btn) = hit_test_hud_bottom_button(f64::from(ax), f64::from(ay)) {
-                self.handle_hud_bottom_button(btn);
+                self.handle_hud_bottom_button(btn, &mut effects);
                 return effects;
             }
         }
@@ -614,6 +616,9 @@ impl GameSession {
                             }
                             Some(TownNpcAction::Bag) => {
                                 self.progress_panel = ProgressPanelKind::Bag;
+                            }
+                            Some(TownNpcAction::Mail) => {
+                                self.open_mail_panel(&mut effects);
                             }
                             Some(TownNpcAction::Region) => {
                                 self.mode = ScreenMode::Region;
@@ -1088,7 +1093,24 @@ impl GameSession {
         self.loadout_open = !self.loadout_open;
     }
 
-    fn handle_hud_bottom_button(&mut self, button: HudBottomButton) {
+    fn open_mail_panel(&mut self, effects: &mut Vec<SessionEffect>) {
+        self.loadout_open = false;
+        self.town_map_open = false;
+        self.confirm_repair_all = false;
+        self.progress_panel = ProgressPanelKind::Mail;
+        if self.mail_selected >= self.progress.mails.len() {
+            self.mail_selected = 0;
+        }
+        if progress_rs::mark_mail_read(&mut self.progress, self.mail_selected) {
+            effects.push(SessionEffect::Save);
+        }
+    }
+
+    fn handle_hud_bottom_button(
+        &mut self,
+        button: HudBottomButton,
+        effects: &mut Vec<SessionEffect>,
+    ) {
         match button {
             HudBottomButton::Bag => self.toggle_progress_panel(ProgressPanelKind::Bag),
             HudBottomButton::Skill => self.toggle_loadout_panel(),
@@ -1098,7 +1120,15 @@ impl GameSession {
                 self.active_hint = Some(("单机版暂不开放商城".to_string(), 2.2));
             }
             HudBottomButton::Mail => {
-                // Wired in Ticket 05 (single-player Mail panel).
+                if self.mode == ScreenMode::Town {
+                    if self.progress_panel == ProgressPanelKind::Mail {
+                        self.progress_panel = ProgressPanelKind::None;
+                    } else {
+                        self.open_mail_panel(effects);
+                    }
+                } else {
+                    self.active_hint = Some(("返回城镇后可查看邮件".to_string(), 2.2));
+                }
             }
             HudBottomButton::SystemMenu => {
                 // Wired in Ticket 06 (System menu).
@@ -1242,6 +1272,51 @@ impl GameSession {
                 }
             }
             PanelAction::CycleLoadoutSkill(delta) => self.cycle_loadout_skill(delta, effects),
+            PanelAction::SelectMail(idx) => {
+                if idx < self.progress.mails.len() {
+                    self.mail_selected = idx;
+                    if progress_rs::mark_mail_read(&mut self.progress, idx) {
+                        effects.push(SessionEffect::Save);
+                    }
+                }
+            }
+            PanelAction::ClaimMailAttachment => {
+                if let Some(claimed) =
+                    progress_rs::claim_mail_attachment(&mut self.progress, self.mail_selected)
+                {
+                    let mut parts = Vec::new();
+                    if claimed.gold > 0 {
+                        parts.push(format!("{} 金币", claimed.gold));
+                    }
+                    for (id, cnt) in &claimed.items {
+                        let name = progress_rs::item_spec(id).map(|s| s.name).unwrap_or(id);
+                        parts.push(format!("{name} x{cnt}"));
+                    }
+                    self.active_hint = Some((format!("已领取邮件附件：{}", parts.join("、")), 2.6));
+                    effects.push(SessionEffect::Save);
+                } else if !self.progress.mails.is_empty() {
+                    self.active_hint = Some(("该邮件没有可领取的附件".to_string(), 2.0));
+                }
+            }
+            PanelAction::DeleteSelectedMail => {
+                if progress_rs::delete_mail(&mut self.progress, self.mail_selected) {
+                    if self.mail_selected >= self.progress.mails.len() {
+                        self.mail_selected = self.progress.mails.len().saturating_sub(1);
+                    }
+                    if !self.progress.mails.is_empty() {
+                        let _ = progress_rs::mark_mail_read(&mut self.progress, self.mail_selected);
+                    }
+                    self.active_hint = Some(("已删除邮件".to_string(), 1.8));
+                    effects.push(SessionEffect::Save);
+                } else if self
+                    .progress
+                    .mails
+                    .get(self.mail_selected)
+                    .is_some_and(|m| m.has_unclaimed_attachment())
+                {
+                    self.active_hint = Some(("请先领取附件后再删除邮件".to_string(), 2.2));
+                }
+            }
         }
     }
 
@@ -3150,10 +3225,12 @@ mod tests {
             s.active_hint
         );
 
-        // Mail & SystemMenu arms are wired cleanly without opening unrelated panels
+        // Mail toggles Mail panel in Town; SystemMenu arm is reserved for Ticket 06
+        s.on_mouse_down(mail_pt.0, mail_pt.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+        assert!(!s.loadout_open);
         s.on_mouse_down(mail_pt.0, mail_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
-        assert!(!s.loadout_open);
         s.on_mouse_down(sys_menu_pt.0, sys_menu_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         assert!(!s.loadout_open);
@@ -3191,6 +3268,86 @@ mod tests {
                 .as_ref()
                 .is_some_and(|(msg, _)| msg.contains("单机版暂不开放商城")),
             "expected offline cash-shop notice in dungeon, got {:?}",
+            s.active_hint
+        );
+    }
+
+    #[test]
+    fn test_singleplayer_mail_hud_button_seria_mailbox_claim_delete_and_dungeon_notice() {
+        let to_view = |nx: f32, ny: f32| -> (f32, f32) { (VIEW_LEFT as f32 + nx * 0.9, ny * 0.9) };
+        let mail_btn = to_view(696.0, 521.0);
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.town = TownMotion::enter_seria_room();
+
+        // 1. Clicking bottom HUD Mail button in Town closes town_map/loadout, opens Mail panel, marks mail 0 read
+        s.town_map_open = true;
+        s.loadout_open = true;
+        let effs = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+        assert!(!s.town_map_open);
+        assert!(!s.loadout_open);
+        assert!(
+            s.progress.mails[0].read,
+            "opening mail panel marks selected mail read"
+        );
+        assert!(effs.contains(&SessionEffect::Save));
+
+        // Clicking Mail button again toggles it closed
+        let _ = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 2. Interacting with Seria's Room right-side mailbox opens the exact same Mail panel
+        s.town.x = 575.0;
+        s.town.z = 82.0;
+        let _ = s.on_key(SessionKey::Space, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Mail);
+
+        // 3. Delete before claim is rejected; claim adds gold+items once; delete then removes mail
+        let gold_before = s.progress.gold;
+        let hp_before = progress_rs::consumable_count(&s.progress, "hpPotion");
+        let mp_before = progress_rs::consumable_count(&s.progress, "mpPotion");
+        let expected_gold = s.progress.mails[0].gold;
+
+        // Click Delete ("删除") at (477, 433) before claiming
+        let effs = s.on_mouse_down(477.0, 433.0);
+        assert!(!effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.mails.len(), 1);
+
+        // Click Claim ("领取附件") at (397, 433)
+        let effs = s.on_mouse_down(397.0, 433.0);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.gold, gold_before + expected_gold);
+        assert!(progress_rs::consumable_count(&s.progress, "hpPotion") > hp_before);
+        assert!(progress_rs::consumable_count(&s.progress, "mpPotion") > mp_before);
+        assert!(s.progress.mails[0].claimed);
+
+        // Second click on Claim must not double-claim
+        let effs = s.on_mouse_down(397.0, 433.0);
+        assert!(!effs.contains(&SessionEffect::Save));
+        assert_eq!(s.progress.gold, gold_before + expected_gold);
+
+        // Now Delete ("删除") removes the read, claimed mail
+        let effs = s.on_mouse_down(477.0, 433.0);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert!(s.progress.mails.is_empty());
+
+        // Close ("关闭") at (574, 433) closes Mail panel
+        let _ = s.on_mouse_down(574.0, 433.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 4. In dungeon (Playing), clicking Mail button shows notice without opening panel or pausing
+        s.restart_run(DEFAULT_STAGE, DEFAULT_SEED);
+        assert_eq!(s.mode, ScreenMode::Playing);
+        s.active_hint = None;
+        let _ = s.on_mouse_down(mail_btn.0, mail_btn.1);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(!s.paused);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("返回城镇后可查看邮件")),
+            "expected dungeon mail notice, got {:?}",
             s.active_hint
         );
     }

@@ -22,6 +22,7 @@ pub enum ProgressPanelKind {
     Equip,
     Shop,
     DanjiMenu,
+    Mail,
 }
 
 /// Top-right dungeon map window presentation mode (ADR 0068 / ADR 0074).
@@ -147,6 +148,9 @@ pub enum PanelAction {
     SelectBagTab(usize),
     SellBagSlot(usize),
     RepairEquipSlot(usize),
+    SelectMail(usize),
+    ClaimMailAttachment,
+    DeleteSelectedMail,
 }
 
 /// Active mouse drag payload for skill quickbar & inventory drag-and-drop.
@@ -189,7 +193,7 @@ pub fn resolve_panel_slot(
         ProgressPanelKind::Shop => shop_items()
             .get(slot_idx)
             .map(|it| PanelSlotTarget::ShopItem(it.id)),
-        ProgressPanelKind::None | ProgressPanelKind::DanjiMenu => None,
+        ProgressPanelKind::None | ProgressPanelKind::DanjiMenu | ProgressPanelKind::Mail => None,
     }
 }
 
@@ -2081,6 +2085,26 @@ pub fn hit_test_progress_panel_with_state(
             }
             None
         }
+        ProgressPanelKind::Mail => {
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            if point_in_rect(ax, ay, ox + 210.0, oy + 342.0, 58.0, 22.0) {
+                return Some(PanelAction::Close);
+            }
+            if point_in_rect(ax, ay, ox + 22.0, oy + 342.0, 80.0, 22.0) {
+                return Some(PanelAction::ClaimMailAttachment);
+            }
+            if point_in_rect(ax, ay, ox + 112.0, oy + 342.0, 60.0, 22.0) {
+                return Some(PanelAction::DeleteSelectedMail);
+            }
+            for i in 0..progress.mails.len().min(4) {
+                let rx = ox + 22.0;
+                let ry = oy + 34.0 + i as f32 * 32.0;
+                if point_in_rect(ax, ay, rx, ry, 246.0, 30.0) {
+                    return Some(PanelAction::SelectMail(i));
+                }
+            }
+            None
+        }
     }
 }
 
@@ -3044,6 +3068,273 @@ pub fn draw_progress_panel_with_state(
                     hovered,
                 );
             }
+        }
+        ProgressPanelKind::Mail => {
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
+            c.fill_rect(
+                ox + 2.0,
+                oy + 2.0,
+                GUI_WIN_W - 4.0,
+                GUI_SHOP_H - 4.0,
+                Rgba::new(22, 20, 17, 255),
+            );
+            draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
+            // Clean opaque interior plate covering baked Korean labels while keeping authentic 60/70 outer frame
+            c.fill_rect(
+                ox + 16.0,
+                oy + 28.0,
+                258.0,
+                310.0,
+                Rgba::new(22, 20, 18, 252),
+            );
+            c.stroke_rect(
+                ox + 16.0,
+                oy + 28.0,
+                258.0,
+                310.0,
+                Rgba::new(112, 94, 58, 210),
+                1.0,
+            );
+            c.fill_text(
+                "邮件箱",
+                ox + 145.0,
+                oy + 20.0,
+                11.0,
+                Rgba::new(245, 218, 140, 255),
+                TextAlign::Center,
+                None,
+            );
+
+            if progress.mails.is_empty() {
+                c.fill_text(
+                    "暂无邮件",
+                    ox + 145.0,
+                    oy + 175.0,
+                    12.5,
+                    Rgba::new(186, 194, 206, 225),
+                    TextAlign::Center,
+                    None,
+                );
+            } else {
+                let sel_idx = if bag_tab < progress.mails.len() {
+                    bag_tab
+                } else {
+                    0
+                };
+                for (i, mail) in progress.mails.iter().take(4).enumerate() {
+                    let rx = ox + 22.0;
+                    let ry = oy + 34.0 + i as f32 * 32.0;
+                    let selected = i == sel_idx;
+                    let hov = is_hovered(rx, ry, 246.0, 30.0);
+                    if selected {
+                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(78, 64, 38, 210));
+                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(245, 210, 120, 240), 1.0);
+                    } else if hov {
+                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(56, 48, 34, 175));
+                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(188, 162, 102, 200), 1.0);
+                    } else {
+                        c.fill_rect(rx, ry, 246.0, 30.0, Rgba::new(32, 29, 25, 220));
+                        c.stroke_rect(rx, ry, 246.0, 30.0, Rgba::new(76, 68, 52, 180), 1.0);
+                    }
+                    let (tag, tag_col) = if !mail.read {
+                        ("[未读]", Rgba::new(255, 218, 110, 255))
+                    } else if mail.has_unclaimed_attachment() {
+                        ("[有附件]", Rgba::new(115, 235, 130, 255))
+                    } else {
+                        ("[已读]", Rgba::new(158, 166, 180, 220))
+                    };
+                    c.fill_text(
+                        tag,
+                        rx + 6.0,
+                        ry + 13.0,
+                        9.5,
+                        tag_col,
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &mail.subject,
+                        rx + 56.0,
+                        ry + 13.0,
+                        10.0,
+                        Rgba::new(240, 244, 250, 250),
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &format!("发件人: {}", mail.sender),
+                        rx + 6.0,
+                        ry + 25.0,
+                        9.0,
+                        Rgba::new(185, 195, 210, 225),
+                        TextAlign::Left,
+                        None,
+                    );
+                }
+
+                // Divider between list and detail view
+                c.draw_line(
+                    ox + 22.0,
+                    oy + 166.0,
+                    ox + 268.0,
+                    oy + 166.0,
+                    Rgba::new(120, 102, 66, 200),
+                    1.0,
+                );
+
+                if let Some(mail) = progress.mails.get(sel_idx) {
+                    c.fill_text(
+                        &mail.subject,
+                        ox + 24.0,
+                        oy + 182.0,
+                        11.0,
+                        Rgba::new(245, 218, 132, 255),
+                        TextAlign::Left,
+                        None,
+                    );
+                    c.fill_text(
+                        &format!("发件人: {}", mail.sender),
+                        ox + 24.0,
+                        oy + 196.0,
+                        9.5,
+                        Rgba::new(168, 200, 232, 240),
+                        TextAlign::Left,
+                        None,
+                    );
+
+                    // Wrap body text cleanly into lines of at most 20 chars
+                    let mut line_y = oy + 214.0;
+                    let chars: Vec<char> = mail.body.chars().collect();
+                    for chunk in chars.chunks(20).take(3) {
+                        let line: String = chunk.iter().collect();
+                        c.fill_text(
+                            &line,
+                            ox + 24.0,
+                            line_y,
+                            10.0,
+                            Rgba::new(228, 232, 240, 245),
+                            TextAlign::Left,
+                            None,
+                        );
+                        line_y += 15.0;
+                    }
+
+                    // Attachment box
+                    c.fill_rect(
+                        ox + 22.0,
+                        oy + 266.0,
+                        246.0,
+                        66.0,
+                        Rgba::new(16, 18, 24, 235),
+                    );
+                    c.stroke_rect(
+                        ox + 22.0,
+                        oy + 266.0,
+                        246.0,
+                        66.0,
+                        Rgba::new(98, 84, 54, 200),
+                        1.0,
+                    );
+                    let attach_header = if mail.has_unclaimed_attachment() {
+                        "附件（点击下方领取）"
+                    } else if mail.claimed {
+                        "附件（已领取）"
+                    } else {
+                        "附件（无）"
+                    };
+                    c.fill_text(
+                        attach_header,
+                        ox + 28.0,
+                        oy + 280.0,
+                        9.5,
+                        Rgba::new(238, 214, 145, 245),
+                        TextAlign::Left,
+                        None,
+                    );
+                    let mut ax_cur = ox + 28.0;
+                    if mail.gold > 0 {
+                        if let Some(gui) = sprites.get("gui") {
+                            c.draw_image(
+                                gui,
+                                GUI_GOLD_RECT[0],
+                                GUI_GOLD_RECT[1],
+                                GUI_GOLD_RECT[2],
+                                GUI_GOLD_RECT[3],
+                                ax_cur,
+                                oy + 292.0,
+                                16.0,
+                                19.0,
+                                false,
+                                1.0,
+                                0.0,
+                            );
+                        }
+                        c.fill_text(
+                            &format!("{} 金币", mail.gold),
+                            ax_cur + 20.0,
+                            oy + 306.0,
+                            10.0,
+                            if mail.claimed {
+                                Rgba::new(150, 155, 165, 200)
+                            } else {
+                                Rgba::new(255, 222, 112, 255)
+                            },
+                            TextAlign::Left,
+                            None,
+                        );
+                        ax_cur += 78.0;
+                    }
+                    for (item_id, cnt) in mail.items.iter().take(2) {
+                        draw_item_icon(c, sprites, item_id, ax_cur, oy + 289.0, 24.0);
+                        let iname = progress_rs::item_spec(item_id)
+                            .map(|s| s.name)
+                            .unwrap_or(item_id.as_str());
+                        c.fill_text(
+                            &format!("{iname}x{cnt}"),
+                            ax_cur + 27.0,
+                            oy + 306.0,
+                            9.0,
+                            if mail.claimed {
+                                Rgba::new(150, 155, 165, 200)
+                            } else {
+                                Rgba::new(232, 238, 248, 245)
+                            },
+                            TextAlign::Left,
+                            None,
+                        );
+                        ax_cur += 82.0;
+                    }
+                }
+            }
+
+            draw_gui_button(
+                c,
+                ox + 22.0,
+                oy + 342.0,
+                80.0,
+                22.0,
+                "领取附件",
+                is_hovered(ox + 22.0, oy + 342.0, 80.0, 22.0),
+            );
+            draw_gui_button(
+                c,
+                ox + 112.0,
+                oy + 342.0,
+                60.0,
+                22.0,
+                "删除",
+                is_hovered(ox + 112.0, oy + 342.0, 60.0, 22.0),
+            );
+            draw_gui_button(
+                c,
+                ox + 210.0,
+                oy + 342.0,
+                58.0,
+                22.0,
+                "关闭",
+                is_hovered(ox + 210.0, oy + 342.0, 58.0, 22.0),
+            );
         }
         ProgressPanelKind::None => {}
     }

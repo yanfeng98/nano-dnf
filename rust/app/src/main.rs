@@ -343,7 +343,11 @@ impl AppState {
                 region_selected: &s.region_selected,
                 overlay: ModalOverlay {
                     progress_panel: s.progress_panel,
-                    bag_tab: s.bag_tab,
+                    bag_tab: if s.progress_panel == render_rs::ProgressPanelKind::Mail {
+                        s.mail_selected
+                    } else {
+                        s.bag_tab
+                    },
                     confirm_repair_all: s.confirm_repair_all,
                     loadout_open: s.loadout_open,
                     loadout_slot: s.loadout_slot,

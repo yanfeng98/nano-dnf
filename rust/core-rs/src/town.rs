@@ -496,6 +496,7 @@ pub enum TownNpcAction {
     Shop,
     DanjiMenu,
     Bag,
+    Mail,
     Region,
 }
 
@@ -508,7 +509,7 @@ pub struct TownNpcPlacement {
     pub action: TownNpcAction,
 }
 
-const SERIA_ROOM_NPCS: [TownNpcPlacement; 2] = [
+const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
     TownNpcPlacement {
         id: "storage",
         x: 185.0,
@@ -522,6 +523,13 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 2] = [
         z: 102.0,
         label: "赛丽亚",
         action: TownNpcAction::Quest,
+    },
+    TownNpcPlacement {
+        id: "mailbox",
+        x: 575.0,
+        z: 82.0,
+        label: "邮件箱",
+        action: TownNpcAction::Mail,
     },
 ];
 
@@ -783,6 +791,20 @@ mod tests {
                 40.0
             ),
             Some("天空之城 / 天帷巨兽：暂未开放")
+        );
+    }
+
+    #[test]
+    fn test_seria_room_mailbox_resolves_to_mail_action() {
+        let mailbox = town_npcs_for_zone(TownZone::SeriaRoom)
+            .iter()
+            .find(|n| n.id == "mailbox")
+            .expect("SeriaRoom must include right-side mailbox");
+        assert_eq!(mailbox.label, "邮件箱");
+        assert_eq!(mailbox.action, TownNpcAction::Mail);
+        assert_eq!(
+            town_interact_action(TownZone::SeriaRoom, mailbox.x, mailbox.z),
+            Some(TownNpcAction::Mail)
         );
     }
 }
