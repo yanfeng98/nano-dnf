@@ -460,6 +460,12 @@ impl GameSession {
                         self.confirm_repair_all = false;
                         self.town_map_open = true;
                     }
+                } else if !self.town_map_open {
+                    if let Some(action) =
+                        render_rs::hit_test_town_npc(self.town.zone, self.town.camera_x, ax, ay)
+                    {
+                        self.apply_town_npc_action(action, &mut effects);
+                    }
                 }
             }
         }
@@ -670,29 +676,10 @@ impl GameSession {
                         && !self.loadout_open
                         && self.progress_panel == ProgressPanelKind::None
                     {
-                        match town_interact_action(self.town.zone, self.town.x, self.town.z) {
-                            Some(TownNpcAction::Quest) => {
-                                self.progress_panel = ProgressPanelKind::Quest;
-                            }
-                            Some(TownNpcAction::Loadout) => {
-                                self.loadout_open = true;
-                            }
-                            Some(TownNpcAction::Shop) => {
-                                self.progress_panel = ProgressPanelKind::Shop;
-                            }
-                            Some(TownNpcAction::DanjiMenu) => {
-                                self.progress_panel = ProgressPanelKind::DanjiMenu;
-                            }
-                            Some(TownNpcAction::Bag) => {
-                                self.progress_panel = ProgressPanelKind::Bag;
-                            }
-                            Some(TownNpcAction::Mail) => {
-                                self.open_mail_panel(&mut effects);
-                            }
-                            Some(TownNpcAction::Region) => {
-                                self.mode = ScreenMode::Region;
-                            }
-                            None => {}
+                        if let Some(action) =
+                            town_interact_action(self.town.zone, self.town.x, self.town.z)
+                        {
+                            self.apply_town_npc_action(action, &mut effects);
                         }
                     }
                 }
@@ -1171,6 +1158,34 @@ impl GameSession {
             }
             HudBottomButton::SystemMenu => {
                 self.toggle_progress_panel(ProgressPanelKind::SystemMenu);
+            }
+        }
+    }
+
+    fn apply_town_npc_action(&mut self, action: TownNpcAction, effects: &mut Vec<SessionEffect>) {
+        self.panel_offset = (0.0, 0.0);
+        self.confirm_repair_all = false;
+        match action {
+            TownNpcAction::Quest => {
+                self.progress_panel = ProgressPanelKind::Quest;
+            }
+            TownNpcAction::Loadout => {
+                self.loadout_open = true;
+            }
+            TownNpcAction::Shop => {
+                self.progress_panel = ProgressPanelKind::Shop;
+            }
+            TownNpcAction::DanjiMenu => {
+                self.progress_panel = ProgressPanelKind::DanjiMenu;
+            }
+            TownNpcAction::Bag => {
+                self.progress_panel = ProgressPanelKind::Bag;
+            }
+            TownNpcAction::Mail => {
+                self.open_mail_panel(effects);
+            }
+            TownNpcAction::Region => {
+                self.mode = ScreenMode::Region;
             }
         }
     }
@@ -3590,5 +3605,46 @@ mod tests {
         let (sox1, soy1) = render_rs::status_panel_origin_with_offset(s.panel_offset);
         let _ = s.on_mouse_down(sox1 + 240.0, soy1 + 360.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
+    }
+
+    #[test]
+    fn test_town_npc_left_click_opens_seria_mailbox_storage_seria_and_outdoor_npcs() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.town = TownMotion::enter_seria_room();
+        // Stand on the far left of Seria's Room (far from the right-side mailbox).
+        s.town.x = 120.0;
+        s.town.z = 20.0;
+
+        // 1. Clicking right-side mailbox (x=575, z=82 -> arena center ~695, 318) opens Mail directly.
+        let _ = s.on_mouse_down(695.0, 318.0);
+        assert_eq!(
+            s.progress_panel,
+            ProgressPanelKind::Mail,
+            "left-clicking Seria's Room right-side mailbox must open Mail panel from anywhere on screen"
+        );
+        s.progress_panel = ProgressPanelKind::None;
+
+        // 2. Clicking golden storage chest (x=185, z=92 -> arena center ~305, 316) opens Bag.
+        let _ = s.on_mouse_down(305.0, 316.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
+        s.progress_panel = ProgressPanelKind::None;
+
+        // 3. Clicking Seria (x=360, z=102 -> arena center ~480, 280) opens Quest.
+        let _ = s.on_mouse_down(480.0, 280.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        s.progress_panel = ProgressPanelKind::None;
+
+        // 4. While town map is open, clicking the mailbox behind the map must NOT open Mail.
+        s.town_map_open = true;
+        let _ = s.on_mouse_down(695.0, 318.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        s.town_map_open = false;
+
+        // 5. Outdoor NPC click: Plaza Kanna (x=1227, z=74) with camera_x=900 -> sx=327 -> ax=447.
+        s.town.zone = TownZone::Plaza;
+        s.town.camera_x = 900.0;
+        let _ = s.on_mouse_down(447.0, 315.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
     }
 }

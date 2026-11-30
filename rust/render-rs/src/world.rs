@@ -4196,6 +4196,17 @@ pub fn draw_town_view_with_weapon(
     draw_town_view_with_weapon_and_dwell(c, view, weapon_kind, None, sprites);
 }
 
+const TOWN_GROUND_Y: f32 = 425.0;
+const SERIA_GROUND_Y: f32 = 442.0;
+
+fn town_ground_y(zone: TownZone) -> f32 {
+    if zone == TownZone::SeriaRoom {
+        SERIA_GROUND_Y
+    } else {
+        TOWN_GROUND_Y
+    }
+}
+
 pub fn draw_town_view_with_weapon_and_dwell(
     c: &mut Canvas<'_>,
     view: &TownView<'_>,
@@ -4208,8 +4219,6 @@ pub fn draw_town_view_with_weapon_and_dwell(
     const WALL_Y: f32 = 216.0;
     const TILE_Y: f32 = WALL_Y + 134.0 * ART_SCALE; // 366.75: exact pixel match with HM_BRTILE01 sidewalk seam
     const FRONT_Y: f32 = 430.0;
-    const GROUND_Y: f32 = 425.0;
-    const SERIA_GROUND_Y: f32 = 442.0;
     const PLAYER_SCALE: f32 = 1.577_381;
     const TILE_W: f32 = 224.0 * ART_SCALE; // 252.0 logical px
     const PLAZA_BRICK_START_X: f32 = TILE_W; // 252.0: HM_BRTILE01 covers 0..252, HM_WALL+HM_TILEEX cover 252..PLAZA_WIDTH
@@ -4227,11 +4236,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
     let cam = view.camera_x as f32;
     let vw = VIEW_WIDTH as f32;
     let rune_pulse = 0.65 + 0.35 * (view.time * 3.0).sin() as f32;
-    let ground_y = if view.zone == TownZone::SeriaRoom {
-        SERIA_GROUND_Y
-    } else {
-        GROUND_Y
-    };
+    let ground_y = town_ground_y(view.zone);
 
     match view.zone {
         TownZone::SeriaRoom => {
@@ -4977,6 +4982,40 @@ pub fn hit_test_town_map_button(ax: f32, ay: f32) -> bool {
     let bw = TOWN_MAP_BTN_NW / crate::VIEW_TO_RENDER_SCALE;
     let bh = TOWN_MAP_BTN_NH / crate::VIEW_TO_RENDER_SCALE;
     ax >= bx && ax <= bx + bw && ay >= by && ay <= by + bh
+}
+
+/// Hit-test any visible town NPC or interactive object (e.g., Seria's Room mailbox,
+/// golden storage chest, Seria, or outdoor Hendon Myre / West Coast NPCs) in arena
+/// view coordinates `(ax, ay)`. Matches the exact sprite + overhead nameplate geometry
+/// rendered by `draw_town_view_with_weapon`.
+pub fn hit_test_town_npc(zone: TownZone, camera_x: f64, ax: f32, ay: f32) -> Option<TownNpcAction> {
+    let vx = ax - VIEW_LEFT as f32;
+    let vw = VIEW_WIDTH as f32;
+    if !(0.0..=vw).contains(&vx) {
+        return None;
+    }
+    let ground_y = town_ground_y(zone);
+    let cam = camera_x as f32;
+    let mut npcs: Vec<_> = town_npcs_for_zone(zone).iter().collect();
+    // Front-most (smallest z) first so foreground objects win any overlap.
+    npcs.sort_by(|a, b| a.z.total_cmp(&b.z));
+    for npc in npcs {
+        let vis = npc_visual(npc.id);
+        let [_, _, fw, fh] = vis.frames[0];
+        let sx = npc.x as f32 - cam;
+        if sx < -120.0 || sx > vw + 120.0 {
+            continue;
+        }
+        let bottom = ground_y - npc.z as f32;
+        let dw = fw as f32 * vis.scale;
+        let dh = fh as f32 * vis.scale;
+        let half_w = (dw * 0.5).max(28.0);
+        let top = bottom - dh - 20.0;
+        if vx >= sx - half_w && vx <= sx + half_w && ay >= top && ay <= bottom {
+            return Some(npc.action);
+        }
+    }
+    None
 }
 
 /// Map a walkable town `(zone, player_x)` to its native 800x600 Arad parchment road coordinate.

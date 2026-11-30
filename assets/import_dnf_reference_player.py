@@ -5,7 +5,7 @@ Outputs (all 13312x2640, 64x15 cells of 208x176, sharing the unified 60/70 refer
   - assets/slayer-reference.png  (unequipped default basic short sword: sswd0000b/c.img)
   - assets/slayer-katana.png     (katana `starterBlade` 生锈的铁剑: katana0000b/c.img)
   - assets/slayer-shortsword.png (shortsword `rustyBlade` 锈蚀短剑: sswd0006b/c.img)
-  - assets/slayer-greatsword.png (greatsword `ironGreatsword` 精炼的铁剑: lswd0203b/c.img)
+  - assets/slayer-greatsword.png (greatsword `ironGreatsword` 精炼的铁剑: lswd0001b/c.img, matches lswd.img #0)
   - assets/normal-wave-body.png  (3456x320, 9 cells of 384x320)
 
 Per ADR 0074 and Spec 0007, this matches the protagonist in both reference videos
@@ -76,12 +76,12 @@ WEAPON_PRESETS: dict[str, tuple[str, str, str, str]] = {
         "sswd",
         "0006",
     ),
-    # "greatsword": ironGreatsword 精炼的铁剑 (heavy dark-grey steel greatsword matching 00005-雷鸣废墟.mp4)
+    # "greatsword": ironGreatsword 精炼的铁剑 (Script_70.pvf variation (0,1) matching icon lswd.img #0: warm brown/bronze broad blade)
     "greatsword": (
         "assets/slayer-greatsword.png",
         "sprite_character_swordman_equipment_weapon_lswd.NPK",
         "lswd",
-        "3800",
+        "0001",
     ),
 }
 

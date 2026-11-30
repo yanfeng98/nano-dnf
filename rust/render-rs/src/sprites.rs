@@ -611,7 +611,7 @@ mod tests {
         }
 
         // 3. All 4 weapon sheets must be pairwise distinct (none=sswd0000, katana=katana0000,
-        // shortsword=sswd0006, greatsword=lswd0203).
+        // shortsword=sswd0006, greatsword=lswd0001).
         for i in 0..idle_cells.len() {
             for j in (i + 1)..idle_cells.len() {
                 let (k1, p1) = &idle_cells[i];

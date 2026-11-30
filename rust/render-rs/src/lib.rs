@@ -39,12 +39,12 @@ pub use region_select::{
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
-    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, step_town_motion,
-    town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView, TownZone,
-    ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
-    TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z,
-    TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
-    WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, hit_test_town_npc,
+    step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView,
+    TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
+    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
+    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
     WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
 };
 
