@@ -5724,17 +5724,17 @@
       ],
       "slot": 3,
       "rain": false,
-      "bossIndex": 10,
-      "gauntletIndex": 7,
+      "bossIndex": 5,
+      "gauntletIndex": 4,
       "bossBanner": "领主 - 落雷凯诺",
       "clearBanner": "雷鸣废墟 通关",
       "dungeon": {
-        "cols": 5,
+        "cols": 4,
         "rows": 3,
         "shape": [
-          "RRRRR",
-          ".RRRR",
-          ".R.R."
+          "RRR.",
+          "..R.",
+          "..RR"
         ],
         "entry": [
           0,
@@ -5745,27 +5745,18 @@
           2
         ],
         "entryRoom": 0,
-        "bossRoom": 10,
+        "bossRoom": 5,
         "pins": {
           "0,0": 0,
           "1,0": 1,
           "2,0": 2,
-          "3,0": 3,
-          "4,0": 4,
-          "1,1": 5,
-          "2,1": 6,
-          "3,1": 7,
-          "4,1": 8,
-          "1,2": 9,
-          "3,2": 10
+          "2,1": 3,
+          "2,2": 4,
+          "3,2": 5
         },
         "northX": {
-          "1,1": 0.5,
-          "2,1": 0.52,
-          "3,1": 0.5,
-          "4,1": 0.48,
-          "1,2": 0.5,
-          "3,2": 0.5
+          "2,1": 0.44,
+          "2,2": 0.26
         },
         "links": [
           [
@@ -5794,66 +5785,6 @@
               0
             ],
             [
-              3,
-              0
-            ]
-          ],
-          [
-            [
-              3,
-              0
-            ],
-            [
-              4,
-              0
-            ]
-          ],
-          [
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ]
-          ],
-          [
-            [
-              2,
-              0
-            ],
-            [
-              2,
-              1
-            ]
-          ],
-          [
-            [
-              3,
-              0
-            ],
-            [
-              3,
-              1
-            ]
-          ],
-          [
-            [
-              4,
-              0
-            ],
-            [
-              4,
-              1
-            ]
-          ],
-          [
-            [
-              1,
-              1
-            ],
-            [
               2,
               1
             ]
@@ -5864,34 +5795,14 @@
               1
             ],
             [
-              3,
-              1
-            ]
-          ],
-          [
-            [
-              3,
-              1
-            ],
-            [
-              4,
-              1
-            ]
-          ],
-          [
-            [
-              1,
-              1
-            ],
-            [
-              1,
+              2,
               2
             ]
           ],
           [
             [
-              3,
-              1
+              2,
+              2
             ],
             [
               3,
@@ -5902,651 +5813,799 @@
       },
       "rooms": [
         {
-          "name": "雷鸣入口",
-          "kind": "room",
-          "width": 1080,
+          "name": "雷鸣废墟入口",
+          "width": 1120,
           "enemies": [
             {
               "type": "goblinBlue",
-              "x": 420,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "cat",
               "x": 520,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "coward",
-              "x": 620,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 740,
-              "level": 8,
-              "xp": 46
+              "z": 66
             },
             {
               "type": "cat",
-              "x": 820,
-              "level": 8,
-              "xp": 46
-            }
-          ],
-          "props": [
-            {
-              "piece": "treeLeafy",
-              "x": 220,
-              "depth": 0.92
-            },
-            {
-              "piece": "pillar",
-              "x": 490,
-              "depth": 0.72
-            },
-            {
-              "piece": "pillar",
-              "x": 690,
-              "depth": 0.28
-            },
-            {
-              "piece": "ruinStone",
-              "x": 880,
-              "depth": 0.85
-            },
-            {
-              "piece": "barrel",
-              "x": 580,
-              "depth": 0.42
-            },
-            {
-              "piece": "grass",
-              "x": 360,
-              "depth": 0.35
-            }
-          ]
-        },
-        {
-          "name": "夜林小径",
-          "kind": "room",
-          "width": 1160,
-          "enemies": [
-            {
-              "type": "grunt",
-              "x": 420,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "throwerElite",
-              "x": 540,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 680,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "throwerElite",
-              "x": 810,
-              "level": 8,
-              "xp": 46
+              "x": 630,
+              "z": 36
             },
             {
               "type": "coward",
-              "x": 900,
-              "level": 8,
-              "xp": 46
+              "x": 700,
+              "z": 86
+            },
+            {
+              "type": "goblinBlue",
+              "x": 820,
+              "z": 52
+            },
+            {
+              "type": "cat",
+              "x": 890,
+              "z": 92
+            },
+            {
+              "type": "coward",
+              "x": 960,
+              "z": 40
             }
           ],
           "props": [
             {
               "piece": "trunkTall",
-              "x": 280,
-              "depth": 0.95
-            },
-            {
-              "piece": "trunkBent",
-              "x": 610,
-              "depth": 0.95
-            },
-            {
-              "piece": "barrel",
-              "x": 480,
-              "depth": 0.5
-            },
-            {
-              "piece": "barrel",
-              "x": 750,
-              "depth": 0.35
-            },
-            {
-              "piece": "stump",
-              "x": 860,
-              "depth": 0.78
-            },
-            {
-              "piece": "bush",
-              "x": 380,
-              "depth": 0.65
-            }
-          ]
-        },
-        {
-          "name": "废墟林地",
-          "kind": "room",
-          "width": 1160,
-          "enemies": [
-            {
-              "type": "throwerElite",
-              "x": 420,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 550,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "coward",
-              "x": 680,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "throwerElite",
-              "x": 800,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 910,
-              "level": 8,
-              "xp": 46
-            }
-          ],
-          "props": [
-            {
-              "piece": "ruinStone",
-              "x": 310,
-              "depth": 0.86
+              "x": 150,
+              "z": 118
             },
             {
               "piece": "pillar",
-              "x": 520,
-              "depth": 0.7
+              "x": 310,
+              "z": 88
             },
             {
-              "piece": "barrel",
-              "x": 650,
-              "depth": 0.38
+              "piece": "appleTree",
+              "x": 455,
+              "z": 112
             },
             {
-              "piece": "barrel",
-              "x": 710,
-              "depth": 0.62
+              "piece": "rockFlat",
+              "x": 680,
+              "z": 102
+            },
+            {
+              "piece": "pillar",
+              "x": 770,
+              "z": 66
             },
             {
               "piece": "trunkMossy",
-              "x": 880,
-              "depth": 0.94
+              "x": 860,
+              "z": 118
+            },
+            {
+              "piece": "wallStone",
+              "x": 970,
+              "z": 106
+            }
+          ],
+          "decals": [
+            {
+              "piece": "grassWide",
+              "x": 220,
+              "z": 36
+            },
+            {
+              "piece": "grassPatch",
+              "x": 390,
+              "z": 74
             },
             {
               "piece": "grassFlower",
-              "x": 440,
-              "depth": 0.45
-            }
-          ]
-        },
-        {
-          "name": "雷鸣北坡",
-          "kind": "room",
-          "width": 1140,
-          "enemies": [
-            {
-              "type": "goblinBlue",
-              "x": 420,
-              "level": 8,
-              "xp": 46
+              "x": 550,
+              "z": 28
             },
             {
-              "type": "cat",
-              "x": 540,
-              "level": 8,
-              "xp": 46
+              "piece": "leaves",
+              "x": 640,
+              "z": 82
             },
             {
-              "type": "throwerElite",
-              "x": 680,
-              "level": 8,
-              "xp": 46
+              "piece": "leavesBroad",
+              "x": 810,
+              "z": 32
             },
             {
-              "type": "goblinBlue",
-              "x": 820,
-              "level": 8,
-              "xp": 46
+              "piece": "flower",
+              "x": 490,
+              "z": 58
             },
             {
-              "type": "coward",
-              "x": 910,
-              "level": 8,
-              "xp": 46
+              "piece": "pebble",
+              "x": 740,
+              "z": 44
             }
           ],
-          "props": [
+          "tallGrass": [
             {
-              "piece": "treeLeafy",
-              "x": 260,
-              "depth": 0.9
+              "piece": "grass",
+              "x": 265,
+              "z": 22
             },
             {
-              "piece": "barrel",
-              "x": 500,
-              "depth": 0.45
-            },
-            {
-              "piece": "pillar",
-              "x": 720,
-              "depth": 0.72
+              "piece": "grassThin",
+              "x": 415,
+              "z": 92
             },
             {
               "piece": "grass",
-              "x": 610,
-              "depth": 0.35
+              "x": 605,
+              "z": 18
+            },
+            {
+              "piece": "grass",
+              "x": 845,
+              "z": 72
+            },
+            {
+              "piece": "grassThin",
+              "x": 935,
+              "z": 24
             }
           ]
         },
         {
-          "name": "东林废石",
-          "kind": "room",
+          "name": "枯木林道",
           "width": 1120,
           "enemies": [
             {
-              "type": "cat",
-              "x": 430,
-              "level": 8,
-              "xp": 46
+              "type": "grunt",
+              "x": 480,
+              "z": 62
             },
             {
-              "type": "cat",
-              "x": 540,
-              "level": 8,
-              "xp": 46
+              "type": "goblinBlue",
+              "x": 590,
+              "z": 90
             },
             {
               "type": "throwerElite",
-              "x": 690,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 810,
-              "level": 8,
-              "xp": 46
-            }
-          ],
-          "props": [
-            {
-              "piece": "ruinStone",
-              "x": 320,
-              "depth": 0.84
-            },
-            {
-              "piece": "barrel",
-              "x": 580,
-              "depth": 0.52
-            },
-            {
-              "piece": "trunkMossy",
-              "x": 860,
-              "depth": 0.92
-            }
-          ]
-        },
-        {
-          "name": "霜雾林间",
-          "kind": "room",
-          "width": 1140,
-          "enemies": [
-            {
-              "type": "goblinBlue",
-              "x": 440,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 570,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "cat",
               "x": 710,
-              "level": 8,
-              "xp": 46
+              "z": 42
+            },
+            {
+              "type": "grunt",
+              "x": 810,
+              "z": 76
+            },
+            {
+              "type": "goblinBlue",
+              "x": 900,
+              "z": 38
             },
             {
               "type": "throwerElite",
-              "x": 840,
-              "level": 8,
-              "xp": 46
+              "x": 980,
+              "z": 84
             }
           ],
           "props": [
             {
               "piece": "trunkTall",
-              "x": 290,
-              "depth": 0.94
-            },
-            {
-              "piece": "pillar",
-              "x": 620,
-              "depth": 0.65
+              "x": 210,
+              "z": 118
             },
             {
               "piece": "barrel",
-              "x": 760,
-              "depth": 0.4
+              "x": 430,
+              "z": 78
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 540,
+              "z": 118
+            },
+            {
+              "piece": "snagShort",
+              "x": 650,
+              "z": 56
+            },
+            {
+              "piece": "appleTree",
+              "x": 790,
+              "z": 114
+            },
+            {
+              "piece": "barrel",
+              "x": 860,
+              "z": 44
+            },
+            {
+              "piece": "ruinStone",
+              "x": 970,
+              "z": 108
+            }
+          ],
+          "decals": [
+            {
+              "piece": "grassPatch",
+              "x": 190,
+              "z": 48
+            },
+            {
+              "piece": "grassWide",
+              "x": 360,
+              "z": 26
+            },
+            {
+              "piece": "leavesDense",
+              "x": 520,
+              "z": 70
+            },
+            {
+              "piece": "grassFlower",
+              "x": 700,
+              "z": 22
+            },
+            {
+              "piece": "leaves",
+              "x": 890,
+              "z": 66
+            }
+          ],
+          "tallGrass": [
+            {
+              "piece": "grass",
+              "x": 300,
+              "z": 86
+            },
+            {
+              "piece": "grassThin",
+              "x": 485,
+              "z": 16
+            },
+            {
+              "piece": "grass",
+              "x": 695,
+              "z": 88
+            },
+            {
+              "piece": "grass",
+              "x": 925,
+              "z": 20
             }
           ]
         },
         {
-          "name": "阴沉石碑",
-          "kind": "room",
+          "name": "断壁古径",
           "width": 1120,
           "enemies": [
             {
-              "type": "frostGoblinChampion",
-              "x": 560,
-              "level": 8,
-              "xp": 90
+              "type": "throwerElite",
+              "x": 490,
+              "z": 72
             },
             {
-              "type": "throwerElite",
-              "x": 450,
-              "level": 8,
-              "xp": 46
+              "type": "coward",
+              "x": 590,
+              "z": 40
             },
             {
               "type": "goblinBlue",
               "x": 700,
-              "level": 8,
-              "xp": 46
+              "z": 88
             },
             {
               "type": "throwerElite",
+              "x": 820,
+              "z": 52
+            },
+            {
+              "type": "coward",
+              "x": 900,
+              "z": 84
+            },
+            {
+              "type": "goblinBlue",
+              "x": 980,
+              "z": 36
+            }
+          ],
+          "props": [
+            {
+              "piece": "wallStone",
+              "x": 270,
+              "z": 106
+            },
+            {
+              "piece": "barrel",
+              "x": 470,
+              "z": 36
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 570,
+              "z": 114
+            },
+            {
+              "piece": "barrel",
+              "x": 690,
+              "z": 74
+            },
+            {
+              "piece": "rockArch",
               "x": 830,
-              "level": 8,
-              "xp": 46
+              "z": 108
+            },
+            {
+              "piece": "wallStone",
+              "x": 975,
+              "z": 104
+            }
+          ],
+          "decals": [
+            {
+              "piece": "grassWide",
+              "x": 230,
+              "z": 42
+            },
+            {
+              "piece": "grassFlower",
+              "x": 420,
+              "z": 80
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 610,
+              "z": 28
+            },
+            {
+              "piece": "grassPatch",
+              "x": 780,
+              "z": 62
+            },
+            {
+              "piece": "bush",
+              "x": 920,
+              "z": 30
+            }
+          ],
+          "tallGrass": [
+            {
+              "piece": "grass",
+              "x": 350,
+              "z": 20
+            },
+            {
+              "piece": "grassThin",
+              "x": 540,
+              "z": 92
+            },
+            {
+              "piece": "grass",
+              "x": 745,
+              "z": 18
+            },
+            {
+              "piece": "grass",
+              "x": 880,
+              "z": 76
+            }
+          ]
+        },
+        {
+          "name": "阴沉林地",
+          "width": 1120,
+          "enemies": [
+            {
+              "type": "frostGoblinChampion",
+              "x": 610,
+              "z": 60
+            },
+            {
+              "type": "grunt",
+              "x": 450,
+              "z": 84
+            },
+            {
+              "type": "goblinBlue",
+              "x": 520,
+              "z": 34
+            },
+            {
+              "type": "coward",
+              "x": 740,
+              "z": 88
+            },
+            {
+              "type": "grunt",
+              "x": 840,
+              "z": 46
+            },
+            {
+              "type": "goblinBlue",
+              "x": 940,
+              "z": 76
             }
           ],
           "props": [
             {
               "piece": "treeLeafy",
-              "x": 380,
-              "depth": 0.88
+              "x": 185,
+              "z": 112
             },
             {
-              "piece": "rockArch",
-              "x": 590,
-              "depth": 0.62
-            },
-            {
-              "piece": "pillar",
-              "x": 300,
-              "depth": 0.78
-            },
-            {
-              "piece": "pillar",
-              "x": 790,
-              "depth": 0.78
-            },
-            {
-              "piece": "stumpBroken",
-              "x": 510,
-              "depth": 0.25
-            }
-          ]
-        },
-        {
-          "name": "雷鸣残垣",
-          "kind": "room",
-          "width": 1160,
-          "enemies": [
-            {
-              "type": "tauVanguard",
-              "x": 660,
-              "level": 8,
-              "xp": 85
-            },
-            {
-              "type": "goblinBlue",
-              "x": 470,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "throwerElite",
-              "x": 590,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "cat",
-              "x": 820,
-              "level": 8,
-              "xp": 46
-            }
-          ],
-          "props": [
-            {
-              "piece": "rockArch",
-              "x": 560,
-              "depth": 0.64
-            },
-            {
-              "piece": "pillar",
-              "x": 360,
-              "depth": 0.76
-            },
-            {
-              "piece": "barrel",
-              "x": 750,
-              "depth": 0.44
-            }
-          ]
-        },
-        {
-          "name": "焦木营地",
-          "kind": "room",
-          "width": 1140,
-          "enemies": [
-            {
-              "type": "throwerElite",
-              "x": 450,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "goblinBlue",
-              "x": 580,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "coward",
-              "x": 710,
-              "level": 8,
-              "xp": 46
-            },
-            {
-              "type": "cat",
-              "x": 840,
-              "level": 8,
-              "xp": 46
-            }
-          ],
-          "props": [
-            {
-              "piece": "trunkBent",
-              "x": 300,
-              "depth": 0.92
-            },
-            {
-              "piece": "barrel",
-              "x": 520,
-              "depth": 0.48
+              "piece": "rockFlat",
+              "x": 340,
+              "z": 78
             },
             {
               "piece": "ruinStone",
-              "x": 820,
-              "depth": 0.86
+              "x": 470,
+              "z": 106
+            },
+            {
+              "piece": "pillar",
+              "x": 660,
+              "z": 92
+            },
+            {
+              "piece": "trunkBent",
+              "x": 790,
+              "z": 116
+            },
+            {
+              "piece": "appleTree",
+              "x": 930,
+              "z": 110
+            },
+            {
+              "piece": "pillar",
+              "x": 970,
+              "z": 48
+            }
+          ],
+          "decals": [
+            {
+              "piece": "grassPatch",
+              "x": 240,
+              "z": 36
+            },
+            {
+              "piece": "grassWide",
+              "x": 440,
+              "z": 28
+            },
+            {
+              "piece": "grassFlower",
+              "x": 620,
+              "z": 74
+            },
+            {
+              "piece": "leaves",
+              "x": 770,
+              "z": 32
+            },
+            {
+              "piece": "bush",
+              "x": 890,
+              "z": 80
+            }
+          ],
+          "tallGrass": [
+            {
+              "piece": "grass",
+              "x": 280,
+              "z": 90
+            },
+            {
+              "piece": "grassThin",
+              "x": 510,
+              "z": 18
+            },
+            {
+              "piece": "grass",
+              "x": 720,
+              "z": 22
+            },
+            {
+              "piece": "grass",
+              "x": 870,
+              "z": 60
             }
           ]
         },
         {
-          "name": "牛头荒径",
-          "kind": "room",
-          "width": 1160,
+          "name": "先锋遗迹",
+          "width": 1180,
           "enemies": [
             {
               "type": "tauVanguard",
-              "x": 660,
-              "level": 8,
-              "xp": 85
+              "x": 760,
+              "z": 64
             },
             {
               "type": "goblinBlue",
-              "x": 470,
-              "level": 8,
-              "xp": 46
+              "x": 500,
+              "z": 82
+            },
+            {
+              "type": "goblinBlue",
+              "x": 560,
+              "z": 74
             },
             {
               "type": "throwerElite",
-              "x": 580,
-              "level": 8,
-              "xp": 46
+              "x": 680,
+              "z": 42
             },
             {
               "type": "goblinBlue",
-              "x": 790,
-              "level": 8,
-              "xp": 46
+              "x": 870,
+              "z": 86
             },
             {
               "type": "coward",
-              "x": 880,
-              "level": 8,
-              "xp": 46
+              "x": 960,
+              "z": 38
             }
           ],
           "props": [
             {
-              "piece": "treeLeafy",
-              "x": 280,
-              "depth": 0.9
+              "piece": "appleTree",
+              "x": 370,
+              "z": 112
             },
             {
               "piece": "trunkTall",
               "x": 540,
-              "depth": 0.96
+              "z": 118
             },
             {
-              "piece": "trunkBent",
-              "x": 760,
-              "depth": 0.96
+              "piece": "trunkMossy",
+              "x": 710,
+              "z": 118
+            },
+            {
+              "piece": "wallStone",
+              "x": 595,
+              "z": 72
             },
             {
               "piece": "pillar",
-              "x": 840,
-              "depth": 0.3
+              "x": 865,
+              "z": 44
+            },
+            {
+              "piece": "appleTree",
+              "x": 970,
+              "z": 112
+            },
+            {
+              "piece": "fgBush",
+              "x": 340,
+              "z": 6
+            },
+            {
+              "piece": "fgBush",
+              "x": 630,
+              "z": 4
+            }
+          ],
+          "decals": [
+            {
+              "piece": "flower",
+              "x": 215,
+              "z": 58
+            },
+            {
+              "piece": "flower",
+              "x": 580,
+              "z": 38
+            },
+            {
+              "piece": "grassWide",
+              "x": 310,
+              "z": 36
+            },
+            {
+              "piece": "grassPatch",
+              "x": 490,
+              "z": 92
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 750,
+              "z": 28
+            },
+            {
+              "piece": "leavesDense",
+              "x": 930,
+              "z": 66
+            }
+          ],
+          "tallGrass": [
+            {
+              "piece": "grass",
+              "x": 260,
+              "z": 24
             },
             {
               "piece": "grass",
-              "x": 640,
-              "depth": 0.5
+              "x": 455,
+              "z": 88
+            },
+            {
+              "piece": "grassThin",
+              "x": 685,
+              "z": 84
+            },
+            {
+              "piece": "grass",
+              "x": 810,
+              "z": 22
+            },
+            {
+              "piece": "grass",
+              "x": 990,
+              "z": 76
             }
           ]
         },
         {
-          "name": "落雷祭坛",
-          "kind": "room",
-          "width": 1180,
+          "name": "落雷凯诺圣地",
+          "width": 1220,
           "enemies": [
             {
               "type": "kinolBoss",
-              "x": 790,
-              "level": 8,
-              "xp": 380
+              "x": 910,
+              "z": 62
             },
             {
               "type": "tauVanguard",
-              "x": 640,
-              "level": 8,
-              "xp": 85
+              "x": 760,
+              "z": 74
+            },
+            {
+              "type": "cat",
+              "x": 620,
+              "z": 44
             },
             {
               "type": "throwerElite",
               "x": 520,
-              "level": 8,
-              "xp": 46
+              "z": 78
             },
             {
-              "type": "coward",
-              "x": 580,
-              "level": 8,
-              "xp": 46
+              "type": "grunt",
+              "x": 650,
+              "z": 86
             },
             {
               "type": "goblinBlue",
-              "x": 720,
-              "level": 8,
-              "xp": 46
+              "x": 830,
+              "z": 38
+            },
+            {
+              "type": "coward",
+              "x": 980,
+              "z": 88
             }
           ],
           "props": [
             {
-              "piece": "treeLeafy",
-              "x": 230,
-              "depth": 0.88
-            },
-            {
-              "piece": "pillar",
-              "x": 400,
-              "depth": 0.72
-            },
-            {
-              "piece": "pillar",
-              "x": 500,
-              "depth": 0.45
-            },
-            {
-              "piece": "pillar",
-              "x": 260,
-              "depth": 0.35
-            },
-            {
-              "piece": "rockArch",
-              "x": 860,
-              "depth": 0.72
+              "piece": "appleTree",
+              "x": 160,
+              "z": 114
             },
             {
               "piece": "barrel",
+              "x": 250,
+              "z": 70
+            },
+            {
+              "piece": "trunkTall",
+              "x": 360,
+              "z": 118
+            },
+            {
+              "piece": "pillar",
+              "x": 430,
+              "z": 88
+            },
+            {
+              "piece": "pillar",
+              "x": 510,
+              "z": 34
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 640,
+              "z": 114
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 790,
+              "z": 118
+            },
+            {
+              "piece": "pillar",
+              "x": 720,
+              "z": 82
+            },
+            {
+              "piece": "rockFlat",
+              "x": 980,
+              "z": 96
+            },
+            {
+              "piece": "firSmall",
+              "x": 290,
+              "z": 104
+            },
+            {
+              "piece": "fgBush",
+              "x": 180,
+              "z": 6
+            },
+            {
+              "piece": "fgBush",
+              "x": 350,
+              "z": 4
+            }
+          ],
+          "decals": [
+            {
+              "piece": "grassWide",
+              "x": 280,
+              "z": 34
+            },
+            {
+              "piece": "grassPatch",
+              "x": 470,
+              "z": 68
+            },
+            {
+              "piece": "grassFlower",
+              "x": 650,
+              "z": 26
+            },
+            {
+              "piece": "leaves",
+              "x": 820,
+              "z": 62
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 960,
+              "z": 34
+            },
+            {
+              "piece": "pebble",
+              "x": 580,
+              "z": 54
+            }
+          ],
+          "tallGrass": [
+            {
+              "piece": "grass",
               "x": 310,
-              "depth": 0.6
+              "z": 20
+            },
+            {
+              "piece": "grassThin",
+              "x": 560,
+              "z": 92
+            },
+            {
+              "piece": "grass",
+              "x": 695,
+              "z": 22
+            },
+            {
+              "piece": "grass",
+              "x": 885,
+              "z": 86
+            },
+            {
+              "piece": "grassThin",
+              "x": 1030,
+              "z": 26
             }
           ]
         }

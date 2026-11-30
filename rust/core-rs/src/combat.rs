@@ -1652,7 +1652,13 @@ pub fn update_bunkers(state: &mut State, dt: f64) {
 fn is_interactive_tree(piece: &str) -> bool {
     matches!(
         piece,
-        "treeBossFruit" | "treeReference" | "treeLeafy" | "trunkTall" | "trunkBent" | "trunkMossy"
+        "treeBossFruit"
+            | "treeReference"
+            | "treeLeafy"
+            | "appleTree"
+            | "trunkTall"
+            | "trunkBent"
+            | "trunkMossy"
     )
 }
 
@@ -1673,7 +1679,10 @@ fn emit_leaf_debris(state: &mut State, x: f64, z: f64, count: usize) {
 }
 
 fn is_interactive_grass(piece: &str) -> bool {
-    matches!(piece, "grass" | "grassPatch" | "grassFlower" | "bush")
+    matches!(
+        piece,
+        "grass" | "grassThin" | "grassPatch" | "grassWide" | "grassFlower" | "bush"
+    )
 }
 
 pub fn swing_props(

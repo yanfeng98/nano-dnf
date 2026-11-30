@@ -355,6 +355,7 @@ fn solid_base_spec(piece: &str) -> Option<(f64, f64, [f64; 2])> {
         "trunkBent" => Some((111.0, 6.0, [143.0, 423.0])),
         "trunkMossy" => Some((100.0, -18.0, [160.0, 428.0])),
         "treeLeafy" => Some((84.0, -4.0, [153.0, 203.0])),
+        "appleTree" => Some((84.0, -4.0, [160.0, 208.0])),
         "treeReference" => Some((84.0, 4.0, [153.0, 203.0])),
         "treeBossFruit" => Some((84.0, -4.0, [153.0, 203.0])),
         "stump" => Some((74.0, -4.0, [105.0, 199.0])),
@@ -393,9 +394,11 @@ pub fn prop_scale(piece: &str) -> [f64; 2] {
         "pillar" | "pillarPale" | "pillarDecor" | "pillarDamagedDecor" => [0.706, 0.715],
         "trunkTall" | "trunkBent" | "trunkMossy" => [0.45, 1.0],
         "treeLeafy" => [0.54, 0.69],
+        "appleTree" => [0.74, 0.74],
         "treeReference" => [0.71, 0.715],
         "treeBossFruit" => [0.715, 0.715],
-        "grass" => [0.77, 0.62],
+        "grass" | "grassThin" => [0.77, 0.62],
+        "grassWide" | "fgBush" => [0.85, 0.85],
         "chest" => [0.72, 0.72],
         "tomb" => [0.50, 0.50],
         "fallenTrunk" => [0.30, 0.30],
@@ -406,6 +409,9 @@ pub fn prop_scale(piece: &str) -> [f64; 2] {
 fn prop_art_base(piece: &str) -> Option<[f64; 2]> {
     match piece {
         "grass" => Some([39.0, 87.0]),
+        "grassThin" => Some([17.0, 76.0]),
+        "grassWide" => Some([127.0, 66.0]),
+        "fgBush" => Some([120.0, 72.0]),
         "grassFlower" => Some([188.0, 78.0]),
         "grassPatch" => Some([110.0, 48.0]),
         "sprout" => Some([126.0, 66.0]),
@@ -729,7 +735,13 @@ fn overlaps_solid(list: &[Prop], x: f64, z: f64, boxed: &PropBox) -> bool {
 fn is_tree_piece(piece: &str) -> bool {
     matches!(
         piece,
-        "treeBossFruit" | "treeReference" | "treeLeafy" | "trunkTall" | "trunkBent" | "trunkMossy"
+        "treeBossFruit"
+            | "treeReference"
+            | "treeLeafy"
+            | "appleTree"
+            | "trunkTall"
+            | "trunkBent"
+            | "trunkMossy"
     )
 }
 

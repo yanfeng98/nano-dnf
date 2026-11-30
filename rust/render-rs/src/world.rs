@@ -78,9 +78,28 @@ pub fn gib_bounce_state(t: f64, h0: f64, vx: f64, vy: f64, gravity: f64) -> (f64
     }
 }
 
+fn scene_sheet_key(state: &State) -> &'static str {
+    if state.stage_id == "sunderland" {
+        "sunderlandScene"
+    } else if state.stage_id == "mirkwooddeep" {
+        "forestDeep"
+    } else {
+        "forest"
+    }
+}
+
+fn scene_piece_rect(state: &State, piece: &str) -> Option<[u32; 4]> {
+    if state.stage_id == "sunderland" {
+        if let Some(r) = rect_at(&["SUNDERLAND_SCENE", "pieces", piece]) {
+            return Some(r);
+        }
+    }
+    rect_at(&["SCENE", "pieces", piece])
+}
+
 pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
-    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
-    let sheet_key = if deep { "forestDeep" } else { "forest" };
+    let deep = state.stage_id == "mirkwooddeep";
+    let sheet_key = scene_sheet_key(state);
     let rw = room_width(state) as f32;
     let cam_x = camera_x(state);
 
@@ -95,7 +114,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 
     if let Some(sheet) = sprites.get(sheet_key) {
         let back_y = state.band_visual_back_y.unwrap_or(state.band_back_y) as f32;
-        if let Some([sx, sy, sw, sh]) = rect_at(&["SCENE", "pieces", "far"]) {
+        if let Some([sx, sy, sw, sh]) = scene_piece_rect(state, "far") {
             let mut x = -(cam_x * 0.3).rem_euclid(sw as f32);
             while x < rw {
                 c.draw_image(
@@ -104,7 +123,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 x += sw as f32;
             }
         }
-        if let Some([sx, sy, sw, sh]) = rect_at(&["SCENE", "pieces", "mid"]) {
+        if let Some([sx, sy, sw, sh]) = scene_piece_rect(state, "mid") {
             let mut x = -(cam_x * 0.15).rem_euclid(sw as f32);
             while x < rw {
                 c.draw_image(
@@ -162,7 +181,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 );
             }
         }
-        if let Some([sx, sy, sw, sh]) = rect_at(&["SCENE", "pieces", "tile0"]) {
+        if let Some([sx, sy, sw, sh]) = scene_piece_rect(state, "tile0") {
             let mut x = 0.0f32;
             let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32);
             while x < rw {
@@ -198,7 +217,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 }
 
 pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
-    if state.stage_id == "mirkwooddeep" {
+    if state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland" {
         return;
     }
     let Some(sheet) = sprites.get("weather") else {
@@ -365,8 +384,7 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     let Some(cell) = current_cell(state) else {
         return;
     };
-    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
-    let sheet_key = if deep { "forestDeep" } else { "forest" };
+    let sheet_key = scene_sheet_key(state);
     let sheet = sprites.get(sheet_key);
     let room_spec = core_rs::TABLES
         .stages
@@ -469,7 +487,7 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         };
 
         if let Some(sh) = sheet {
-            if let Some([sx, sy, sw, sh_h]) = rect_at(&["SCENE", "pieces", piece]) {
+            if let Some([sx, sy, sw, sh_h]) = scene_piece_rect(state, piece) {
                 let sc = prop_scale(piece);
                 let gw = sw as f32 * sc[0] as f32;
                 let gh = sh_h as f32 * sc[1] as f32;
@@ -490,7 +508,7 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     0.0,
                 );
                 if !open {
-                    if let Some([dsx, dsy, dsw, dsh]) = rect_at(&["SCENE", "pieces", door_piece]) {
+                    if let Some([dsx, dsy, dsw, dsh]) = scene_piece_rect(state, door_piece) {
                         let dw = dsw as f32 * sc[0] as f32;
                         let dh = dsh as f32 * sc[1] as f32;
                         c.draw_image(
@@ -535,8 +553,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     }
     let x = prop.x as f32;
     let y = floor_y(prop.z);
-    let deep = state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland";
-    let sheet_key = if deep { "forestDeep" } else { "forest" };
+    let sheet_key = scene_sheet_key(state);
 
     if prop.piece == "pillar"
         || prop.piece == "pillarPale"
@@ -629,7 +646,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     }
 
     if let Some(sh) = sprites.get(sheet_key) {
-        if let Some([sx, sy, sw, sh_h]) = rect_at(&["SCENE", "pieces", &prop.piece]) {
+        if let Some([sx, sy, sw, sh_h]) = scene_piece_rect(state, &prop.piece) {
             let sc = prop.scale.unwrap_or_else(|| prop_scale(&prop.piece));
             let w = sw as f32 * sc[0] as f32;
             let h = sh_h as f32 * sc[1] as f32;
@@ -661,7 +678,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
                         if idx > shown {
                             break;
                         }
-                        if let Some([csx, csy, csw, csh]) = rect_at(&["SCENE", "pieces", chip]) {
+                        if let Some([csx, csy, csw, csh]) = scene_piece_rect(state, chip) {
                             let cw = csw as f32 * sc[0] as f32;
                             let ch = csh as f32 * sc[1] as f32;
                             c.draw_image(
@@ -2019,23 +2036,33 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 let fx = f.x as f32;
                 let fy = floor_y(f.z);
                 if f.skill_id == "kinolLightning" {
-                    let pulse = ((f.clock * 14.0).sin() * 0.5 + 0.5) as f32;
+                    // Authentic 00005-雷鸣废墟.mp4 @ 4:30: crisp electric cyan-white ground rings
+                    let pulse = ((f.clock * 16.0).sin() * 0.5 + 0.5) as f32;
                     let prog = (f.clock / f.span.max(0.01)).clamp(0.0, 1.0) as f32;
-                    let r_x = 34.0 + prog * 18.0;
-                    let r_y = 14.0 + prog * 7.0;
+                    let r_x = 24.0 + prog * 14.0;
+                    let r_y = 9.5 + prog * 5.5;
                     c.fill_ellipse(
                         fx,
                         fy,
                         r_x,
                         r_y,
-                        Rgba::new(255, 232, 72, (70.0 + pulse * 85.0) as u8),
+                        Rgba::new(72, 200, 255, (38.0 + pulse * 48.0) as u8),
                     );
-                    c.fill_ellipse(
+                    c.stroke_ellipse(
                         fx,
                         fy,
-                        r_x * 0.58,
-                        r_y * 0.58,
-                        Rgba::new(255, 250, 180, (120.0 + pulse * 95.0) as u8),
+                        r_x,
+                        r_y,
+                        Rgba::new(150, 238, 255, (185.0 + pulse * 65.0) as u8),
+                        2.0,
+                    );
+                    c.stroke_ellipse(
+                        fx,
+                        fy,
+                        r_x * 0.62,
+                        r_y * 0.62,
+                        Rgba::new(235, 252, 255, (195.0 + pulse * 60.0) as u8),
+                        1.4,
                     );
                 } else if f.skill_id == "kazan" {
                     let pulse = ((f.clock * 5.0).sin() * 0.5 + 0.5) as f32;
@@ -2724,20 +2751,31 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
             let x = effect.x as f32;
             let ground_y = floor_y(effect.z);
             let flash = alpha;
+            let ring_rx = 44.0 * (1.2 - 0.3 * flash);
+            let ring_ry = 16.0 * (1.2 - 0.3 * flash);
             c.fill_ellipse(
                 x,
                 ground_y,
-                46.0 * (1.2 - 0.3 * flash),
-                18.0 * (1.2 - 0.3 * flash),
-                Rgba::new(140, 212, 255, (180.0 * flash) as u8),
+                ring_rx,
+                ring_ry,
+                Rgba::new(130, 220, 255, (195.0 * flash) as u8),
+            );
+            c.stroke_ellipse(
+                x,
+                ground_y,
+                ring_rx * 1.12,
+                ring_ry * 1.12,
+                Rgba::new(225, 248, 255, (235.0 * flash) as u8),
+                2.2,
             );
             if let Some(vfx) = sprites.get("sunderlandVfx") {
                 const CELL: u32 = 256;
                 let age = (1.0 - alpha).clamp(0.0, 0.999);
                 let col = ((age * 4.0) as u32).min(3);
-                let bolt_w = 192.0f32;
-                let bolt_h = 340.0f32;
-                let draw_alpha = (0.35 + 0.65 * flash).clamp(0.0, 1.0);
+                // Full sky-to-ground electric bolt matching 00005-雷鸣废墟.mp4 @ 4:30 & 5:05
+                let bolt_w = 186.0f32;
+                let bolt_h = (ground_y + 18.0).max(360.0);
+                let draw_alpha = (0.45 + 0.55 * flash).clamp(0.0, 1.0);
                 c.draw_image_additive(
                     vfx,
                     col * CELL,

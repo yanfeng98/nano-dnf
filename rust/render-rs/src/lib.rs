@@ -121,9 +121,9 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
 
     world::draw_rain(c, state, sprites, overlay_open);
 
-    // Subtle color grading matching render.js
+    // Subtle color grading matching render.js (Sunderland uses native Set 03 twilight palette)
     let tint = if state.stage_id == "sunderland" {
-        Rgba::new(20, 26, 68, 42)
+        Rgba::new(12, 16, 36, 10)
     } else if state.stage_id == "mirkwooddeep" {
         Rgba::new(10, 90, 130, 26)
     } else {
@@ -1883,7 +1883,7 @@ mod tests {
         let mut state = create_state(&CreateStateOptions {
             seed: Some(7),
             stage: Some("sunderland"),
-            cell: Some(10),
+            cell: Some(5),
             reference_profile: true,
             ..Default::default()
         });

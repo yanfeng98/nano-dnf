@@ -20,7 +20,7 @@ pub struct SpriteStore {
     raging_shortsword: OnceLock<Option<Pixmap>>,
 }
 
-pub const ASSET_ENTRIES: [(&str, &str); 39] = [
+pub const ASSET_ENTRIES: [(&str, &str); 40] = [
     ("slayer", "assets/slayer-reference.png"),
     ("skills", "assets/skills.png"),
     ("skillsDisabled", "assets/skills-disabled.png"),
@@ -51,6 +51,7 @@ pub const ASSET_ENTRIES: [(&str, &str); 39] = [
         "assets/native-pathgate-east-normal.png",
     ),
     ("forestDeep", "assets/forest-deep.png"),
+    ("sunderlandScene", "assets/sunderland-scene.png"),
     ("deepBossCloseback", "assets/deep-boss-closeback.png"),
     ("deepEntryCloseback", "assets/deep-entry-closeback.png"),
     ("deepRoom42Closeback", "assets/deep-room42-closeback.png"),

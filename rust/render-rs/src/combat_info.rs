@@ -859,7 +859,7 @@ mod tests {
         let mut boss_state = create_state(&CreateStateOptions {
             seed: Some(1),
             stage: Some("sunderland"),
-            cell: Some(10),
+            cell: Some(5),
             reference_profile: true,
             ..Default::default()
         });

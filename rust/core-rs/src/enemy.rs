@@ -953,12 +953,23 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
         let e_snap = state.enemies[enemy_idx].clone();
         crate::combat::push_speech_bubble(state, &e_snap, line);
         state.enemies[enemy_idx].speech_cooldown = 8.0;
+    } else if state.enemies[enemy_idx].kind == "tauVanguard"
+        && state.enemies[enemy_idx].speech_cooldown <= 0.0
+    {
+        let e_snap = state.enemies[enemy_idx].clone();
+        crate::combat::push_speech_bubble(state, &e_snap, "就要群殴你？怎样？");
+        state.enemies[enemy_idx].speech_cooldown = 7.5;
     } else if state.enemies[enemy_idx].kind == "coward"
         && state.enemies[enemy_idx].hp < state.enemies[enemy_idx].max_hp
         && state.enemies[enemy_idx].speech_cooldown <= 0.0
     {
         let e_snap = state.enemies[enemy_idx].clone();
-        crate::combat::push_speech_bubble(state, &e_snap, "不要死在我之前！");
+        let line = if state.enemies[enemy_idx].id.is_multiple_of(2) {
+            "不要死在我之前！"
+        } else {
+            "兄弟们护驾快啊！"
+        };
+        crate::combat::push_speech_bubble(state, &e_snap, line);
         state.enemies[enemy_idx].speech_cooldown = 6.0;
     }
 
@@ -968,24 +979,28 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
         let pz = state.player.z;
         let dmg = (state.enemies[enemy_idx].damage * 1.35).round().max(1.0) as u32;
         let phase2 = state.enemies[enemy_idx].hp <= state.enemies[enemy_idx].max_hp * 0.5;
-        let bolt_count = if phase2 { 2 } else { 1 };
+        // 00005-雷鸣废墟.mp4 @ 4:30 / 5:05: dual cyan telegraph rings (triple in phase 2).
+        let bolt_count = if phase2 { 3 } else { 2 };
+        let rw = (state.room.as_ref().map(|r| r.width).unwrap_or(ARENA_WIDTH) - 64.0).max(128.0);
         for b in 0..bolt_count {
-            let offset_x = if b == 0 {
-                0.0
-            } else {
-                f64::from(state.enemies[enemy_idx].facing) * 76.0
+            let offset_x = match b {
+                0 => 0.0,
+                1 => f64::from(state.enemies[enemy_idx].facing) * 62.0,
+                _ => -f64::from(state.enemies[enemy_idx].facing) * 62.0,
+            };
+            let offset_z = match b {
+                0 => 0.0,
+                1 => 14.0,
+                _ => -14.0,
             };
             state.fields.push(Field {
                 skill_id: "kinolLightning".to_string(),
                 from: 0.0,
-                x: (px + offset_x).clamp(
-                    64.0,
-                    (state.room.as_ref().map(|r| r.width).unwrap_or(ARENA_WIDTH) - 64.0).max(128.0),
-                ),
+                x: (px + offset_x).clamp(64.0, rw),
                 y: ARENA_GROUND_Y,
-                z: pz,
+                z: (pz + offset_z).clamp(8.0, band_depth(state.band_back_y) - 8.0),
                 facing: state.enemies[enemy_idx].facing,
-                clock: -(b as f64) * 0.22,
+                clock: -(b as f64) * 0.18,
                 span: 0.85,
                 life: 1.05,
                 tick_at: 0.85,
@@ -993,11 +1008,12 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
                 tier: dmg,
             });
         }
-        // Trigger Kinol's raised-blade casting animation & speech callout
+        // Trigger Kinol's raised-blade casting animation with brief cast super armor & callout
         state.enemies[enemy_idx].attack_kind = "sweep".to_string();
         state.enemies[enemy_idx].attack_duration = 0.52;
         state.enemies[enemy_idx].attack_timer = 0.52;
         state.enemies[enemy_idx].attack_hit_done = true;
+        state.enemies[enemy_idx].super_armor = true;
         if state.enemies[enemy_idx].speech_cooldown <= 0.0 {
             let e_snap = state.enemies[enemy_idx].clone();
             crate::combat::push_speech_bubble(

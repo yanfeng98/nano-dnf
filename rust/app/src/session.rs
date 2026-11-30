@@ -2193,7 +2193,7 @@ mod tests {
             seed: Some(11),
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(10),
+            cell: Some(5),
             ..Default::default()
         });
 

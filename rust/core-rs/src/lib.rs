@@ -978,20 +978,20 @@ mod tests {
     }
 
     #[test]
-    fn test_sunderland_11_room_layout_champion_gating_and_kinol_lightning() {
+    fn test_sunderland_6_room_layout_champion_gating_and_kinol_lightning() {
         let s_norm = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(6),
+            cell: Some(3),
             ..Default::default()
         });
         let dun = s_norm.dungeon.as_ref().expect("sunderland dungeon");
-        assert_eq!(dun.cols, 5);
+        assert_eq!(dun.cols, 4);
         assert_eq!(dun.rows, 3);
         assert_eq!(
             dun.cells.len(),
-            11,
-            "sunderland must have 11 PVF rooms (5x3)"
+            6,
+            "sunderland must have 6 reference-video rooms (4x3)"
         );
         assert!(
             !s_norm
@@ -1004,7 +1004,7 @@ mod tests {
         let s_exp = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(6),
+            cell: Some(3),
             ..Default::default()
         });
         assert!(
@@ -1018,7 +1018,7 @@ mod tests {
         let mut s_boss = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(10),
+            cell: Some(5),
             ..Default::default()
         });
         assert!(s_boss.enemies.iter().any(|e| e.kind == "kinolBoss"));
@@ -1055,7 +1055,7 @@ mod tests {
             seed: Some(7),
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(10),
+            cell: Some(5),
             ..Default::default()
         });
         let kinol = s_boss
