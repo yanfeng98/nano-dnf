@@ -2070,8 +2070,7 @@ pub(crate) fn draw_item_icon(
     }
     if let Some(sheet) = sprites.get("weaponIcons") {
         let weapon_idx = match item_id {
-            "starterBlade" => Some(0u32),
-            "rustyBlade" => Some(1u32),
+            "starterBlade" | "rustyBlade" => Some(1u32),
             "ironGreatsword" => Some(2u32),
             _ => None,
         };
