@@ -78,8 +78,13 @@ pub fn gib_bounce_state(t: f64, h0: f64, vx: f64, vy: f64, gravity: f64) -> (f64
     }
 }
 
+#[inline]
+fn is_set03_stage(stage_id: &str) -> bool {
+    matches!(stage_id, "sunderland" | "sunderlandpoison")
+}
+
 fn scene_sheet_key(state: &State) -> &'static str {
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         "sunderlandScene"
     } else if state.stage_id == "mirkwooddeep" {
         "forestDeep"
@@ -89,7 +94,7 @@ fn scene_sheet_key(state: &State) -> &'static str {
 }
 
 fn scene_piece_rect(state: &State, piece: &str) -> Option<[u32; 4]> {
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         if let Some(r) = rect_at(&["SUNDERLAND_SCENE", "pieces", piece]) {
             return Some(r);
         }
@@ -198,7 +203,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 );
             }
         }
-        if state.stage_id == "sunderland" {
+        if is_set03_stage(&state.stage_id) {
             // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
             // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
             const TILE_PATTERNS: [[&str; 6]; 4] = [
@@ -275,7 +280,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 }
 
 pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
-    if state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland" {
+    if state.stage_id == "mirkwooddeep" || is_set03_stage(&state.stage_id) {
         return;
     }
     let Some(sheet) = sprites.get("weather") else {
@@ -335,7 +340,7 @@ pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteSto
 
 pub fn draw_rain(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, overlay_open: bool) {
     if state.stage_id == "mirkwooddeep"
-        || state.stage_id == "sunderland"
+        || is_set03_stage(&state.stage_id)
         || state.room.is_none()
         || state.intro_t.is_some()
     {
@@ -538,11 +543,11 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             });
             target == Some(d.boss) || state.cell == d.boss
         });
-        let variant = match (state.stage_id.as_str(), is_boss_door) {
-            ("sunderland", true) => "set03_boss",
-            ("sunderland", false) => "set03_normal",
-            (_, true) => "set02_boss",
-            (_, false) => "set02_normal",
+        let variant = match (is_set03_stage(&state.stage_id), is_boss_door) {
+            (true, true) => "set03_boss",
+            (true, false) => "set03_normal",
+            (false, true) => "set02_boss",
+            (false, false) => "set02_normal",
         };
 
         if let (Some(sh), Some(dir_table)) = (
@@ -704,7 +709,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     let y = floor_y(prop.z);
     let sheet_key = scene_sheet_key(state);
 
-    if (prop.piece == "pillar" && state.stage_id != "sunderland")
+    if (prop.piece == "pillar" && !is_set03_stage(&state.stage_id))
         || prop.piece == "pillarPale"
         || prop.piece == "pillarDecor"
         || prop.piece == "pillarDamagedDecor"
@@ -3136,7 +3141,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 pub fn draw_foreground(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     // 00005-雷鸣废墟.mp4: Set 03 subtle upper ground mist (`fog.img` `[close]` `[upper]`)
     // and bottom-edge foreground bushes (`granflorisbush03`).
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         let rw = room_width(state) as f32;
         if let (Some(sh), Some([fx, fy, fw, fh])) = (
             sprites.get("sunderlandScene"),

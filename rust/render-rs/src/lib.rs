@@ -121,8 +121,8 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
 
     world::draw_rain(c, state, sprites, overlay_open);
 
-    // Subtle color grading matching render.js (Sunderland uses native Set 03 twilight palette)
-    let tint = if state.stage_id == "sunderland" {
+    // Subtle color grading matching render.js (Set 03 uses native twilight palette)
+    let tint = if matches!(state.stage_id.as_str(), "sunderland" | "sunderlandpoison") {
         Rgba::new(12, 16, 36, 10)
     } else if state.stage_id == "mirkwooddeep" {
         Rgba::new(10, 90, 130, 26)
@@ -2416,5 +2416,105 @@ mod tests {
                 pix.save_png(&path).expect("save room png");
             }
         }
+    }
+
+    #[test]
+    fn test_sunderlandpoison_uses_set03_scene_gates_and_no_rain() {
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut sprites = SpriteStore::load_from_root(&repo_root);
+        let mut fonts = GlyphCache::new(None);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            ..Default::default()
+        });
+        state.intro_t = None;
+        state.transition = 0.0;
+        state.time = 0.42;
+
+        let render_once = |st: &core_rs::State, sp: &SpriteStore, fnt: &mut GlyphCache| {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fnt);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: st,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: "sunderlandpoison",
+                    map_mode: MapMode::Radar,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, sp, &frame);
+            }
+            pix
+        };
+
+        let pix_full = render_once(&state, &sprites, &mut fonts);
+
+        // Removing weather sheet must produce pixel-identical frame (no rain in sunderlandpoison)
+        let weather = sprites.sheets.remove("weather").expect("weather sheet");
+        let pix_no_weather = render_once(&state, &sprites, &mut fonts);
+        sprites.sheets.insert("weather".to_string(), weather);
+        assert_eq!(
+            pix_full.data(),
+            pix_no_weather.data(),
+            "sunderlandpoison must not draw rain layers"
+        );
+
+        // Removing sunderlandScene must drastically change pixels (proves Set 03 backdrop/tiles)
+        let set03 = sprites
+            .sheets
+            .remove("sunderlandScene")
+            .expect("sunderlandScene sheet");
+        let pix_no_set03 = render_once(&state, &sprites, &mut fonts);
+        sprites.sheets.insert("sunderlandScene".to_string(), set03);
+        let diff_px = pix_full
+            .data()
+            .chunks_exact(4)
+            .zip(pix_no_set03.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(
+            diff_px > 50_000,
+            "sunderlandpoison must render Set 03 sunderlandScene, got only {diff_px} diff px"
+        );
+
+        // Render boss room (2,0) cleanly as well
+        let boss_cell = state.dungeon.as_ref().expect("dungeon").boss;
+        let mut boss_state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            cell: Some(boss_cell),
+            ..Default::default()
+        });
+        boss_state.intro_t = None;
+        boss_state.transition = 0.0;
+        let pix_boss = render_once(&boss_state, &sprites, &mut fonts);
+        assert!(pix_boss.data().iter().any(|&b| b != 0));
     }
 }

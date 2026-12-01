@@ -2289,6 +2289,81 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderlandpoison_region_select_entry_bgm_and_boss_clear() {
+        let mut session = GameSession::default_headless();
+        session.test_mode = false;
+        session.mode = ScreenMode::Region;
+
+        // Locked before clearing sunderland
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.mode, ScreenMode::Region);
+
+        // Clearing sunderland Normal unlocks sunderlandpoison directly (skipping mirkwoodfrost)
+        progress_rs::record_stage_difficulty_clear(&mut session.progress, "sunderland", 1);
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.region_selected, "sunderlandpoison");
+        // Second click enters dungeon
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.mode, ScreenMode::Playing);
+        assert_eq!(session.state.stage_id, "sunderlandpoison");
+
+        let effs_normal = session.tick(DT);
+        assert!(
+            effs_normal.contains(&SessionEffect::SyncTrack(TrackId::Sunderland)),
+            "sunderlandpoison normal room must play Sunderland BGM"
+        );
+
+        // Move to boss cell (2,0) (entry intro already completed in real play) and verify Boss BGM + victory settlement
+        session.state.intro_t = None;
+        let boss_cell = session.state.dungeon.as_ref().expect("dungeon").boss;
+        core_rs::dungeon::go_to_cell(&mut session.state, boss_cell);
+        let effs_boss = session.tick(DT);
+        assert!(
+            effs_boss.contains(&SessionEffect::SyncTrack(TrackId::SunderlandBoss)),
+            "sunderlandpoison boss room must play SunderlandBoss BGM"
+        );
+
+        for i in 0..session.state.enemies.len() {
+            let lethal = session.state.enemies[i].max_hp * 2.0 + 999.0;
+            for _ in 0..10 {
+                if session.state.enemies[i].dead {
+                    break;
+                }
+                core_rs::combat::damage_enemy(
+                    &mut session.state,
+                    i,
+                    lethal,
+                    0.0,
+                    0.0,
+                    &core_rs::combat::DamageEnemyOptions::default(),
+                );
+            }
+        }
+        let mut saw_save = false;
+        for _ in 0..420 {
+            let effs = session.tick(DT);
+            if effs.contains(&SessionEffect::Save) {
+                saw_save = true;
+            }
+            if session.state.victory && saw_save {
+                break;
+            }
+        }
+        assert!(
+            session.state.victory,
+            "expected victory: cell={} boss={} alive={} victory_delay={:?} defeat={} paused={}",
+            session.state.cell,
+            boss_cell,
+            session.state.enemies.iter().filter(|e| !e.dead).count(),
+            session.state.victory_delay,
+            session.state.defeat,
+            session.paused,
+        );
+        assert!(saw_save);
+        assert!(session.reward.is_some());
+    }
+
+    #[test]
     fn test_town_west_coast_north_sharan_path_and_unopened_notice() {
         use core_rs::town::{
             TownZone, PLAZA_WIDTH, TOWN_MAX_Z, WEST_COAST_NORTH_ARCH_X,

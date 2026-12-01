@@ -1172,6 +1172,133 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderlandpoison_4x3_spiral_layout_and_boss_clear() {
+        let state = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let dun = state
+            .dungeon
+            .as_ref()
+            .expect("sunderlandpoison must build a 4x3 dungeon");
+        assert_eq!(dun.cols, 4);
+        assert_eq!(dun.rows, 3);
+        assert_eq!(
+            dun.cells.len(),
+            10,
+            "sunderlandpoison must have 10 rooms (4x3 with (0,1) and (0,2) empty)"
+        );
+
+        let cell_at =
+            |col: usize, row: usize| dun.cells.iter().position(|c| c.col == col && c.row == row);
+        assert!(cell_at(0, 1).is_none(), "(0,1) must be empty");
+        assert!(cell_at(0, 2).is_none(), "(0,2) must be empty");
+
+        let entry_idx = cell_at(0, 0).expect("(0,0) entry");
+        let boss_idx = cell_at(2, 0).expect("(2,0) boss");
+        assert_eq!(dun.entry, entry_idx);
+        assert_eq!(dun.boss, boss_idx);
+
+        // Verify main spiral exits & that (1,0) does NOT connect East to (2,0) Boss
+        let c00 = &dun.cells[entry_idx];
+        assert_eq!(crate::dungeon::door_neighbour(dun, c00, "E"), cell_at(1, 0));
+
+        let c10 = &dun.cells[cell_at(1, 0).expect("(1,0)")];
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, c10, "W"),
+            Some(entry_idx)
+        );
+        assert_eq!(crate::dungeon::door_neighbour(dun, c10, "S"), cell_at(1, 1));
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, c10, "E"),
+            None,
+            "(1,0) must NOT connect East to (2,0) Boss"
+        );
+
+        let cboss = &dun.cells[boss_idx];
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, cboss, "E"),
+            cell_at(3, 0)
+        );
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "W"), None);
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "N"), None);
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "S"), None);
+
+        // Verify off-route row-2 rooms exist and connect
+        let c12 = cell_at(1, 2).expect("(1,2)");
+        let c22 = cell_at(2, 2).expect("(2,2)");
+        let c32 = cell_at(3, 2).expect("(3,2)");
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c12], "E"),
+            Some(c22)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c22], "E"),
+            Some(c32)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c12], "N"),
+            cell_at(1, 1)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c32], "N"),
+            cell_at(3, 1)
+        );
+
+        // Every room spawns enemies and PVF-sourced props
+        for (idx, cell) in dun.cells.iter().enumerate() {
+            let rs = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                difficulty: StageDifficulty::Normal,
+                cell: Some(idx),
+                ..Default::default()
+            });
+            assert!(
+                !rs.enemies.is_empty(),
+                "sunderlandpoison room ({},{}) must spawn enemies",
+                cell.col,
+                cell.row
+            );
+            assert!(
+                !rs.props.is_empty(),
+                "sunderlandpoison room ({},{}) must have PVF props",
+                cell.col,
+                cell.row
+            );
+        }
+
+        // Clearing boss room (2,0) triggers victory
+        let mut s_boss = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(boss_idx),
+            ..Default::default()
+        });
+        for i in 0..s_boss.enemies.len() {
+            let lethal = s_boss.enemies[i].max_hp + 999.0;
+            crate::combat::damage_enemy(
+                &mut s_boss,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &crate::combat::DamageEnemyOptions::default(),
+            );
+        }
+        for _ in 0..240 {
+            step(&mut s_boss, &Input::default(), None);
+            if s_boss.victory {
+                break;
+            }
+        }
+        assert!(
+            s_boss.victory,
+            "clearing sunderlandpoison boss room (2,0) must trigger victory"
+        );
+    }
+
+    #[test]
     fn test_backstep_cancels_attack_and_supports_down_jump() {
         let mut s = create_state(&CreateStateOptions::default());
         s.enemies.clear();

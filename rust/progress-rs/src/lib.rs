@@ -518,7 +518,8 @@ pub const STAGE_UNLOCK_CHAIN: [&str; 8] = [
     "sunderlanddark",
 ];
 
-pub const PLAYABLE_STAGES: [&str; 3] = ["mirkwood", "mirkwooddeep", "sunderland"];
+pub const PLAYABLE_STAGES: [&str; 4] =
+    ["mirkwood", "mirkwooddeep", "sunderland", "sunderlandpoison"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MailItem {
@@ -1088,7 +1089,8 @@ pub fn is_difficulty_unlocked(profile: &ProgressProfile, stage_id: &str, tier: u
 
 /// Whether `stage_id` can be entered.
 /// In `test_mode`, all playable stages are unlocked immediately; otherwise each stage unlocks
-/// once the previous stage in `STAGE_UNLOCK_CHAIN` has at least Normal cleared.
+/// once the nearest preceding playable stage in `STAGE_UNLOCK_CHAIN` has at least Normal cleared
+/// (skipping unimplemented intermediate stages such as `mirkwoodfrost`).
 pub fn is_stage_unlocked(profile: &ProgressProfile, stage_id: &str, test_mode: bool) -> bool {
     if !PLAYABLE_STAGES.contains(&stage_id) {
         return false;
@@ -1099,10 +1101,14 @@ pub fn is_stage_unlocked(profile: &ProgressProfile, stage_id: &str, test_mode: b
     let Some(idx) = STAGE_UNLOCK_CHAIN.iter().position(|&s| s == stage_id) else {
         return false;
     };
-    if idx == 0 {
+    let Some(prev_playable) = STAGE_UNLOCK_CHAIN[..idx]
+        .iter()
+        .rev()
+        .find(|&&s| PLAYABLE_STAGES.contains(&s))
+    else {
         return true;
-    }
-    max_cleared_difficulty(profile, STAGE_UNLOCK_CHAIN[idx - 1]) >= 1
+    };
+    max_cleared_difficulty(profile, prev_playable) >= 1
 }
 
 /// Current and max durability for an equipped slot.
@@ -1666,6 +1672,31 @@ mod tests {
         assert_eq!(max_cleared_difficulty(&migrated, "mirkwood"), 1);
         assert_eq!(max_unlocked_difficulty(&migrated, "mirkwood"), 2);
         assert!(is_stage_unlocked(&migrated, "mirkwooddeep", false));
+    }
+
+    #[test]
+    fn test_sunderlandpoison_unlocks_directly_after_sunderland_skipping_mirkwoodfrost() {
+        let mut p = defaults();
+        assert!(PLAYABLE_STAGES.contains(&"sunderlandpoison"));
+        assert!(!is_stage_unlocked(&p, "sunderlandpoison", false));
+        assert!(is_stage_unlocked(&p, "sunderlandpoison", true));
+        assert_eq!(max_unlocked_difficulty(&p, "sunderlandpoison"), 1);
+
+        record_stage_difficulty_clear(&mut p, "mirkwood", 1);
+        record_stage_difficulty_clear(&mut p, "mirkwooddeep", 1);
+        assert!(is_stage_unlocked(&p, "sunderland", false));
+        assert!(
+            !is_stage_unlocked(&p, "sunderlandpoison", false),
+            "sunderlandpoison must stay locked until sunderland is cleared"
+        );
+
+        // Clearing sunderland Normal (1) unlocks sunderlandpoison directly (skipping unimplemented mirkwoodfrost)
+        record_stage_difficulty_clear(&mut p, "sunderland", 1);
+        assert!(
+            is_stage_unlocked(&p, "sunderlandpoison", false),
+            "clearing sunderland must unlock sunderlandpoison without mirkwoodfrost"
+        );
+        assert!(!is_stage_unlocked(&p, "mirkwoodfrost", false));
     }
 
     #[test]

@@ -49,10 +49,14 @@ pub fn target_track_width(stage_id: &str, enemy: &Enemy) -> f32 {
         ("mirkwooddeep", "cat" | "throwerElite", 7) => 196.0,
         ("mirkwooddeep", "deepElite", 6) => 198.0,
         ("mirkwooddeep", "deepElite", 7) => 240.0,
-        ("sunderland", "grunt" | "coward" | "goblinBlue" | "frostGoblin" | "goblinRed", _) => 144.0,
-        ("sunderland", "cat" | "sirogaru" | "throwerElite", _) => 162.0,
-        ("sunderland", "frostGoblinChampion" | "deepElite", _) => 198.0,
-        ("sunderland", "tauVanguard", _) => 240.0,
+        (
+            "sunderland" | "sunderlandpoison",
+            "grunt" | "coward" | "goblinBlue" | "frostGoblin" | "goblinRed",
+            _,
+        ) => 144.0,
+        ("sunderland" | "sunderlandpoison", "cat" | "sirogaru" | "throwerElite", _) => 162.0,
+        ("sunderland" | "sunderlandpoison", "frostGoblinChampion" | "deepElite", _) => 198.0,
+        ("sunderland" | "sunderlandpoison", "tauVanguard", _) => 240.0,
         _ => 181.0,
     }
 }

@@ -54,8 +54,8 @@ pub struct RegionCardDef {
 /// Slot indices match `assets/region.png` (`sprite/worldmap/selectdungeonslot/granfloris.img`):
 /// - slot 0: 幽暗密林 (playable)
 /// - slot 1: 幽暗密林深处 (playable)
-/// - slot 3: 雷鸣废墟 (locked/greyed preview)
-/// - slot 4: 猛毒雷鸣废墟 (locked/greyed preview)
+/// - slot 3: 雷鸣废墟 (playable)
+/// - slot 4: 猛毒雷鸣废墟 (playable)
 /// - slot 5: 格拉卡 (locked/greyed preview)
 /// - slot 6: 烈焰格拉卡 (locked/greyed preview)
 pub const REGION_CARDS: [RegionCardDef; 6] = [
@@ -99,13 +99,13 @@ pub const REGION_CARDS: [RegionCardDef; 6] = [
         id: "sunderlandpoison",
         name: "猛毒雷鸣废墟",
         slot: 4,
-        playable: false,
-        level_text: "推荐等级：Lv.11~14",
+        playable: true,
+        level_text: "推荐等级：Lv.8~11",
         lore: "剧毒的瘴气弥漫在废墟深处，毒猫王带领着中毒的魔物潜伏在浓雾之中。",
         node_x: 374.0,
         node_y: 286.0,
         rect: [434.0, 227.0, 146.0, 64.0],
-        selected_rect: [434.0, 227.0, 146.0, 64.0],
+        selected_rect: [402.0, 205.0, 208.0, 90.0],
     },
     RegionCardDef {
         id: "grakkarak",
@@ -1036,13 +1036,21 @@ mod tests {
             .find(|c| c.id == "mirkwood")
             .expect("mirkwood card defined");
         assert_eq!(mirk.slot, 0);
-        // Locked previews map to slots 4, 5, 6 (sunderland slot 3 is now playable)
+        // Locked previews map to slots 5, 6 (sunderland slot 3 & sunderlandpoison slot 4 are playable)
         let locked_slots: Vec<u32> = REGION_CARDS
             .iter()
             .filter(|c| !c.playable)
             .map(|c| c.slot)
             .collect();
-        assert_eq!(locked_slots, vec![4, 5, 6]);
+        assert_eq!(locked_slots, vec![5, 6]);
+
+        let poison = REGION_CARDS
+            .iter()
+            .find(|c| c.id == "sunderlandpoison")
+            .expect("sunderlandpoison card defined");
+        assert!(poison.playable);
+        assert_eq!(poison.slot, 4);
+        assert_eq!(poison.level_text, "推荐等级：Lv.8~11");
     }
 
     #[test]
@@ -1081,8 +1089,15 @@ mod tests {
             Some(RegionSelectAction::NextDifficulty)
         );
 
-        // Clicking locked sunderlandpoison card returns None
+        // Clicking sunderlandpoison card while mirkwood is selected selects sunderlandpoison
         let (ax, ay) = native_to_view(500.0, 260.0);
+        assert_eq!(
+            hit_test_region_select("mirkwood", ax, ay),
+            Some(RegionSelectAction::SelectStage("sunderlandpoison"))
+        );
+
+        // Clicking locked grakkarak card returns None
+        let (ax, ay) = native_to_view(520.0, 155.0);
         assert_eq!(hit_test_region_select("mirkwood", ax, ay), None);
 
         // Clicking 前往地下城 returns EnterDungeon
