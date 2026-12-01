@@ -1549,13 +1549,22 @@ impl GameSession {
                     (self.state.player.mp + f64::from(eff.mp)).min(self.state.player.max_mp);
             }
             effects.push(SessionEffect::Save);
-        } else if progress_rs::equip(
-            &mut self.progress,
-            id,
-            "berserker",
-            self.state.player.level.max(1),
-        ) {
-            effects.push(SessionEffect::Save);
+        } else {
+            match progress_rs::try_equip(
+                &mut self.progress,
+                id,
+                "berserker",
+                self.state.player.level.max(1),
+            ) {
+                Ok(()) => effects.push(SessionEffect::Save),
+                Err(err) => {
+                    if progress_rs::item_spec(id)
+                        .is_some_and(|s| s.category == progress_rs::ItemCategory::Equipment)
+                    {
+                        self.active_hint = Some((progress_rs::format_equip_error(id, &err), 2.8));
+                    }
+                }
+            }
         }
     }
 
@@ -2791,12 +2800,13 @@ mod tests {
         s.on_mouse_up(ox - 80.0, oy + 200.0);
         assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
         assert_eq!(s.progress.gold, 200);
-        assert!(s
-            .progress
-            .equipment
-            .get("weapon")
-            .and_then(|v| v.as_deref())
-            .is_none());
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("rustyBlade")
+        );
 
         // 2. Drag equipment from bag grid to equipment area -> equips
         s.on_mouse_down(bag0_x, bag0_y);
@@ -2827,6 +2837,27 @@ mod tests {
             .and_then(|v| v.as_deref())
             .is_none());
         assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+
+        // 4. Attempting to equip wrong-job or under-level weapon emits explicit active_hint
+        s.state.player.level = 4;
+        progress_rs::add_item(&mut s.progress, "ancientStaff", 1);
+        let mut effects = Vec::new();
+        s.use_or_equip_bag_item("ancientStaff", &mut effects);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("职业不符") && msg.contains("古老的法杖")),
+            "wrong-job equip must emit explicit Chinese hint: {:?}",
+            s.active_hint
+        );
+        s.use_or_equip_bag_item("ironGreatsword", &mut effects);
+        assert!(
+            s.active_hint
+                .as_ref()
+                .is_some_and(|(msg, _)| msg.contains("等级不足") && msg.contains("Lv.5")),
+            "under-level equip must emit explicit Chinese hint: {:?}",
+            s.active_hint
+        );
     }
 
     #[test]

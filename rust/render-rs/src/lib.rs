@@ -364,7 +364,13 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     }
 
     if ov.progress_panel != ProgressPanelKind::None {
-        hud::draw_progress_panel_with_offset(
+        let player_level = match &frame.scene {
+            SceneContent::Town { state, .. } | SceneContent::Dungeon { state, .. } => {
+                state.player.level.max(1)
+            }
+            _ => 1,
+        };
+        hud::draw_progress_panel_with_level(
             c,
             sprites,
             ov.progress_panel,
@@ -375,6 +381,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.system_menu,
             ov.panel_offset,
             ov.hover_view,
+            player_level,
         );
     }
     if ov.loadout_open {

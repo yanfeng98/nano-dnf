@@ -1000,19 +1000,19 @@ mod tests {
         let s_norm = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(3),
+            cell: Some(6),
             ..Default::default()
         });
         let dun = s_norm.dungeon.as_ref().expect("sunderland dungeon");
-        assert_eq!(dun.cols, 4);
+        assert_eq!(dun.cols, 5);
         assert_eq!(dun.rows, 3);
         assert_eq!(
             dun.cells.len(),
-            6,
-            "sunderland must have 6 video-verified rooms (4x3)"
+            11,
+            "sunderland must have all 11 PVF rooms (5x3 sunderland.dgn)"
         );
         assert_eq!(dun.entry, 0);
-        assert_eq!(dun.boss, 5);
+        assert_eq!(dun.boss, 10);
         assert!(
             s_norm
                 .enemies
@@ -1024,7 +1024,7 @@ mod tests {
         let mut s_exp = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(3),
+            cell: Some(6),
             ..Default::default()
         });
         assert!(
@@ -1054,7 +1054,7 @@ mod tests {
         let mut s_boss = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
-            cell: Some(5),
+            cell: Some(10),
             ..Default::default()
         });
         assert!(s_boss.enemies.iter().any(|e| e.kind == "kinolBoss"));
@@ -1103,7 +1103,7 @@ mod tests {
             seed: Some(7),
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(5),
+            cell: Some(10),
             ..Default::default()
         });
         let kinol = s_boss

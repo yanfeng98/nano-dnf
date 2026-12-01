@@ -327,9 +327,52 @@ def main() -> int:
     core_t["ENEMY_TYPES"]["kinolBoss"]["level"] = 8
     core_t["ENEMY_TYPES"]["tauVanguard"]["level"] = 8
 
-    # 2. Rebuild STAGES.sunderland rooms from PVF
+    # 2. Rebuild STAGES.sunderland dungeon layout (5x3, 11 cells, 10 links from sunderland.dgn) & rooms from PVF
     sunder = core_t["STAGES"]["sunderland"]
     sunder["propsAreMeasured"] = True
+    sunder["dungeon"] = {
+        "cols": 5,
+        "rows": 3,
+        "shape": [
+            "RRRRR",
+            ".RRRR",
+            ".R.R.",
+        ],
+        "entry": [0, 0],
+        "boss": [3, 2],
+        "entryRoom": 0,
+        "bossRoom": 5,
+        "pins": {
+            "0,0": 0,
+            "1,0": 1,
+            "2,0": 2,
+            "2,1": 3,
+            "3,1": 4,
+            "3,2": 5,
+            "3,0": 6,
+            "4,0": 7,
+            "1,1": 8,
+            "4,1": 9,
+            "1,2": 10,
+        },
+        "northX": {
+            "2,1": 0.44,
+            "3,2": 0.26,
+            "1,2": 0.50,
+        },
+        "links": [
+            [[0, 0], [1, 0]],
+            [[1, 0], [2, 0]],
+            [[2, 0], [3, 0]],
+            [[3, 0], [4, 0]],
+            [[2, 0], [2, 1]],
+            [[1, 1], [2, 1]],
+            [[2, 1], [3, 1]],
+            [[3, 1], [4, 1]],
+            [[1, 1], [1, 2]],
+            [[3, 1], [3, 2]],
+        ],
+    }
     new_rooms = []
     for idx, title, kind, map_name in ROOM_MAP_ASSIGNMENTS:
         parsed = parse_map(pvf, mobs, objs, map_name, idx)
@@ -351,13 +394,16 @@ def main() -> int:
     print(f"Updated {CORE_TABLES}")
 
     # 3. Sync SUNDERLAND_SCENE.pieces & PORTRAITS into render-rs/src/tables.json
-    render_t = json.loads(RENDER_TABLES.read_text(encoding="utf-8"))
-    scene_meta = json.loads(SCENE_META.read_text(encoding="utf-8"))
-    render_t["SUNDERLAND_SCENE"]["pieces"] = scene_meta["pieces"]
-    render_t["PORTRAITS"]["frostGoblin"] = [3173, 0, 24, 24]
-    render_t["PORTRAITS"]["sirogaru"] = [3197, 0, 24, 24]
-    RENDER_TABLES.write_text(json.dumps(render_t, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Updated {RENDER_TABLES} ({len(scene_meta['pieces'])} scene pieces + frostGoblin/sirogaru portraits)")
+    if SCENE_META.exists():
+        render_t = json.loads(RENDER_TABLES.read_text(encoding="utf-8"))
+        scene_meta = json.loads(SCENE_META.read_text(encoding="utf-8"))
+        render_t["SUNDERLAND_SCENE"]["pieces"] = scene_meta["pieces"]
+        render_t["PORTRAITS"]["frostGoblin"] = [3173, 0, 24, 24]
+        render_t["PORTRAITS"]["sirogaru"] = [3197, 0, 24, 24]
+        RENDER_TABLES.write_text(json.dumps(render_t, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Updated {RENDER_TABLES} ({len(scene_meta['pieces'])} scene pieces + frostGoblin/sirogaru portraits)")
+    else:
+        print(f"Skipped {RENDER_TABLES} ({SCENE_META} not present; run assets/import_dnf_sunderland_scene.py to regenerate)")
     return 0
 
 

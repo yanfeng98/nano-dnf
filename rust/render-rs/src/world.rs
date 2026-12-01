@@ -748,6 +748,86 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
         }
     }
 
+    if prop.piece == "nativeFlora" {
+        if let (Some(sh), Some(dec)) = (sprites.get("nativeFlora"), prop.native_decoration.as_ref())
+        {
+            if let Some(frames) = dec.extra.get("frames").and_then(|v| v.as_array()) {
+                if !frames.is_empty() {
+                    let frame_idx = if frames.len() == 1 {
+                        0
+                    } else {
+                        let started = prop.native_animation_started_at;
+                        let elapsed_ms = ((state.time - started).max(0.0) * 1000.0) as u64;
+                        let total_ms: u64 = frames
+                            .iter()
+                            .map(|f| {
+                                f.get("delay")
+                                    .and_then(|d| d.as_u64())
+                                    .unwrap_or(100)
+                                    .max(1)
+                            })
+                            .sum::<u64>()
+                            .max(1);
+                        let mut rem = elapsed_ms % total_ms;
+                        let mut chosen = 0;
+                        for (i, f) in frames.iter().enumerate() {
+                            let d = f
+                                .get("delay")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(100)
+                                .max(1);
+                            if rem < d {
+                                chosen = i;
+                                break;
+                            }
+                            rem -= d;
+                        }
+                        chosen
+                    };
+                    if let Some(frame) = frames.get(frame_idx) {
+                        if let Some(rect) = frame.get("rect").and_then(|v| v.as_array()) {
+                            if rect.len() == 4 {
+                                let sx = rect[0].as_u64().unwrap_or(0) as u32;
+                                let sy = rect[1].as_u64().unwrap_or(0) as u32;
+                                let sw = rect[2].as_u64().unwrap_or(0) as u32;
+                                let sh_h = rect[3].as_u64().unwrap_or(0) as u32;
+                                let off = frame.get("offset").and_then(|v| v.as_array());
+                                let ox = off
+                                    .and_then(|a| a.first())
+                                    .and_then(|v| v.as_f64())
+                                    .unwrap_or(0.0) as f32;
+                                let oy = off
+                                    .and_then(|a| a.get(1))
+                                    .and_then(|v| v.as_f64())
+                                    .unwrap_or(0.0) as f32;
+                                let sc = prop.scale.unwrap_or([0.7132, 0.7132]);
+                                let w = sw as f32 * sc[0] as f32;
+                                let h = sh_h as f32 * sc[1] as f32;
+                                if sw > 0 && sh_h > 0 {
+                                    c.draw_image(
+                                        sh,
+                                        sx,
+                                        sy,
+                                        sw,
+                                        sh_h,
+                                        x + ox * sc[0] as f32,
+                                        y + oy * sc[1] as f32,
+                                        w,
+                                        h,
+                                        false,
+                                        1.0,
+                                        0.0,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
     let dedicated = match prop.piece.as_str() {
         "treeReference" => sprites
             .get("treeReference")
@@ -762,12 +842,15 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
         let sc = prop.scale.unwrap_or_else(|| prop_scale(&prop.piece));
         let w = sw as f32 * sc[0] as f32;
         let h = sh_h as f32 * sc[1] as f32;
+        let eff_z = prop.sort_z.unwrap_or(prop.z);
         let alpha = if prop.broken {
             let age = (state.time - prop.broken_at).max(0.0);
             if age >= BREAK_ANIM {
                 return;
             }
             (1.0 - age / BREAK_ANIM).clamp(0.0, 1.0) as f32
+        } else if prop_occludes_player(state, &prop.piece, eff_z, x, y, w, h) {
+            0.50
         } else {
             1.0
         };
@@ -857,20 +940,12 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
             } else {
                 0.0
             };
-            let is_tall_tree = matches!(
-                prop.piece.as_str(),
-                "trunkTall"
-                    | "trunkBent"
-                    | "trunkMossy"
-                    | "treeLeafy"
-                    | "appleTree"
-                    | "treeDead"
-                    | "treeDeadTall"
-            );
-            let occludes_player = is_tall_tree
-                && prop.z < state.player.z
-                && (state.player.x as f32 - x).abs() < w * 0.48;
-            let prop_alpha = if occludes_player { 0.50 } else { 1.0 };
+            let eff_z = prop.sort_z.unwrap_or(prop.z);
+            let prop_alpha = if prop_occludes_player(state, &prop.piece, eff_z, x, y, w, h) {
+                0.50
+            } else {
+                1.0
+            };
             c.draw_image(
                 sh,
                 sx,
@@ -899,6 +974,47 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
             Rgba::new(112, 82, 52, 230),
         );
     }
+}
+
+/// Returns true when a foreground/midground tree or foliage prop stands in front of the player
+/// (`eff_z < player.z`) and its screen-space bounding box overlaps the player silhouette.
+fn prop_occludes_player(
+    state: &State,
+    piece: &str,
+    eff_z: f64,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+) -> bool {
+    let is_occluding_tree = matches!(
+        piece,
+        "trunkTall"
+            | "trunkBent"
+            | "trunkMossy"
+            | "treeLeafy"
+            | "appleTree"
+            | "treeDead"
+            | "treeDeadTall"
+            | "trunkHollow"
+            | "snagTall"
+            | "snagShort"
+            | "snagStub"
+            | "stumpBroken"
+            | "fallenTrunk"
+            | "fgBush"
+            | "treeReference"
+            | "treeBossFruit"
+    );
+    if !is_occluding_tree || eff_z >= state.player.z {
+        return false;
+    }
+    let px = state.player.x as f32;
+    let py_feet = floor_y(state.player.z) - state.player.y as f32;
+    let py_top = py_feet - 84.0;
+    let horiz = (px - x).abs() < w * 0.48 + 16.0;
+    let vert = py_feet > (y - h) && py_top < y;
+    horiz && vert
 }
 
 /// Draw classic 60/70 DNF white speech-bubble with black directional arrow (`↑`/`↓`/`←`/`→`)
@@ -5406,18 +5522,18 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     let ratio =
         ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
     match zone {
-        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔
-        TownZone::WestBridge => (164.0 + ratio * 42.0, 308.0),
-        // 赛丽亚的房间: Seria's Gate alcove directly north of 赫顿玛尔小巷 archway
-        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 226.0),
-        // 赫顿玛尔小巷: upper Hendon Myre alley (奥兰 / 辛达 / G.S.D)
-        TownZone::Alley => (268.0 + ratio * 92.0, 248.0),
-        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue
-        TownZone::Plaza => (220.0 + ratio * 190.0, 308.0),
-        // 西海岸: West Coast main harbor street east of 赫顿玛尔
-        TownZone::WestCoast => (440.0 + ratio * 176.0, 278.0),
-        // 魔导师公会 / 海岸三番街北分支 (莎兰)
-        TownZone::WestCoastNorth => (476.0 + ratio * 130.0, 202.0),
+        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=160..205, y=291..321)
+        TownZone::WestBridge => (164.0 + ratio * 40.0, 306.0),
+        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (y=231)
+        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 231.0),
+        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=214..363, y=231..263; 奥兰 / 辛达 / G.S.D)
+        TownZone::Alley => (226.0 + ratio * 126.0, 247.0),
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=212..423, y=291..325)
+        TownZone::Plaza => (224.0 + ratio * 188.0, 308.0),
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=427..615, y=264..293)
+        TownZone::WestCoast => (440.0 + ratio * 164.0, 278.0),
+        // 魔导师公会 / 海岸三番街北分支 (road box x=472..613, y=191..215; 莎兰)
+        TownZone::WestCoastNorth => (484.0 + ratio * 118.0, 203.0),
     }
 }
 
@@ -5482,18 +5598,13 @@ pub fn draw_town_map_overlay(
             let icon_w = 15.0 / s;
             let icon_h = 15.0 / s;
             for zone in OPEN_ZONES {
-                let y_offset = match zone {
-                    TownZone::SeriaRoom => -10.0,
-                    TownZone::Alley => 14.0,
-                    _ => -16.0,
-                };
                 for npc in core_rs::town::town_npcs_for_zone(zone) {
                     let Some(slot) = town_map_npc_icon_slot(npc.id) else {
                         continue;
                     };
                     let (nx, ny) = town_map_marker_native_pos(zone, npc.x);
                     let ix = nx_to_vx(nx - 7.5);
-                    let iy = ny_to_vy(ny + y_offset - 7.5);
+                    let iy = ny_to_vy(ny - 7.5);
                     c.fill_rect(
                         ix - 1.0 / s,
                         iy - 1.0 / s,
