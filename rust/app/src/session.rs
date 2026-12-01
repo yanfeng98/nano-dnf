@@ -2148,7 +2148,10 @@ mod tests {
         session.on_key(SessionKey::KeyI, false);
         session.on_key(SessionKey::Tab, true);
         session.on_key(SessionKey::Tab, false);
-        assert_eq!(session.training.as_ref().unwrap().view, TrainingView::ThreeD);
+        assert_eq!(
+            session.training.as_ref().unwrap().view,
+            TrainingView::ThreeD
+        );
         session.on_key(SessionKey::KeyW, true);
         session.on_key(SessionKey::Space, true);
         session.on_key(SessionKey::Space, false);
