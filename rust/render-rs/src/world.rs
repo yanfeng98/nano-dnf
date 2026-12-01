@@ -47,8 +47,8 @@ pub fn monster_gib_row(enemy_type: &str) -> u32 {
         "goblinBlue" | "frostGoblin" | "frostGoblinChampion" => 2,
         "elite" | "throwerElite" | "deepElite" | "kinolBoss" => 3,
         "caster" | "burningThrower" => 4,
-        "cat" | "sirogaru" => 5,
-        "lugaruBoss" | "deepBoss" => 6,
+        "cat" | "sirogaru" | "lugaru" => 5,
+        "lugaruBoss" | "deepBoss" | "kurogaru" | "kurogaruChampion" => 6,
         "brute" | "boss" | "tauVanguard" => 7,
         _ => 0,
     }
@@ -1688,27 +1688,37 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 
     if p.curse_timer > 0.0 {
-        if let Some(cv) = sprites.get("combatVfx") {
-            if let Some([sx, sy, sw, sh]) = combat_vfx_rect("curse", 0) {
-                let pulse = (0.58 + 0.25 * (state.time * 6.0).sin()) as f32;
-                let dw = sw as f32 * 0.65;
-                let dh = sh as f32 * 0.65;
-                c.draw_image_additive(
-                    cv,
-                    sx,
-                    sy,
-                    sw,
-                    sh,
-                    px - dw * 0.5,
-                    py - dh * 0.62,
-                    dw,
-                    dh,
-                    false,
-                    pulse,
-                    0.0,
-                );
-            }
+        let bob = ((state.time * 5.0).sin() * 2.5) as f32;
+        if let Some(cv) = sprites.get("curseVfx") {
+            let sw = cv.width();
+            let sh = cv.height();
+            let dw = (sw as f32 * 2.4).max(20.0);
+            let dh = (sh as f32 * 2.4).max(22.0);
+            let alpha = (0.82 + 0.16 * (state.time * 6.0).sin()) as f32;
+            c.draw_image(
+                cv,
+                0,
+                0,
+                sw,
+                sh,
+                px - dw * 0.5,
+                py - 134.0 + bob,
+                dw,
+                dh,
+                false,
+                alpha,
+                0.0,
+            );
         }
+        c.fill_text(
+            "诅咒",
+            px,
+            py - 104.0 + bob * 0.5,
+            11.0,
+            Rgba::new(196, 132, 255, 255),
+            TextAlign::Center,
+            Some(Rgba::new(18, 8, 28, 240)),
+        );
     }
 }
 
@@ -2084,7 +2094,9 @@ fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
         "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
-        "cat" | "lugaruBoss" | "sirogaru" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
+        "cat" | "lugaruBoss" | "sirogaru" | "kurogaru" | "kurogaruChampion" | "lugaru" => {
+            ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19])
+        }
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
     if enemy.dead || enemy.knockdown > 0.0 {
@@ -2113,6 +2125,8 @@ pub fn champion_affix(enemy: &Enemy) -> Option<&'static str> {
     let champ = enemy.champion.as_deref()?;
     if champ == "fire" || champ == "champfire" {
         Some("火焰爆炸")
+    } else if champ == "curse" {
+        Some("诅咒")
     } else {
         Some("无法浮空")
     }
@@ -2261,9 +2275,11 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
         "frostGoblin" | "frostGoblinChampion" => sprites
             .get("sunderlandMonsters")
             .map(|sh| (sh, 2u32, 76.0f32)),
-        "sirogaru" => sprites
-            .get("sunderlandMonsters")
-            .map(|sh| (sh, 3u32, 74.0f32)),
+        "sirogaru" => sprites.get("lugaruMonsters").map(|sh| (sh, 0u32, 74.0f32)),
+        "kurogaru" | "kurogaruChampion" => {
+            sprites.get("lugaruMonsters").map(|sh| (sh, 1u32, 74.0f32))
+        }
+        "lugaru" => sprites.get("lugaruMonsters").map(|sh| (sh, 2u32, 74.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -2460,12 +2476,17 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
                 TextAlign::Center,
                 Some(Rgba::new(16, 10, 24, 235)),
             );
+            let name_col = if enemy.kind == "kurogaruChampion" {
+                Rgba::new(118, 255, 134, 255)
+            } else {
+                Rgba::new(169, 117, 229, 255)
+            };
             c.fill_text(
                 &enemy.label,
                 ex,
                 name_y,
                 10.0,
-                Rgba::new(169, 117, 229, 255),
+                name_col,
                 TextAlign::Center,
                 Some(Rgba::new(24, 4, 32, 235)),
             );

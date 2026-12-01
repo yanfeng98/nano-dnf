@@ -88,7 +88,7 @@ pub const UI_ASSET_ENTRIES: [(&str, &str); 17] = [
     ("worldmapArad", "assets/worldmap-arad.png"),
 ];
 
-pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 21] = [
+pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 23] = [
     ("minimap", "assets/minimap.png"),
     ("results", "assets/results-reference.png"),
     ("experienceDigits", "assets/experience-digits.png"),
@@ -102,6 +102,8 @@ pub const EXTRA_ASSET_ENTRIES: [(&str, &str); 21] = [
     ("statusVfx", "assets/status-vfx.png"),
     ("sunderlandVfx", "assets/sunderland-vfx.png"),
     ("sunderlandMonsters", "assets/sunderland-monsters.png"),
+    ("lugaruMonsters", "assets/lugaru-monsters.png"),
+    ("curseVfx", "assets/curse-vfx.png"),
     ("sunderlandKazan", "assets/sunderland-kazan.png"),
     ("westcoast", "assets/westcoast.png"),
     ("townmap", "assets/townmap.png"),

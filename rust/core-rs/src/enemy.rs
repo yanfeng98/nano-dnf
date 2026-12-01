@@ -1424,7 +1424,11 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
                 state.enemies[enemy_idx].attack_hit_done = true;
                 let dmg = state.enemies[enemy_idx].damage;
                 let ex = state.enemies[enemy_idx].x;
-                damage_player(state, dmg, ex);
+                let curse_chance = curse_chance_for_enemy(&state.enemies[enemy_idx].kind);
+                let dealt = damage_player(state, dmg, ex);
+                if dealt > 0 && curse_chance > 0.0 {
+                    crate::combat::try_curse_player(state, curse_chance);
+                }
             }
         } else if elapsed > ct {
             state.enemies[enemy_idx].vx *= 0.4;
@@ -1536,24 +1540,21 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
             if in_reach_of(state.player.z, e.z, DEPTH_REACH_MELEE)
                 && body_gap(e.x, e.width, state.player.x, state.player.width) <= e.attack_range
             {
-                let (dmg, ex, is_frost, is_kurogaru) = (
+                let (dmg, ex, is_frost, curse_chance) = (
                     e.damage,
                     e.x,
                     matches!(
                         e.kind.as_str(),
                         "goblinBlue" | "frostGoblin" | "frostGoblinChampion"
                     ),
-                    e.kind == "lugaruBoss",
+                    curse_chance_for_enemy(&e.kind),
                 );
                 let dealt = damage_player(state, dmg, ex);
                 if dealt > 0 && is_frost {
                     crate::combat::try_freeze_player(state);
                 }
-                if dealt > 0 && is_kurogaru && !state.player.dead {
-                    // Authentic `kurogaru.mob` curse bite/swipe (35% chance, 3.0s movement slow)
-                    if crate::next_random(state) < 0.35 {
-                        state.player.curse_timer = state.player.curse_timer.max(3.0);
-                    }
+                if dealt > 0 && curse_chance > 0.0 {
+                    crate::combat::try_curse_player(state, curse_chance);
                 }
             }
             state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
@@ -1562,6 +1563,15 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
     state.enemies[enemy_idx].attack_timer = (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
     if state.enemies[enemy_idx].attack_timer == 0.0 {
         state.enemies[enemy_idx].super_armor = false;
+    }
+}
+
+fn curse_chance_for_enemy(kind: &str) -> f64 {
+    match kind {
+        "kurogaru" => 0.30,
+        "kurogaruChampion" => 0.45,
+        "lugaruBoss" => 0.35,
+        _ => 0.0,
     }
 }
 

@@ -130,9 +130,9 @@ MOB_MAP: dict[str, tuple[str, int, int]] = {
     "FlagSeaGab": ("frostGoblin", 9, 54),
     "GoblinTaskmaster": ("deepElite", 9, 58),
     "GoblinThrowerTaskmaster": ("throwerElite", 10, 62),
-    "Lugaru": ("cat", 9, 54),
+    "Lugaru": ("lugaru", 8, 52),
     "Sirogaru": ("sirogaru", 9, 54),
-    "Kurogaru": ("cat", 9, 58),
+    "Kurogaru": ("kurogaru", 9, 58),
     "TauAssaulter": ("tauVanguard", 10, 76),
     "TauBeast": ("tauVanguard", 10, 76),
     "Penril": ("kinolBoss", 11, 520),
@@ -258,19 +258,19 @@ def parse_map(
         else:
             j += 1
 
-    # Room 3 ((2,1)): temporary champion placeholder until Ticket #11 adds kurogaruChampion
+    # Room 3 ((2,1)): green-named champion 「诅咒之暗咒猫妖」 (Lv.9)
     if room_idx == 3:
         upgraded = False
         for e in enemies:
-            if e["type"] == "frostGoblin":
-                e["type"] = "frostGoblinChampion"
+            if e["type"] == "kurogaru":
+                e["type"] = "kurogaruChampion"
                 e["level"] = 9
                 e["xp"] = 105
                 upgraded = True
                 break
         if not upgraded:
             enemies.insert(0, {
-                "type": "frostGoblinChampion",
+                "type": "kurogaruChampion",
                 "x": round(width * 0.48, 1),
                 "z": 240.0,
                 "level": 9,

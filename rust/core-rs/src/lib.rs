@@ -1900,4 +1900,236 @@ mod tests {
         assert_eq!(s.player.poison_timer, 0.0);
         assert_eq!(s.player.poison_tick_timer, 0.0);
     }
+
+    #[test]
+    fn test_sunderlandpoison_lugaru_roster_and_room3_champion() {
+        // 1. Lugaru family definitions exist in ENEMY_TYPES with beast race & agile charger behavior
+        for (kind, expected_label, expect_champ) in [
+            ("sirogaru", "萤光猫妖", false),
+            ("kurogaru", "暗咒猫妖", false),
+            ("kurogaruChampion", "诅咒之暗咒猫妖", true),
+            ("lugaru", "猫妖", false),
+        ] {
+            let spec = TABLES
+                .enemy_types
+                .get(kind)
+                .unwrap_or_else(|| panic!("missing ENEMY_TYPES entry `{kind}`"));
+            assert_eq!(spec.label, expected_label, "{kind} label mismatch");
+            assert_eq!(spec.race, "野兽", "{kind} must be 野兽 race");
+            assert_eq!(
+                spec.behavior, "charger",
+                "{kind} must use agile Lugaru charger leap-claw behavior"
+            );
+            assert_eq!(
+                spec.champion.is_some(),
+                expect_champ,
+                "{kind} champion flag mismatch"
+            );
+        }
+
+        // 2. Room 3 ((2,1)) spawns green-named champion `kurogaruChampion` (Lv.9)
+        let s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        let stage = TABLES.stages.get("sunderlandpoison").expect("stage exists");
+        assert_eq!(stage.rooms.len(), 10);
+        // Main-route rooms 0..7 + off-route rooms 7..10 rosters
+        assert!(stage.rooms[0]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "goblinBlue"));
+        assert!(stage.rooms[0]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "throwerElite"));
+        assert!(stage.rooms[2].enemies.iter().any(|e| e.kind == "sirogaru"));
+        assert!(stage.rooms[3]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "kurogaruChampion" && e.level == Some(9)));
+        assert!(stage.rooms[4].enemies.iter().any(|e| e.kind == "kurogaru"));
+        assert!(stage.rooms[5].enemies.iter().any(|e| e.kind == "kurogaru"));
+        assert!(stage.rooms[7].enemies.iter().any(|e| e.kind == "lugaru"));
+
+        // Enter room 3 cell (2,1) and verify live champion spawn
+        let cell_2_1 = s
+            .dungeon
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .position(|c| c.col == 2 && c.row == 1)
+            .expect("cell (2,1) exists");
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(cell_2_1),
+            ..Default::default()
+        });
+        let champ = s
+            .enemies
+            .iter()
+            .find(|e| e.kind == "kurogaruChampion")
+            .expect("Room 3 (2,1) must spawn kurogaruChampion");
+        assert_eq!(champ.label, "诅咒之暗咒猫妖");
+        assert_eq!(champ.level, 9);
+        assert!(champ.champion.is_some());
+
+        // 3. Agile Lugaru AI initiates leap-charge when aligned in range
+        s.intro_t = None;
+        let champ_idx = s
+            .enemies
+            .iter()
+            .position(|e| e.kind == "kurogaruChampion")
+            .unwrap();
+        s.enemies[champ_idx].x = s.player.x + 80.0;
+        s.enemies[champ_idx].z = s.player.z;
+        s.enemies[champ_idx].attack_cooldown = 0.0;
+        let mut saw_charge = false;
+        for _ in 0..45 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.enemies[champ_idx].attack_timer > 0.0
+                && s.enemies[champ_idx].attack_kind == "charge"
+            {
+                saw_charge = true;
+                break;
+            }
+        }
+        assert!(
+            saw_charge,
+            "kurogaruChampion must initiate agile leap-charge attack when aligned with player"
+        );
+    }
+
+    #[test]
+    fn test_curse_status_infliction_damage_penalty_refresh_expiry_and_death_reset() {
+        // 1. Outgoing attack damage is reduced by 15% while cursed and restores when curse expires
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        s.intro_t = None;
+        s.enemies.clear();
+        let px = s.player.x;
+        let pz = s.player.z;
+        let target = enemy::create_enemy(&mut s, "goblinBlue", 420.0, pz, Some(8), None);
+        s.enemies.push(target);
+        s.enemies[0].hp = 1000.0;
+        s.enemies[0].max_hp = 1000.0;
+        s.enemies[0].evasion = 0.0;
+
+        let normal_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(normal_dealt, 100, "uncursed attack deals full 100 damage");
+
+        s.player.curse_timer = 5.0;
+        let cursed_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            cursed_dealt, 85,
+            "cursed attack must deal 15% less damage (85 instead of 100)"
+        );
+
+        // Step 5.1s -> curse_timer expires to 0.0 and damage restores to 100
+        s.enemies[0].x = 900.0; // keep enemy away while timer decays
+        for _ in 0..310 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "curse_timer must decay to 0.0 after 5.0s"
+        );
+        let recovered_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            recovered_dealt, 100,
+            "outgoing damage must recover to 100 after curse expires"
+        );
+
+        // 2. kurogaru & kurogaruChampion hits inflict 5.0s curse deterministically and refresh it
+        let mut inflicted_kurogaru = false;
+        let mut inflicted_champ = false;
+        for kind in ["kurogaru", "kurogaruChampion"] {
+            for seed in 1u32..40 {
+                let mut cs = create_state(&CreateStateOptions {
+                    stage: Some("sunderlandpoison"),
+                    seed: Some(seed),
+                    ..Default::default()
+                });
+                cs.intro_t = None;
+                cs.enemies.clear();
+                let cpx = cs.player.x;
+                let cpz = cs.player.z;
+                let mut e = enemy::create_enemy(&mut cs, kind, cpx + 18.0, cpz, Some(9), None);
+                e.attack_cooldown = 0.0;
+                e.facing = -1;
+                cs.enemies.push(e);
+                cs.player.hp = 999.0;
+                cs.player.max_hp = 999.0;
+                for _ in 0..50 {
+                    step(&mut cs, &Input::default(), Some(DT));
+                    if cs.player.curse_timer >= 4.9 {
+                        if kind == "kurogaru" {
+                            inflicted_kurogaru = true;
+                        } else {
+                            inflicted_champ = true;
+                        }
+                        break;
+                    }
+                }
+                if (kind == "kurogaru" && inflicted_kurogaru)
+                    || (kind == "kurogaruChampion" && inflicted_champ)
+                {
+                    break;
+                }
+            }
+        }
+        assert!(
+            inflicted_kurogaru,
+            "kurogaru hits must probabilistically inflict ~5.0s curse"
+        );
+        assert!(
+            inflicted_champ,
+            "kurogaruChampion hits must probabilistically inflict ~5.0s curse"
+        );
+
+        // 3. Re-application refreshes curse_timer to 5.0s and death clears it to 0.0
+        s.player.curse_timer = 1.2;
+        combat::try_curse_player(&mut s, 1.0);
+        assert!(
+            (s.player.curse_timer - 5.0).abs() < 1e-6,
+            "re-applying curse must refresh curse_timer to 5.0s (got {})",
+            s.player.curse_timer
+        );
+        s.player.hp = 5.0;
+        s.player.invuln = 0.0;
+        let death_src_x = s.player.x + 20.0;
+        combat::damage_player(&mut s, 50.0, death_src_x);
+        assert!(s.player.dead);
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "player death must clear curse_timer to 0.0"
+        );
+    }
 }

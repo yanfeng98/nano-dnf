@@ -54,8 +54,16 @@ pub fn target_track_width(stage_id: &str, enemy: &Enemy) -> f32 {
             "grunt" | "coward" | "goblinBlue" | "frostGoblin" | "goblinRed",
             _,
         ) => 144.0,
-        ("sunderland" | "sunderlandpoison", "cat" | "sirogaru" | "throwerElite", _) => 162.0,
-        ("sunderland" | "sunderlandpoison", "frostGoblinChampion" | "deepElite", _) => 198.0,
+        (
+            "sunderland" | "sunderlandpoison",
+            "cat" | "sirogaru" | "kurogaru" | "lugaru" | "throwerElite",
+            _,
+        ) => 162.0,
+        (
+            "sunderland" | "sunderlandpoison",
+            "frostGoblinChampion" | "kurogaruChampion" | "deepElite",
+            _,
+        ) => 198.0,
         ("sunderland" | "sunderlandpoison", "tauVanguard", _) => 240.0,
         _ => 181.0,
     }
@@ -115,7 +123,12 @@ fn draw_race_badge_and_name(
     is_boss: bool,
 ) {
     let race = if enemy.race.is_empty() {
-        if is_boss || matches!(enemy.kind.as_str(), "brute" | "cat" | "sirogaru") {
+        if is_boss
+            || matches!(
+                enemy.kind.as_str(),
+                "brute" | "cat" | "sirogaru" | "kurogaru" | "kurogaruChampion" | "lugaru"
+            )
+        {
             "野兽"
         } else {
             "人型"
@@ -145,12 +158,17 @@ fn draw_race_badge_and_name(
         None,
     );
     let label = format!("Lv{} {}", enemy.level, enemy.label);
+    let label_color = if enemy.kind == "kurogaruChampion" {
+        Rgba::new(118, 255, 134, 255)
+    } else {
+        Rgba::new(236, 242, 250, 255)
+    };
     c.fill_text(
         &label,
         tag_x + tag_w + 5.0,
         tag_y + 11.2,
         11.8,
-        Rgba::new(236, 242, 250, 255),
+        label_color,
         TextAlign::Left,
         Some(Rgba::new(0, 0, 0, 240)),
     );
@@ -170,7 +188,11 @@ pub fn draw_target_panel(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStor
     let s = 1.125f32;
 
     if let Some(psheet) = sprites.get("portraits") {
-        let pkey = if enemy.kind == "deepBoss" || enemy.kind == "lugaruBoss" {
+        let pkey = if enemy.kind == "deepBoss"
+            || enemy.kind == "lugaruBoss"
+            || enemy.kind == "kurogaru"
+            || enemy.kind == "kurogaruChampion"
+        {
             "lugaruBoss"
         } else if enemy.kind == "kinolBoss" {
             "kinolBoss"
@@ -178,6 +200,8 @@ pub fn draw_target_panel(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStor
             "frostGoblin"
         } else if enemy.kind == "sirogaru" {
             "sirogaru"
+        } else if enemy.kind == "lugaru" {
+            "cat"
         } else if enemy.kind == "tauVanguard" {
             "tauVanguard"
         } else if is_boss {
