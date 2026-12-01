@@ -66,6 +66,35 @@ impl Input {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub enum SwingDirection {
+    #[default]
+    Campaign,
+    Training2D {
+        facing: i32,
+    },
+    Training3D {
+        heading: f64,
+        facing: i32,
+    },
+}
+
+impl SwingDirection {
+    pub fn horizontal(self, live_facing: i32) -> i32 {
+        match self {
+            Self::Campaign => live_facing,
+            Self::Training2D { facing } | Self::Training3D { facing, .. } => facing,
+        }
+    }
+
+    pub fn heading_3d(self) -> Option<f64> {
+        match self {
+            Self::Training3D { heading, .. } => Some(heading),
+            Self::Campaign | Self::Training2D { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Player {
     pub x: f64,
@@ -99,10 +128,8 @@ pub struct Player {
     pub attack_speed: f64,
     pub attack_timer: f64,
     pub attack_duration: f64,
-    /// The heading captured for a 3D swing. Classic attacks use horizontal facing.
-    pub attack_heading: Option<f64>,
-    /// Horizontal facing captured for training swings. Campaign swings use live facing.
-    pub attack_facing: Option<i32>,
+    /// Training swings keep the direction and hit rules they started with.
+    pub swing_direction: SwingDirection,
     pub attack_cycle: f64,
     pub attack_cooldown: f64,
     pub step_timer: f64,
@@ -192,8 +219,7 @@ impl Player {
         self.channel_released_at = None;
         self.channel_tick_at = 0.0;
         self.attack_timer = 0.0;
-        self.attack_heading = None;
-        self.attack_facing = None;
+        self.swing_direction = SwingDirection::default();
         self.attack_cooldown = 0.0;
         self.attack_hit_done = false;
         self.combo_index = 0;

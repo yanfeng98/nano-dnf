@@ -2,8 +2,10 @@
 
 mod inspection;
 
-use crate::session::SessionKey;
+use crate::session::{SessionKey, SKILL_SLOT_KEYS};
 use core_rs::types::{Enemy, Input, State};
+use core_rs::TABLES;
+use loadout_rs::Loadout;
 use render_rs::training::{CharacterInspection, TrainingCamera};
 use std::collections::HashSet;
 
@@ -18,10 +20,13 @@ pub struct TrainingRoom {
     pub view: TrainingView,
     pub camera: TrainingCamera,
     pub previous_state: State,
-    pub pending_jump: bool,
+    pending_jump: Option<SessionKey>,
     pub inspection: Option<CharacterInspection>,
     /// Room cell and enemy ID of the remembered 3D lock.
     locked_target: Option<(usize, u32)>,
+    suppressed_keys: HashSet<SessionKey>,
+    /// The old slot still sustaining a channel after its normal binding is suppressed.
+    channel_key: Option<SessionKey>,
 }
 
 impl TrainingRoom {
@@ -30,9 +35,103 @@ impl TrainingRoom {
             view: TrainingView::default(),
             camera: TrainingCamera::default(),
             previous_state,
-            pending_jump: false,
+            pending_jump: None,
             inspection: None,
             locked_target: None,
+            suppressed_keys: HashSet::new(),
+            channel_key: None,
+        }
+    }
+
+    pub fn switch_view(
+        &mut self,
+        state: &State,
+        loadout: &Loadout,
+        held: &mut HashSet<SessionKey>,
+    ) {
+        self.view = match self.view {
+            TrainingView::ThreeD => TrainingView::TwoD,
+            TrainingView::TwoD => {
+                if self.channel_key.is_none() {
+                    self.channel_key = active_channel_skill(state)
+                        .and_then(|skill| loadout_rs::slot_of(loadout, skill))
+                        .and_then(|slot| SKILL_SLOT_KEYS.get(slot))
+                        .copied()
+                        .filter(|key| held.contains(key));
+                }
+                self.clear_invalid_lock(state);
+                TrainingView::ThreeD
+            }
+        };
+
+        if self.pending_jump == Some(SessionKey::KeyC) {
+            self.pending_jump = None;
+        }
+
+        // Arrows and WASD have different meanings across views. Other view-specific
+        // controls also require a fresh press, while Space and X keep their bindings.
+        held.retain(|key| {
+            let view_specific = SKILL_SLOT_KEYS.contains(key)
+                || matches!(
+                    key,
+                    SessionKey::ArrowLeft
+                        | SessionKey::ArrowRight
+                        | SessionKey::ArrowUp
+                        | SessionKey::ArrowDown
+                        | SessionKey::KeyC
+                        | SessionKey::KeyE
+                        | SessionKey::KeyI
+                        | SessionKey::KeyQ
+                        | SessionKey::KeyR
+                        | SessionKey::KeyV
+                        | SessionKey::KeyW
+                        | SessionKey::KeyZ
+                );
+            if view_specific {
+                self.suppressed_keys.insert(*key);
+            }
+            !view_specific
+        });
+    }
+
+    pub fn suppresses_key(&self, key: SessionKey) -> bool {
+        self.suppressed_keys.contains(&key)
+    }
+
+    pub fn release_key(&mut self, key: SessionKey) {
+        self.suppressed_keys.remove(&key);
+        if self.channel_key == Some(key) {
+            self.channel_key = None;
+        }
+    }
+
+    pub fn clear_input(&mut self) {
+        self.pending_jump = None;
+        self.suppressed_keys.clear();
+        self.channel_key = None;
+    }
+
+    pub fn queue_jump(&mut self, key: SessionKey) {
+        match key {
+            SessionKey::Space => self.pending_jump = Some(key),
+            SessionKey::KeyC if self.view == TrainingView::TwoD && self.pending_jump.is_none() => {
+                self.pending_jump = Some(key);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn take_jump(&mut self) -> bool {
+        self.pending_jump.take().is_some()
+    }
+
+    pub fn apply_held_channel(&mut self, state: &State, input: &mut Input) {
+        if let Some(skill) = active_channel_skill(state) {
+            if self.channel_key.is_some() {
+                input.set_skill(skill, true);
+            }
+        } else {
+            self.channel_key = None;
         }
     }
 
@@ -97,10 +196,22 @@ impl TrainingRoom {
             ground_move: Some([right * cos + forward * sin, forward * cos - right * sin]),
             ground_aim: self.locked_enemy(state).map(|enemy| [enemy.x, enemy.z]),
             attack: held.contains(&SessionKey::KeyX),
-            jump: std::mem::take(&mut self.pending_jump),
+            jump: self.take_jump(),
             ..Input::default()
         }
     }
+}
+
+fn active_channel_skill(state: &State) -> Option<&str> {
+    let player = &state.player;
+    let skill = player.skill_id.as_deref()?;
+    (player.skill_timer > 0.0
+        && player.channel_released_at.is_none()
+        && TABLES
+            .skills
+            .get(skill)
+            .is_some_and(|spec| spec.channel.is_some()))
+    .then_some(skill)
 }
 
 fn can_lock(enemy: &Enemy) -> bool {

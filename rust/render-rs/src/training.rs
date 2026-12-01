@@ -12,9 +12,12 @@ pub(crate) use side_view::draw_side_view;
 
 use crate::{Canvas, Rgba, TextAlign};
 use core_rs::constants::{ARENA_GROUND_Y, VIEW_LEFT, VIEW_WIDTH};
+use core_rs::TABLES;
 use std::cell::RefCell;
+use std::f64::consts::FRAC_PI_2;
 use std::sync::OnceLock;
 
+use figures::ScoutAttack;
 use mesh::{v, Mesh, Pose, Rasterizer, Vec3, View};
 
 const WORLD_SCALE: f32 = 1.0 / 75.0;
@@ -84,16 +87,27 @@ fn world(x: f64, y: f64, z: f64) -> Vec3 {
     )
 }
 
-fn scout_pose(state: &State) -> (f32, bool, Option<f32>) {
+fn scout_pose(state: &State) -> (f32, bool, Option<ScoutAttack>) {
     let player = &state.player;
     let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
         (state.time as f32 * 12.0).sin()
     } else {
         0.0
     };
-    let swing = (player.attack_timer > 0.0)
-        .then(|| (1.0 - player.attack_timer / player.attack_duration).clamp(0.0, 1.0) as f32);
-    (stride, !player.on_ground, swing)
+    let progress =
+        |remaining: f64, duration: f64| (1.0 - remaining / duration).clamp(0.0, 1.0) as f32;
+    let attack = if player.skill_timer > 0.0 && player.skill_id.as_deref() == Some("upSlash") {
+        let duration = TABLES.skills["upSlash"].duration;
+        Some(ScoutAttack::UpSlash(progress(player.skill_timer, duration)))
+    } else if player.attack_timer > 0.0 {
+        Some(ScoutAttack::Swing(progress(
+            player.attack_timer,
+            player.attack_duration,
+        )))
+    } else {
+        None
+    };
+    (stride, !player.on_ground, attack)
 }
 
 pub fn draw_training(
@@ -111,15 +125,15 @@ pub fn draw_training(
         camera.pitch as f32,
         camera.distance as f32,
     );
-    let (stride, airborne, swing) = scout_pose(state);
-    let heading = if swing.is_some() {
-        player.attack_heading.unwrap_or(
-            f64::from(player.attack_facing.unwrap_or(player.facing)) * std::f64::consts::FRAC_PI_2,
-        )
-    } else {
-        player.heading
+    let (stride, airborne, attack) = scout_pose(state);
+    let heading = match attack {
+        Some(ScoutAttack::Swing(_)) => player.swing_direction.heading_3d().unwrap_or_else(|| {
+            f64::from(player.swing_direction.horizontal(player.facing)) * FRAC_PI_2
+        }),
+        Some(ScoutAttack::UpSlash(_)) => f64::from(player.facing) * FRAC_PI_2,
+        None => player.heading,
     } as f32;
-    let scout = figures::scout(stride, airborne, swing);
+    let scout = figures::scout(stride, airborne, attack);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
     static PLAYER_SHADOW: OnceLock<Mesh> = OnceLock::new();
@@ -309,4 +323,24 @@ fn draw_controls(canvas: &mut Canvas<'_>, controls: &str) {
 fn health_bar(canvas: &mut Canvas<'_>, x: f32, y: f32, width: f32, ratio: f32, tone: Rgba) {
     canvas.fill_rect(x, y, width, 5.0, Rgba::new(66, 84, 88, 255));
     canvas.fill_rect(x, y, width * ratio, 5.0, tone);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{figures, scout_pose};
+    use core_rs::{training::create_training_state, TABLES};
+
+    #[test]
+    fn training_upslash_moves_the_3d_blade_from_below_to_above_the_grip() {
+        let mut state = create_training_state();
+        let spec = &TABLES.skills["upSlash"];
+        state.player.skill_id = Some(spec.id.clone());
+        let mut blade_y_at = |progress| {
+            state.player.skill_timer = spec.duration * (1.0 - progress);
+            let (stride, _, attack) = scout_pose(&state);
+            figures::scout_blade_direction(stride, figures::scout_attack_pose(attack)).y
+        };
+        assert!(blade_y_at(0.22) < -0.4);
+        assert!(blade_y_at(0.58) > 0.6);
+    }
 }

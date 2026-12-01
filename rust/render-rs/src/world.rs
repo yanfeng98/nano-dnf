@@ -1272,7 +1272,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         return;
     }
     let facing = if p.attack_timer > 0.0 {
-        p.attack_facing.unwrap_or(p.facing)
+        p.swing_direction.horizontal(p.facing)
     } else {
         p.facing
     };
@@ -3449,7 +3449,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
     } else if state.player.attack_timer > 0.0 {
-        let facing = state.player.attack_facing.unwrap_or(state.player.facing);
+        let facing = state.player.swing_direction.horizontal(state.player.facing);
         let flip = facing < 0;
         let px = state.player.x as f32 + facing as f32 * 34.0;
         let py = feet_y_player(&state.player) - 32.0;

@@ -85,17 +85,22 @@ pub fn swing_duration(player: &Player) -> f64 {
 }
 
 fn capture_swing_direction(state: &mut State, heading: Option<f64>) {
-    state.player.attack_heading = heading;
-    state.player.attack_facing = (state.stage_id == crate::training::STAGE_ID).then(|| {
-        let horizontal = heading.map_or(0.0, f64::sin);
-        if horizontal > 1e-6 {
+    let facing = state.player.facing;
+    state.player.swing_direction = if let Some(heading) = heading {
+        let horizontal = heading.sin();
+        let facing = if horizontal > 1e-6 {
             1
         } else if horizontal < -1e-6 {
             -1
         } else {
-            state.player.facing
-        }
-    });
+            facing
+        };
+        SwingDirection::Training3D { heading, facing }
+    } else if state.stage_id == crate::training::STAGE_ID {
+        SwingDirection::Training2D { facing }
+    } else {
+        SwingDirection::Campaign
+    };
 }
 
 fn swing_reaches_in_3d(player: &Player, enemy: &Enemy, heading: f64) -> bool {
@@ -899,9 +904,9 @@ pub fn update_player(
                 PLAYER_ATTACK_REACH,
                 PLAYER_ATTACK_HEIGHT_PAD,
                 None,
-                state.player.attack_facing.unwrap_or(state.player.facing),
+                state.player.swing_direction.horizontal(state.player.facing),
             );
-            let heading = state.player.attack_heading;
+            let heading = state.player.swing_direction.heading_3d();
             if heading.is_none() {
                 swing_props(state, boxed, None, None, None);
             }

@@ -42,19 +42,62 @@ pub(super) fn shadow(radius_x: f32, radius_z: f32) -> Mesh {
     mesh
 }
 
-pub(super) fn scout_attack_pose(swing: Option<f32>) -> Option<(f32, f32, f32)> {
-    swing.map(|progress| {
-        let sweep = ((progress - 0.24) / 0.42).clamp(0.0, 1.0);
-        let angle: f32 = 1.26 * (1.0 - 2.0 * sweep);
-        // Blend into the wind-up and back to the idle grip in recovery.
-        let weight = (progress / 0.17).min(1.0) * ((1.0 - progress) / 0.27).min(1.0);
-        let (sin, cos) = angle.sin_cos();
-        (sin, cos, weight)
-    })
+#[derive(Clone, Copy)]
+pub(super) enum ScoutAttack {
+    Swing(f32),
+    UpSlash(f32),
 }
 
-pub(super) fn scout(stride: f32, airborne: bool, swing: Option<f32>) -> Mesh {
-    let attack_pose = scout_attack_pose(swing);
+#[derive(Clone, Copy)]
+pub(super) struct ScoutAttackPose {
+    elbow: Vec3,
+    hand: Vec3,
+    blade: Vec3,
+    breadth: Vec3,
+    ridge: Vec3,
+    weight: f32,
+}
+
+impl ScoutAttackPose {
+    fn blend(self, rest: Vec3, pose: Vec3) -> Vec3 {
+        rest * (1.0 - self.weight) + pose * self.weight
+    }
+}
+
+pub(super) fn scout_attack_pose(attack: Option<ScoutAttack>) -> Option<ScoutAttackPose> {
+    let pose = match attack? {
+        ScoutAttack::Swing(progress) => {
+            let sweep = ((progress - 0.24) / 0.42).clamp(0.0, 1.0);
+            let (sin, cos) = (1.26 * (1.0 - 2.0 * sweep)).sin_cos();
+            ScoutAttackPose {
+                elbow: v(0.43 + sin * 0.22, 1.46 + sin * 0.13, 0.11 + cos * 0.26),
+                hand: v(0.23 + sin * 0.56, 1.33 + sin * 0.26, 0.18 + cos * 0.55),
+                blade: v(sin, 0.07 + 0.43 * sin, cos),
+                breadth: v(cos * 0.88, 0.11, -sin * 0.88),
+                ridge: v(0.0, 0.055, 0.0),
+                // Blend into the wind-up and back to the idle grip in recovery.
+                weight: (progress / 0.17).min(1.0) * ((1.0 - progress) / 0.27).min(1.0),
+            }
+        }
+        ScoutAttack::UpSlash(progress) => {
+            // Start near the hip and raise the blade through the vertical hit arc.
+            let rise = ((progress - 0.24) / 0.32).clamp(0.0, 1.0);
+            let (sin, cos) = (-1.0 + 2.28 * rise).sin_cos();
+            ScoutAttackPose {
+                elbow: v(0.44, 1.36 + sin * 0.22, 0.17 + cos * 0.22),
+                hand: v(0.36, 1.38 + sin * 0.61, 0.23 + cos * 0.49),
+                blade: v(0.05, sin, cos),
+                breadth: v(0.88, 0.0, 0.0),
+                ridge: v(0.0, cos * 0.055, -sin * 0.055),
+                weight: (progress / 0.18).min(1.0) * ((1.0 - progress) / 0.30).min(1.0),
+            }
+        }
+    };
+    Some(pose)
+}
+
+pub(super) fn scout(stride: f32, airborne: bool, attack: Option<ScoutAttack>) -> Mesh {
+    let attack_pose = scout_attack_pose(attack);
     let mut mesh = Mesh::default();
     for sign in [-1.0, 1.0] {
         let foot_z = sign * stride * 0.31 + if airborne { sign * 0.13 } else { 0.0 };
@@ -178,9 +221,8 @@ pub(super) fn scout(stride: f32, airborne: bool, swing: Option<f32>) -> Mesh {
         let mut elbow = v(sign * 0.455, 1.32, -sign * stride * 0.09);
         let blade_sweep = attack_pose.filter(|_| sign > 0.0);
         let hand = scout_hand(sign, stride, airborne, blade_sweep);
-        if let Some((sin, cos, weight)) = blade_sweep {
-            let swing_elbow = v(0.43 + sin * 0.22, 1.46 + sin * 0.13, 0.11 + cos * 0.26);
-            elbow = elbow * (1.0 - weight) + swing_elbow * weight;
+        if let Some(pose) = blade_sweep {
+            elbow = pose.blend(elbow, pose.elbow);
         }
         mesh.beam(shoulder, elbow, 0.205, 0.196, CLOTH);
         mesh.beam(
@@ -232,17 +274,14 @@ pub(super) fn scout_hand(
     sign: f32,
     stride: f32,
     airborne: bool,
-    sweep: Option<(f32, f32, f32)>,
+    sweep: Option<ScoutAttackPose>,
 ) -> Vec3 {
     let hand = v(
         sign * 0.46,
         1.07 + if airborne { 0.17 } else { 0.0 },
         0.067 - sign * stride * 0.19,
     );
-    sweep.map_or(hand, |(sin, cos, weight)| {
-        let swing_hand = v(0.23 + sin * 0.56, 1.33 + sin * 0.26, 0.18 + cos * 0.55);
-        hand * (1.0 - weight) + swing_hand * weight
-    })
+    sweep.map_or(hand, |pose| pose.blend(hand, pose.hand))
 }
 
 fn scout_head(mesh: &mut Mesh) {
@@ -292,20 +331,18 @@ fn scout_head(mesh: &mut Mesh) {
     );
 }
 
-pub(super) fn scout_blade_direction(stride: f32, sweep: Option<(f32, f32, f32)>) -> Vec3 {
+pub(super) fn scout_blade_direction(stride: f32, sweep: Option<ScoutAttackPose>) -> Vec3 {
     let direction = v(0.34, -0.81, -0.34 - stride * 0.12);
-    sweep.map_or(direction, |(sin, cos, weight)| {
-        direction * (1.0 - weight) + v(sin, 0.07 + 0.43 * sin, cos) * weight
-    })
+    sweep.map_or(direction, |pose| pose.blend(direction, pose.blade))
 }
 
-fn scout_blade(mesh: &mut Mesh, hand: Vec3, stride: f32, sweep: Option<(f32, f32, f32)>) {
+fn scout_blade(mesh: &mut Mesh, hand: Vec3, stride: f32, sweep: Option<ScoutAttackPose>) {
     let direction = scout_blade_direction(stride, sweep);
     let mut breadth = v(0.88, 0.13, 0.18);
     let mut ridge = v(0.02, 0.0, 0.055);
-    if let Some((sin, cos, weight)) = sweep {
-        breadth = breadth * (1.0 - weight) + v(cos * 0.88, 0.11, -sin * 0.88) * weight;
-        ridge = ridge * (1.0 - weight) + v(0.0, 0.055, 0.0) * weight;
+    if let Some(pose) = sweep {
+        breadth = pose.blend(breadth, pose.breadth);
+        ridge = pose.blend(ridge, pose.ridge);
     }
     let guard = hand + direction * 0.16;
     mesh.beam(hand - direction * 0.11, guard, 0.066, 0.072, INK);

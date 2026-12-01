@@ -98,6 +98,15 @@ pub enum SessionKey {
     Digit9,
 }
 
+pub(crate) const SKILL_SLOT_KEYS: [SessionKey; loadout_rs::SLOT_COUNT] = [
+    SessionKey::KeyA,
+    SessionKey::KeyS,
+    SessionKey::KeyD,
+    SessionKey::KeyF,
+    SessionKey::KeyG,
+    SessionKey::KeyH,
+];
+
 /// Side-effect commands returned by `GameSession` for the host adapter to execute.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionEffect {
@@ -235,7 +244,7 @@ impl GameSession {
         self.held_keys.clear();
         self.drag_payload = None;
         if let Some(training) = &mut self.training {
-            training.pending_jump = false;
+            training.clear_input();
         }
     }
 
@@ -660,6 +669,16 @@ impl GameSession {
         let mut effects = Vec::new();
         if !pressed {
             self.held_keys.remove(&key);
+            if let Some(training) = &mut self.training {
+                training.release_key(key);
+            }
+            return effects;
+        }
+        if self
+            .training
+            .as_ref()
+            .is_some_and(|room| room.suppresses_key(key))
+        {
             return effects;
         }
         let newly_pressed = self.held_keys.insert(key);
@@ -697,10 +716,8 @@ impl GameSession {
                 self.held_keys.retain(|held| *held == key);
                 return effects;
             }
-            if newly_pressed
-                && (key == SessionKey::Space || (classic_training && key == SessionKey::KeyC))
-            {
-                training.pending_jump = true;
+            if newly_pressed {
+                training.queue_jump(key);
             }
         }
 
@@ -727,13 +744,7 @@ impl GameSession {
                 }
                 SessionKey::Tab if newly_pressed => {
                     if let Some(room) = &mut self.training {
-                        room.view = match room.view {
-                            TrainingView::ThreeD => TrainingView::TwoD,
-                            TrainingView::TwoD => {
-                                room.clear_invalid_lock(&self.state);
-                                TrainingView::ThreeD
-                            }
-                        };
+                        room.switch_view(&self.state, &self.loadout, &mut self.held_keys);
                     }
                     self.reset_classic_inputs();
                 }
@@ -922,18 +933,21 @@ impl GameSession {
                     if training.update_inspection(&self.held_keys, dt) {
                         return effects;
                     }
-                    let input = match training.view {
+                    let mut input = match training.view {
                         TrainingView::ThreeD => {
                             training.update_camera(&self.held_keys, dt);
                             training.input(&self.held_keys, &self.state)
                         }
                         TrainingView::TwoD => {
-                            let queued_jump = std::mem::take(&mut training.pending_jump);
+                            let queued_jump = training.take_jump();
                             let mut input = self.take_classic_input(dt);
                             input.jump |= queued_jump;
                             input
                         }
                     };
+                    if let Some(training) = &mut self.training {
+                        training.apply_held_channel(&self.state, &mut input);
+                    }
                     step_core(&mut self.state, &input, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
                     if self.sfx_enabled && !sounds.is_empty() {
@@ -1765,15 +1779,7 @@ impl GameSession {
             tap_right: std::mem::take(&mut self.pending_tap_right),
             ..Input::default()
         };
-        let slot_keys = [
-            SessionKey::KeyA,
-            SessionKey::KeyS,
-            SessionKey::KeyD,
-            SessionKey::KeyF,
-            SessionKey::KeyG,
-            SessionKey::KeyH,
-        ];
-        for (i, key) in slot_keys.iter().enumerate() {
+        for (i, key) in SKILL_SLOT_KEYS.iter().enumerate() {
             if self.held_keys.contains(key) {
                 if let Some(Some(sid)) = self.loadout.get(i) {
                     inp.set_skill(sid, true);
@@ -1922,6 +1928,113 @@ mod tests {
         }
         assert!(session.state.player.x > deeper.0 && session.state.player.z > deeper.1);
         assert_eq!(enemy_at(&session), guard);
+    }
+
+    #[test]
+    fn training_switch_consumes_held_3d_movement_until_repressed_in_2d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.loadout = loadout_rs::assign(&session.loadout, 0, Some("upSlash"));
+        session.on_key(SessionKey::KeyA, true);
+        session.tick(DT);
+
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::KeyA, true); // OS repeat must stay consumed.
+        session.tick(DT);
+        assert!(session.state.player.skill_id.is_none());
+
+        session.on_key(SessionKey::KeyA, false);
+        session.on_key(SessionKey::KeyA, true);
+        session.tick(DT);
+        assert_eq!(session.state.player.skill_id.as_deref(), Some("upSlash"));
+    }
+
+    #[test]
+    fn training_switch_consumes_held_2d_arrows_until_repressed_in_3d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let saved_camera = session.training.as_ref().unwrap().camera;
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        assert_eq!(session.training.as_ref().unwrap().camera, saved_camera);
+
+        session.on_key(SessionKey::ArrowRight, false);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        assert!(session.training.as_ref().unwrap().camera.yaw > saved_camera.yaw);
+    }
+
+    #[test]
+    fn training_switch_keeps_queued_space_and_consumes_queued_classic_jump() {
+        for shared_jump in [false, true] {
+            let mut session = GameSession::default_headless();
+            session.on_key(SessionKey::F5, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            if shared_jump {
+                session.on_key(SessionKey::Space, true);
+                session.on_key(SessionKey::Space, false);
+            }
+            session.on_key(SessionKey::KeyC, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            session.tick(DT);
+            assert_eq!(session.state.player.on_ground, !shared_jump);
+        }
+    }
+
+    #[test]
+    fn training_switch_keeps_an_active_channel_until_its_slot_key_is_released() {
+        let mut switched = GameSession::default_headless();
+        let mut control = GameSession::default_headless();
+        for session in [&mut switched, &mut control] {
+            session.on_key(SessionKey::F5, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            session.loadout = loadout_rs::assign(&session.loadout, 0, Some("bloodyRave"));
+            session.on_key(SessionKey::KeyA, true);
+            session.tick(DT);
+            assert_eq!(session.state.player.skill_id.as_deref(), Some("bloodyRave"));
+        }
+
+        for frame in 0..100 {
+            if matches!(frame, 0 | 65 | 75) {
+                switched.on_key(SessionKey::Tab, true);
+                switched.on_key(SessionKey::Tab, false);
+            }
+            switched.tick(DT);
+            control.tick(DT);
+            assert_eq!(
+                switched.state.player.skill_timer,
+                control.state.player.skill_timer
+            );
+            assert_eq!(switched.state.player.channel_released_at, None);
+        }
+
+        for session in [&mut switched, &mut control] {
+            session.on_key(SessionKey::KeyA, false);
+        }
+        // Once lifted, the old channel key cannot be reattached in 3D.
+        switched.on_key(SessionKey::KeyA, true);
+        switched.tick(DT);
+        control.tick(DT);
+        assert!(switched.state.player.channel_released_at.is_some());
+        assert_eq!(
+            switched.state.player.channel_released_at,
+            control.state.player.channel_released_at
+        );
+        assert_eq!(
+            switched.state.player.skill_timer,
+            control.state.player.skill_timer
+        );
     }
 
     #[test]
