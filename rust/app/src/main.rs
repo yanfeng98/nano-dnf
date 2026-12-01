@@ -474,10 +474,15 @@ impl ApplicationHandler for AppState {
                     KeyEvent {
                         physical_key: PhysicalKey::Code(code),
                         state,
+                        repeat,
                         ..
                     },
                 ..
             } => {
+                // Ignore OS key-repeat Pressed events so holding a direction key never triggers a fake double-tap
+                if state == ElementState::Pressed && repeat {
+                    return;
+                }
                 if let Some(key) = map_winit_key(code) {
                     let effects = self.session.on_key(key, state == ElementState::Pressed);
                     self.apply_effects(effects);

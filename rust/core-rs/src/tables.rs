@@ -402,6 +402,8 @@ pub struct EnemyTypeSpec {
     #[serde(default)]
     pub bar_color: Option<String>,
     #[serde(default)]
+    pub bomber: bool,
+    #[serde(default)]
     pub champion: Option<String>,
     #[serde(default)]
     pub charge_speed: f64,

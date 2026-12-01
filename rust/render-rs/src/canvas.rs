@@ -610,6 +610,56 @@ impl<'a> Canvas<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn draw_image_tinted(
+        &mut self,
+        sheet: &Pixmap,
+        sx: u32,
+        sy: u32,
+        sw: u32,
+        sh: u32,
+        dx: f32,
+        dy: f32,
+        dw: f32,
+        dh: f32,
+        flip_x: bool,
+        alpha: f32,
+        rgb: [u8; 3],
+    ) {
+        if sw == 0 || sh == 0 || dw <= 0.0 || dh <= 0.0 || alpha <= 0.0 {
+            return;
+        }
+        let Some(sub_rect) = tiny_skia::IntRect::from_xywh(sx as i32, sy as i32, sw, sh) else {
+            return;
+        };
+        let Some(mut sub) = sheet.clone_rect(sub_rect) else {
+            return;
+        };
+        for px in sub.data_mut().chunks_exact_mut(4) {
+            if px[3] > 32 {
+                let a = px[3] as u16;
+                px[0] = ((rgb[0] as u16 * a) / 255) as u8;
+                px[1] = ((rgb[1] as u16 * a) / 255) as u8;
+                px[2] = ((rgb[2] as u16 * a) / 255) as u8;
+            }
+        }
+        let scale_x = dw / sw as f32;
+        let scale_y = dh / sh as f32;
+        let mut t = self.transform.pre_translate(dx, dy);
+        if flip_x {
+            t = t.pre_translate(dw, 0.0).pre_scale(-scale_x, scale_y);
+        } else {
+            t = t.pre_scale(scale_x, scale_y);
+        }
+        let paint = PixmapPaint {
+            opacity: alpha.clamp(0.0, 1.0),
+            blend_mode: tiny_skia::BlendMode::SourceOver,
+            quality: tiny_skia::FilterQuality::Nearest,
+        };
+        self.pixmap
+            .draw_pixmap(0, 0, sub.as_ref(), &paint, t, self.clip.as_ref());
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_image_white_silhouette(
         &mut self,
         sheet: &Pixmap,

@@ -21,8 +21,8 @@ Bottom icon strip (800x60, y=600..660):
 - (48, 600, 44, 44):  Native cyan pulse ring (`minimap_minimap_town.img` frame 6)
 - (100 + i*20, 600, 15, 15): Native 15x15 NPC head icons from
   `sprite_interface2_minimap_town.NPK :: minimap_npcicon.img`:
-    0=seria(3), 1=oran(7), 2=sinda(6), 3=gsd(12),
-    4=firepot(8), 5=kanna(5), 6=fengzhen(1), 7=sharan(11).
+    0=seria(3), 1=oran(36), 2=sinda(6), 3=gsd(7),
+    4=firepot(8), 5=kanna(5), 6=fengzhen(14), 7=sharan(11).
 """
 
 from __future__ import annotations
@@ -57,14 +57,16 @@ DUNGEON_SWORDS_NODES: list[tuple[int, int]] = [
 ]
 
 # Open-zone NPC head icon frame indices in `minimap_npcicon.img`
+# Verified against `Script_70.pvf` `npc/npc.lst` and frame inspection:
+#   3=赛丽亚, 36=奥兰, 6=辛达, 7=G.S.D, 8=火罐(土罐), 5=卡妮娜, 14=风振, 11=莎兰
 NPC_ICON_INDICES: list[tuple[str, int]] = [
     ("seria", 3),
-    ("oran", 7),
+    ("oran", 36),
     ("sinda", 6),
-    ("gsd", 12),
+    ("gsd", 7),
     ("firepot", 8),
     ("kanna", 5),
-    ("fengzhen", 1),
+    ("fengzhen", 14),
     ("sharan", 11),
 ]
 

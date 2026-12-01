@@ -31,15 +31,21 @@ MAP = "sprite_map.NPK"
 GATE = "sprite_map_pathgate.NPK"
 BREAK = "sprite_map_breakableobject.NPK"
 TREERENEW = "sprite_map_breakableobject_actiontreerenew.NPK"
+TRAP = "sprite_map_trap.NPK"
 
 PIECES: list[tuple[str, str, str, int]] = [
     # Backdrop & ground strips (Set 03)
     ("far", MAP, "sprite/map/03far1.img", 0),
     ("mid", MAP, "sprite/map/03mid1.img", 0),
+    ("fog", MAP, "sprite/map/fog.img", 0),
     ("tile0", MAP, "sprite/map/03tile00.img", 0),
     ("tile1", MAP, "sprite/map/03tile01.img", 0),
     ("tile2", MAP, "sprite/map/03tile02.img", 0),
     ("tile3", MAP, "sprite/map/03tile03.img", 0),
+    # Ground swamp puddles (Room 4 / side rooms)
+    ("swampLarge", TRAP, "sprite/map/trap/swamp1.img", 0),
+    ("swampMedium", TRAP, "sprite/map/trap/swamp2.img", 0),
+    ("swampSmall", TRAP, "sprite/map/trap/swamp3.img", 0),
     # Set 03 trees, ruins, rocks, undergrowth
     ("trunkTall", MAP, "sprite/map/03obj101.img", 0),
     ("trunkBent", MAP, "sprite/map/03obj102.img", 0),

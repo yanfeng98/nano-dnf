@@ -62,25 +62,25 @@ WEAPON_PRESETS: dict[str, tuple[str, str, str, str]] = {
         "sswd",
         "0000",
     ),
-    # "katana": starterBlade 生锈的铁剑 (icon katana.img #0: silver curved katana with purple hilt)
+    # "katana": silver curved katana with purple hilt (icon katana.img #0)
     "katana": (
         "assets/slayer-katana.png",
         "sprite_character_swordman_equipment_weapon_katana.NPK",
         "katana",
         "0000",
     ),
-    # "shortsword": rustyBlade 锈蚀短剑 (icon sswd.img #0: rusty brown short sword)
+    # "shortsword": starterBlade 生锈的铁剑 / rustyBlade 锈蚀短剑 (icon sswd.img #0: rusty brown short sword)
     "shortsword": (
         "assets/slayer-shortsword.png",
         "sprite_character_swordman_equipment_weapon_sswd.NPK",
         "sswd",
         "0006",
     ),
-    # "greatsword": ironGreatsword 精炼的铁剑 (Script_70.pvf variation (0,1) matching icon lswd.img #0: warm brown/bronze broad blade)
+    # "greatsword": ironGreatsword 精炼的铁剑 (Script_70.pvf mswd.equ variation (0,1) matching icon lswd.img #0: dark broad blade + olive-green X-guard)
     "greatsword": (
         "assets/slayer-greatsword.png",
-        "sprite_character_swordman_equipment_weapon_lswd.NPK",
-        "lswd",
+        "sprite_character_swordman_equipment_weapon_mswd.NPK",
+        "mswd",
         "0001",
     ),
 }

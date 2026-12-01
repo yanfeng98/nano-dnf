@@ -91,6 +91,9 @@ pub fn create_enemy(
         behavior: spec.behavior.clone(),
         death_style: spec.death_style.clone(),
         bar_color: spec.bar_color.clone(),
+        bomber: spec.bomber,
+        bomb_fuse: 0.0,
+        bomb_triggered: false,
         champion: spec.champion.clone(),
         evasion: scaled_evasion,
         speed: spec.speed,
@@ -973,45 +976,129 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
         state.enemies[enemy_idx].speech_cooldown = 6.0;
     }
 
+    // Yellow self-destructing goblin (`bomberGoblin`, 00005-雷鸣废墟.mp4):
+    // When damaged below 65% HP or close to the player, flashes yellow with `!` warning,
+    // rushes toward the player at 1.45x speed, and detonates on timer expiry or close contact.
+    if state.enemies[enemy_idx].bomber && !state.enemies[enemy_idx].dead {
+        let ex = state.enemies[enemy_idx].x;
+        let ez = state.enemies[enemy_idx].z;
+        let dx_p = state.player.x - ex;
+        let dz_p = state.player.z - ez;
+        if !state.enemies[enemy_idx].bomb_triggered {
+            let low_hp = state.enemies[enemy_idx].hp <= state.enemies[enemy_idx].max_hp * 0.65;
+            let near_p = dx_p.abs() <= 165.0 && dz_p.abs() <= 55.0;
+            if low_hp || near_p {
+                state.enemies[enemy_idx].bomb_triggered = true;
+                state.enemies[enemy_idx].bomb_fuse = 1.65;
+                state.enemies[enemy_idx].attack_timer = 0.0;
+            }
+        }
+        if state.enemies[enemy_idx].bomb_triggered {
+            state.enemies[enemy_idx].bomb_fuse = (state.enemies[enemy_idx].bomb_fuse - DT).max(0.0);
+            let close_detonate = state.enemies[enemy_idx].bomb_fuse < 1.15
+                && dx_p.abs() <= 46.0
+                && dz_p.abs() <= 26.0;
+            if state.enemies[enemy_idx].bomb_fuse <= 0.0 || close_detonate {
+                let dmg = (state.enemies[enemy_idx].damage * 1.4).round().max(1.0);
+                let mut eff = Effect::new("goblinBomb", 0.55);
+                eff.x = ex;
+                eff.y = ARENA_GROUND_Y;
+                eff.z = ez;
+                eff.radius = 92.0;
+                state.effects.push(eff);
+                crate::push_sound(state, "bossSlam", ex, ez);
+                crate::trigger_screen_shake(state, 6.0, 0.22);
+                if !state.player.dead && dx_p.abs() <= 92.0 && dz_p.abs() <= 40.0 {
+                    damage_player(state, dmg, ex);
+                    if !state.player.dead && state.player.on_ground {
+                        state.player.vy = -210.0;
+                        state.player.on_ground = false;
+                    }
+                }
+                // Detonate self cleanly through standard death flow
+                state.enemies[enemy_idx].hp = 0.0;
+                state.enemies[enemy_idx].bomb_fuse = 0.0;
+                state.enemies[enemy_idx].dead = true;
+                state.enemies[enemy_idx].vx = 0.0;
+                state.enemies[enemy_idx].vz = 0.0;
+                return;
+            }
+            // Rush aggressively toward the player while flashing yellow
+            let rush_speed = state.enemies[enemy_idx].speed * 1.45;
+            state.enemies[enemy_idx].facing = if dx_p >= 0.0 { 1 } else { -1 };
+            let dist = (dx_p * dx_p + dz_p * dz_p).sqrt().max(1.0);
+            state.enemies[enemy_idx].vx = (dx_p / dist) * rush_speed;
+            state.enemies[enemy_idx].vz = (dz_p / dist) * rush_speed * 0.6;
+            return;
+        }
+    }
+
     if state.enemies[enemy_idx].kind == "kinolBoss" && state.enemies[enemy_idx].beam_cooldown <= 0.0
     {
         let px = state.player.x;
         let pz = state.player.z;
+        let ex = state.enemies[enemy_idx].x;
+        let ez = state.enemies[enemy_idx].z;
         let dmg = (state.enemies[enemy_idx].damage * 1.35).round().max(1.0) as u32;
         let phase2 = state.enemies[enemy_idx].hp <= state.enemies[enemy_idx].max_hp * 0.5;
-        // 00005-雷鸣废墟.mp4 @ 4:30 / 5:05: dual cyan telegraph rings (triple in phase 2).
-        let bolt_count = if phase2 { 3 } else { 2 };
         let rw = (state.room.as_ref().map(|r| r.width).unwrap_or(ARENA_WIDTH) - 64.0).max(128.0);
-        for b in 0..bolt_count {
-            let offset_x = match b {
-                0 => 0.0,
-                1 => f64::from(state.enemies[enemy_idx].facing) * 62.0,
-                _ => -f64::from(state.enemies[enemy_idx].facing) * 62.0,
-            };
-            let offset_z = match b {
-                0 => 0.0,
-                1 => 14.0,
-                _ => -14.0,
-            };
-            state.fields.push(Field {
-                skill_id: "kinolLightning".to_string(),
-                from: 0.0,
-                x: (px + offset_x).clamp(64.0, rw),
-                y: ARENA_GROUND_Y,
-                z: (pz + offset_z).clamp(8.0, band_depth(state.band_back_y) - 8.0),
-                facing: state.enemies[enemy_idx].facing,
-                clock: -(b as f64) * 0.18,
-                span: 0.85,
-                life: 1.05,
-                tick_at: 0.85,
-                ticks: 0,
-                tier: dmg,
-            });
+        let max_z = (band_depth(state.band_back_y) - 8.0).max(16.0);
+        let dist_x = (px - ex).abs();
+        let use_around = dist_x <= 135.0 || state.enemies[enemy_idx].beam_pulse % 2 == 1;
+        state.enemies[enemy_idx].beam_pulse = state.enemies[enemy_idx].beam_pulse.wrapping_add(1);
+
+        if use_around {
+            // Kinol `AroundLightning`: radial ring of lightning bolts around Kinol
+            let count = if phase2 { 6usize } else { 4usize };
+            let ring_rx = 88.0;
+            let ring_rz = 34.0;
+            for b in 0..count {
+                let angle = (b as f64) * std::f64::consts::TAU / (count as f64);
+                state.fields.push(Field {
+                    skill_id: "kinolLightning".to_string(),
+                    from: 0.0,
+                    x: (ex + angle.cos() * ring_rx).clamp(64.0, rw),
+                    y: ARENA_GROUND_Y,
+                    z: (ez + angle.sin() * ring_rz).clamp(8.0, max_z),
+                    facing: state.enemies[enemy_idx].facing,
+                    clock: 0.0,
+                    span: 0.85,
+                    life: 1.05,
+                    tick_at: 0.85,
+                    ticks: 0,
+                    tier: dmg,
+                });
+            }
+        } else {
+            // Kinol `SerialLightning`: chained tracking bolts stepping toward & past the player
+            let count = if phase2 { 4usize } else { 3usize };
+            let step_dir = if px >= ex { 1.0 } else { -1.0 };
+            for b in 0..count {
+                let frac = (b as f64) / ((count - 1).max(1) as f64);
+                let bx = ex + (px - ex) * (0.45 + 0.65 * frac) + step_dir * (b as f64 * 12.0);
+                let bz = ez + (pz - ez) * (0.5 + 0.5 * frac);
+                state.fields.push(Field {
+                    skill_id: "kinolLightning".to_string(),
+                    from: 0.0,
+                    x: bx.clamp(64.0, rw),
+                    y: ARENA_GROUND_Y,
+                    z: bz.clamp(8.0, max_z),
+                    facing: state.enemies[enemy_idx].facing,
+                    clock: -(b as f64) * 0.22,
+                    span: 0.85,
+                    life: 1.05,
+                    tick_at: 0.85,
+                    ticks: 0,
+                    tier: dmg,
+                });
+            }
         }
-        // Trigger Kinol's raised-blade casting animation with brief cast super armor & callout
-        state.enemies[enemy_idx].attack_kind = "sweep".to_string();
-        state.enemies[enemy_idx].attack_duration = 0.52;
-        state.enemies[enemy_idx].attack_timer = 0.52;
+        // Dedicated "cast" attack kind so animation completes cleanly and super armor never leaks
+        state.enemies[enemy_idx].vx = 0.0;
+        state.enemies[enemy_idx].vz = 0.0;
+        state.enemies[enemy_idx].attack_kind = "cast".to_string();
+        state.enemies[enemy_idx].attack_duration = 0.56;
+        state.enemies[enemy_idx].attack_timer = 0.56;
         state.enemies[enemy_idx].attack_hit_done = true;
         state.enemies[enemy_idx].super_armor = true;
         if state.enemies[enemy_idx].speech_cooldown <= 0.0 {
@@ -1019,16 +1106,42 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
             crate::combat::push_speech_bubble(
                 state,
                 &e_snap,
-                if phase2 {
+                if use_around {
+                    "下贱的东西！杀我同胞要付出代价的！"
+                } else if phase2 {
                     "感受雷暴的怒火吧！"
                 } else {
-                    "尝尝落雷的滋味吧！"
+                    "有人经过这里吗？"
                 },
             );
             state.enemies[enemy_idx].speech_cooldown = 5.5;
         }
         state.enemies[enemy_idx].beam_cooldown =
-            (if phase2 { 2.1 } else { 2.8 }) * state.difficulty.cooldown_mult();
+            (if phase2 { 2.4 } else { 3.1 }) * state.difficulty.cooldown_mult();
+    } else if state.enemies[enemy_idx].kind == "frostGoblinChampion"
+        && state.enemies[enemy_idx].champion.is_some()
+        && state.enemies[enemy_idx].beam_cooldown <= 0.0
+    {
+        // 00005-雷鸣废墟.mp4 @ 2:50: 闪电之冰霜哥布林 summons a single cyan lightning bolt
+        let px = state.player.x;
+        let pz = state.player.z;
+        let dmg = (state.enemies[enemy_idx].damage * 1.25).round().max(1.0) as u32;
+        let rw = (state.room.as_ref().map(|r| r.width).unwrap_or(ARENA_WIDTH) - 64.0).max(128.0);
+        state.fields.push(Field {
+            skill_id: "kinolLightning".to_string(),
+            from: 0.0,
+            x: px.clamp(64.0, rw),
+            y: ARENA_GROUND_Y,
+            z: pz.clamp(8.0, band_depth(state.band_back_y) - 8.0),
+            facing: state.enemies[enemy_idx].facing,
+            clock: 0.0,
+            span: 0.90,
+            life: 1.10,
+            tick_at: 0.90,
+            ticks: 0,
+            tier: dmg,
+        });
+        state.enemies[enemy_idx].beam_cooldown = 4.2 * state.difficulty.cooldown_mult();
     }
 
     let row_gap = state.player.z - state.enemies[enemy_idx].z;
@@ -1354,6 +1467,17 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
         return;
     }
 
+    if kind == "cast" {
+        state.enemies[enemy_idx].vx = 0.0;
+        state.enemies[enemy_idx].vz = 0.0;
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer <= 0.0 {
+            state.enemies[enemy_idx].super_armor = false;
+        }
+        return;
+    }
+
     if kind == "sweep" {
         let Some(sweep) = state.enemies[enemy_idx].sweep.clone() else {
             state.enemies[enemy_idx].attack_timer = 0.0;
@@ -1398,6 +1522,10 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
                         <= slam.radius
                 {
                     damage_player(state, slam.damage, e_snap.x);
+                    // Tau Beast roar/slam inflicts brief stun (authentic `taubeast.mob` Roar)
+                    if e_snap.kind == "boss" && !state.player.dead {
+                        state.player.stun_timer = state.player.stun_timer.max(1.1);
+                    }
                 }
                 state.enemies[enemy_idx].slam_cooldown = slam.cooldown;
                 state.enemies[enemy_idx].attack_cooldown =
@@ -1408,10 +1536,24 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
             if in_reach_of(state.player.z, e.z, DEPTH_REACH_MELEE)
                 && body_gap(e.x, e.width, state.player.x, state.player.width) <= e.attack_range
             {
-                let (dmg, ex, is_frost) = (e.damage, e.x, e.kind == "goblinBlue");
+                let (dmg, ex, is_frost, is_kurogaru) = (
+                    e.damage,
+                    e.x,
+                    matches!(
+                        e.kind.as_str(),
+                        "goblinBlue" | "frostGoblin" | "frostGoblinChampion"
+                    ),
+                    e.kind == "lugaruBoss",
+                );
                 let dealt = damage_player(state, dmg, ex);
                 if dealt > 0 && is_frost {
                     crate::combat::try_freeze_player(state);
+                }
+                if dealt > 0 && is_kurogaru && !state.player.dead {
+                    // Authentic `kurogaru.mob` curse bite/swipe (35% chance, 3.0s movement slow)
+                    if crate::next_random(state) < 0.35 {
+                        state.player.curse_timer = state.player.curse_timer.max(3.0);
+                    }
                 }
             }
             state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;

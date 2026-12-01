@@ -44,12 +44,12 @@ pub fn scatter_hash(seed: u32, index: usize) -> f64 {
 pub fn monster_gib_row(enemy_type: &str) -> u32 {
     match enemy_type {
         "goblinRed" | "cursedRed" => 1,
-        "goblinBlue" => 2,
-        "elite" | "throwerElite" | "deepElite" => 3,
+        "goblinBlue" | "frostGoblin" | "frostGoblinChampion" => 2,
+        "elite" | "throwerElite" | "deepElite" | "kinolBoss" => 3,
         "caster" | "burningThrower" => 4,
-        "cat" => 5,
+        "cat" | "sirogaru" => 5,
         "lugaruBoss" | "deepBoss" => 6,
-        "brute" | "boss" => 7,
+        "brute" | "boss" | "tauVanguard" => 7,
         _ => 0,
     }
 }
@@ -95,6 +95,23 @@ fn scene_piece_rect(state: &State, piece: &str) -> Option<[u32; 4]> {
         }
     }
     rect_at(&["SCENE", "pieces", piece])
+}
+
+fn combat_vfx_rect(group: &str, frame_idx: usize) -> Option<[u32; 4]> {
+    let arr = RENDER_TABLES.get("COMBAT_VFX")?.get(group)?.as_array()?;
+    if arr.is_empty() {
+        return None;
+    }
+    let r = arr[frame_idx % arr.len()].as_array()?;
+    if r.len() < 4 {
+        return None;
+    }
+    Some([
+        r[0].as_u64()? as u32,
+        r[1].as_u64()? as u32,
+        r[2].as_u64()? as u32,
+        r[3].as_u64()? as u32,
+    ])
 }
 
 pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
@@ -181,7 +198,48 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 );
             }
         }
-        if let Some([sx, sy, sw, sh]) = scene_piece_rect(state, "tile0") {
+        if state.stage_id == "sunderland" {
+            // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
+            // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
+            const TILE_PATTERNS: [[&str; 6]; 4] = [
+                ["tile0", "tile2", "tile3", "tile0", "tile2", "tile1"],
+                ["tile3", "tile0", "tile0", "tile0", "tile2", "tile1"],
+                ["tile0", "tile0", "tile2", "tile1", "tile3", "tile0"],
+                ["tile2", "tile3", "tile0", "tile2", "tile3", "tile1"],
+            ];
+            let pat = &TILE_PATTERNS[state.cell % TILE_PATTERNS.len()];
+            let tile_scale = NATIVE_SCALE as f32;
+            let mut x = 0.0f32;
+            let mut idx = 0usize;
+            while x < rw {
+                let piece = pat[idx % pat.len()];
+                let rect =
+                    scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
+                if let Some([sx, sy, sw, sh]) = rect {
+                    let dw = sw as f32 * tile_scale;
+                    let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32 * tile_scale);
+                    c.draw_image(
+                        sheet, sx, sy, sw, sh, x, back_y, dw, ground_h, false, 1.0, 0.0,
+                    );
+                    x += dw;
+                } else {
+                    break;
+                }
+                idx += 1;
+            }
+            // Native client ground mist (`sprite/map/fog.img`, from `../CommonAnimation/fog.ani`).
+            if let Some([fx, fy, fw, fh]) = scene_piece_rect(state, "fog") {
+                let dw = fw as f32 * tile_scale;
+                let dh = fh as f32 * tile_scale;
+                let drift = ((state.time * 14.0) as f32).rem_euclid(dw);
+                let fog_y = back_y - dh * 0.24;
+                let mut x = -drift;
+                while x < rw + dw {
+                    c.draw_image(sheet, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.42, 0.0);
+                    x += dw;
+                }
+            }
+        } else if let Some([sx, sy, sw, sh]) = scene_piece_rect(state, "tile0") {
             let mut x = 0.0f32;
             let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32);
             while x < rw {
@@ -467,6 +525,97 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
 
+        let is_boss_door = state.dungeon.as_ref().is_some_and(|d| {
+            let (dc, dr): (i32, i32) = match dir {
+                "W" => (-1, 0),
+                "E" => (1, 0),
+                "N" => (0, -1),
+                "S" => (0, 1),
+                _ => (0, 0),
+            };
+            let target = d.cells.iter().position(|c| {
+                c.col as i32 == cell.col as i32 + dc && c.row as i32 == cell.row as i32 + dr
+            });
+            target == Some(d.boss) || state.cell == d.boss
+        });
+        let variant = match (state.stage_id.as_str(), is_boss_door) {
+            ("sunderland", true) => "set03_boss",
+            ("sunderland", false) => "set03_normal",
+            (_, true) => "set02_boss",
+            (_, false) => "set02_normal",
+        };
+
+        if let (Some(sh), Some(dir_table)) = (
+            sprites.get("granflorisGates"),
+            RENDER_TABLES
+                .get("GRANFLORIS_GATES")
+                .and_then(|g| g.get(variant))
+                .and_then(|v| v.get(dir)),
+        ) {
+            let bdepth = band_depth(state.band_back_y);
+            let (gx, gz) = match dir {
+                "W" => (36.0, bdepth * 0.42),
+                "E" => (room_width(state) - 10.0, bdepth * 0.42),
+                "N" => (core_rs::door_x(state, cell, "N"), bdepth * 0.94),
+                _ => (core_rs::door_x(state, cell, "S"), 2.0),
+            };
+            if let Some(v) = dir_table.get("under") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+                }
+            }
+            if let Some(v) = dir_table.get("frame") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+                }
+            }
+            let opened_at = state.room.as_ref().and_then(|r| r.native_gate_opened_at);
+            let leaf_alpha = if !cell.cleared {
+                1.0f32
+            } else if let Some(t0) = opened_at {
+                (1.0 - (state.time - t0) / 0.5).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            };
+            if leaf_alpha > 0.0 {
+                if let Some(v) = dir_table.get("door") {
+                    if let Some((r, o)) = parse_gate_part(v) {
+                        draw_native_gate_part(c, sh, gx, gz, r, o, leaf_alpha);
+                    }
+                }
+            }
+            if open && cell.cleared {
+                if let Some(v) = dir_table.get("light") {
+                    if let Some((r, o)) = parse_gate_part(v) {
+                        let pulse = (0.62 + 0.2 * (0.5 + 0.5 * (state.time * 3.2).sin())) as f32;
+                        let scale = NATIVE_SCALE as f32;
+                        let dx = gx as f32 + o[0] as f32 * scale;
+                        let dy = floor_y(gz) + o[1] as f32 * scale;
+                        c.draw_image_additive(
+                            sh,
+                            r[0] as u32,
+                            r[1] as u32,
+                            r[2] as u32,
+                            r[3] as u32,
+                            dx,
+                            dy,
+                            r[2] as f32 * scale,
+                            r[3] as f32 * scale,
+                            false,
+                            pulse,
+                            0.0,
+                        );
+                    }
+                }
+            }
+            if let Some(v) = dir_table.get("over") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+                }
+            }
+            continue;
+        }
+
         let (spot_x, spot_bottom) = match dir {
             "E" => (room_width(state) as f32 - 34.0, ARENA_GROUND_Y as f32 + 4.0),
             "W" => (34.0, ARENA_GROUND_Y as f32 + 4.0),
@@ -555,7 +704,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     let y = floor_y(prop.z);
     let sheet_key = scene_sheet_key(state);
 
-    if prop.piece == "pillar"
+    if (prop.piece == "pillar" && state.stage_id != "sunderland")
         || prop.piece == "pillarPale"
         || prop.piece == "pillarDecor"
         || prop.piece == "pillarDamagedDecor"
@@ -708,6 +857,20 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
             } else {
                 0.0
             };
+            let is_tall_tree = matches!(
+                prop.piece.as_str(),
+                "trunkTall"
+                    | "trunkBent"
+                    | "trunkMossy"
+                    | "treeLeafy"
+                    | "appleTree"
+                    | "treeDead"
+                    | "treeDeadTall"
+            );
+            let occludes_player = is_tall_tree
+                && prop.z < state.player.z
+                && (state.player.x as f32 - x).abs() < w * 0.48;
+            let prop_alpha = if occludes_player { 0.50 } else { 1.0 };
             c.draw_image(
                 sh,
                 sx,
@@ -719,7 +882,7 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
                 w,
                 h,
                 false,
-                1.0,
+                prop_alpha,
                 0.0,
             );
             return;
@@ -1140,6 +1303,63 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             Some(Rgba::new(12, 28, 56, 240)),
         );
     }
+
+    if p.stun_timer > 0.0 {
+        if let Some(cv) = sprites.get("combatVfx") {
+            let fi = ((state.time * 8.0) as usize) % 4;
+            if let Some([sx, sy, sw, sh]) = combat_vfx_rect("stun", fi) {
+                let dw = sw as f32 * 0.72;
+                let dh = sh as f32 * 0.72;
+                c.draw_image(
+                    cv,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    px - dw * 0.5,
+                    py - 98.0 - dh * 0.5,
+                    dw,
+                    dh,
+                    false,
+                    0.95,
+                    0.0,
+                );
+            }
+        }
+        c.fill_text(
+            "眩晕",
+            px,
+            py - 116.0,
+            12.0,
+            Rgba::new(255, 232, 120, 255),
+            TextAlign::Center,
+            Some(Rgba::new(24, 16, 8, 240)),
+        );
+    }
+
+    if p.curse_timer > 0.0 {
+        if let Some(cv) = sprites.get("combatVfx") {
+            if let Some([sx, sy, sw, sh]) = combat_vfx_rect("curse", 0) {
+                let pulse = (0.58 + 0.25 * (state.time * 6.0).sin()) as f32;
+                let dw = sw as f32 * 0.65;
+                let dh = sh as f32 * 0.65;
+                c.draw_image_additive(
+                    cv,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    px - dw * 0.5,
+                    py - dh * 0.62,
+                    dw,
+                    dh,
+                    false,
+                    pulse,
+                    0.0,
+                );
+            }
+        }
+    }
 }
 
 pub fn player_overhead_label(p: &Player) -> String {
@@ -1514,7 +1734,7 @@ fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
         "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
-        "cat" | "lugaruBoss" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
+        "cat" | "lugaruBoss" | "sirogaru" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
     if enemy.dead || enemy.knockdown > 0.0 {
@@ -1677,7 +1897,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     draw_champion_aura(c, state, enemy, sprites, true);
 
     let custom_sheet = match enemy.kind.as_str() {
-        "grunt" => sprites.get("goblinReference").map(|sh| (sh, 0u32, 76.0f32)),
+        "grunt" | "bomberGoblin" => sprites.get("goblinReference").map(|sh| (sh, 0u32, 76.0f32)),
         "caster" | "burningThrower" => sprites.get("casterReference").map(|sh| (sh, 0u32, 80.0f32)),
         "throwerElite" => sprites
             .get("throwerReference")
@@ -1688,9 +1908,12 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
         "tauVanguard" => sprites
             .get("sunderlandMonsters")
             .map(|sh| (sh, 1u32, 164.0f32)),
-        "frostGoblinChampion" => sprites
+        "frostGoblin" | "frostGoblinChampion" => sprites
             .get("sunderlandMonsters")
             .map(|sh| (sh, 2u32, 76.0f32)),
+        "sirogaru" => sprites
+            .get("sunderlandMonsters")
+            .map(|sh| (sh, 3u32, 74.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -1782,6 +2005,47 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
                     flash_alpha,
                 );
             }
+            // Yellow self-destructing goblin flash + native `!` exclamation icon (00005-雷鸣废墟.mp4)
+            if !enemy.dead && enemy.bomb_fuse > 0.0 {
+                let blink_hz = if enemy.bomb_fuse < 0.6 { 26.0 } else { 14.0 };
+                let pulse = ((state.time * blink_hz).sin() * 0.5 + 0.5) as f32;
+                let glow_a = 0.45 + pulse * 0.45;
+                c.draw_image_tinted(
+                    sh,
+                    sx,
+                    sy,
+                    cell_w,
+                    cell_h,
+                    draw_x,
+                    draw_y,
+                    dw,
+                    dh,
+                    flip,
+                    glow_a,
+                    [255, 224, 52],
+                );
+                if let Some(cv) = sprites.get("combatVfx") {
+                    let fi = ((state.time * 9.0) as usize) % 3;
+                    if let Some([esx, esy, esw, esh]) = combat_vfx_rect("exclamation", fi) {
+                        let ew = esw as f32 * 0.85;
+                        let eh = esh as f32 * 0.85;
+                        c.draw_image(
+                            cv,
+                            esx,
+                            esy,
+                            esw,
+                            esh,
+                            ex - ew * 0.5,
+                            ey - h - eh - 6.0,
+                            ew,
+                            eh,
+                            false,
+                            0.96,
+                            0.0,
+                        );
+                    }
+                }
+            }
         }
         true
     } else {
@@ -1791,7 +2055,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     if !drawn {
         let body_col = match enemy.kind.as_str() {
             "goblinRed" | "cursedRed" | "burningThrower" => Rgba::new(196, 68, 56, 255),
-            "goblinBlue" => Rgba::new(68, 126, 206, 255),
+            "goblinBlue" | "frostGoblin" | "frostGoblinChampion" => Rgba::new(68, 126, 206, 255),
             "boss" | "lugaruBoss" => Rgba::new(146, 54, 46, 255),
             _ => Rgba::new(82, 164, 88, 255),
         };
@@ -1859,7 +2123,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     }
 }
 
-const DECAL_PIECES: [&str; 9] = [
+const DECAL_PIECES: [&str; 12] = [
     "grassFlower",
     "sprout",
     "flower",
@@ -1869,6 +2133,9 @@ const DECAL_PIECES: [&str; 9] = [
     "leavesBroad",
     "leavesDense",
     "pebble",
+    "swampLarge",
+    "swampMedium",
+    "swampSmall",
 ];
 
 pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
@@ -2036,34 +2303,48 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 let fx = f.x as f32;
                 let fy = floor_y(f.z);
                 if f.skill_id == "kinolLightning" {
-                    // Authentic 00005-雷鸣废墟.mp4 @ 4:30: crisp electric cyan-white ground rings
+                    // Authentic native `thunderstrike/magic.img` ground lightning circle
                     let pulse = ((f.clock * 16.0).sin() * 0.5 + 0.5) as f32;
                     let prog = (f.clock / f.span.max(0.01)).clamp(0.0, 1.0) as f32;
-                    let r_x = 24.0 + prog * 14.0;
-                    let r_y = 9.5 + prog * 5.5;
-                    c.fill_ellipse(
-                        fx,
-                        fy,
-                        r_x,
-                        r_y,
-                        Rgba::new(72, 200, 255, (38.0 + pulse * 48.0) as u8),
-                    );
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        r_x,
-                        r_y,
-                        Rgba::new(150, 238, 255, (185.0 + pulse * 65.0) as u8),
-                        2.0,
-                    );
-                    c.stroke_ellipse(
-                        fx,
-                        fy,
-                        r_x * 0.62,
-                        r_y * 0.62,
-                        Rgba::new(235, 252, 255, (195.0 + pulse * 60.0) as u8),
-                        1.4,
-                    );
+                    if let (Some(cv), Some([sx, sy, sw, sh])) =
+                        (sprites.get("combatVfx"), combat_vfx_rect("thunderMagic", 0))
+                    {
+                        let scale = 0.42 + prog * 0.14;
+                        let dw = sw as f32 * scale;
+                        let dh = sh as f32 * scale * 0.44;
+                        c.draw_image_additive(
+                            cv,
+                            sx,
+                            sy,
+                            sw,
+                            sh,
+                            fx - dw * 0.5,
+                            fy - dh * 0.5,
+                            dw,
+                            dh,
+                            false,
+                            (0.65 + pulse * 0.35).clamp(0.0, 1.0),
+                            0.0,
+                        );
+                    } else {
+                        let r_x = 24.0 + prog * 14.0;
+                        let r_y = 9.5 + prog * 5.5;
+                        c.fill_ellipse(
+                            fx,
+                            fy,
+                            r_x,
+                            r_y,
+                            Rgba::new(72, 200, 255, (38.0 + pulse * 48.0) as u8),
+                        );
+                        c.stroke_ellipse(
+                            fx,
+                            fy,
+                            r_x,
+                            r_y,
+                            Rgba::new(150, 238, 255, (185.0 + pulse * 65.0) as u8),
+                            2.0,
+                        );
+                    }
                 } else if f.skill_id == "kazan" {
                     let pulse = ((f.clock * 5.0).sin() * 0.5 + 0.5) as f32;
                     let fade = if f.life - f.clock < 1.0 {
@@ -2736,8 +3017,40 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 }
 
-pub fn draw_foreground(_c: &mut Canvas<'_>, _state: &State, _sprites: &SpriteStore) {
-    // Removed giant blocking `deepRoom24Foreground` tree wall: reference V2 @ 35s has clear combat visibility.
+pub fn draw_foreground(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
+    // 00005-雷鸣废墟.mp4: Set 03 subtle upper ground mist (`fog.img` `[close]` `[upper]`)
+    // and bottom-edge foreground bushes (`granflorisbush03`).
+    if state.stage_id == "sunderland" {
+        let rw = room_width(state) as f32;
+        if let (Some(sh), Some([fx, fy, fw, fh])) = (
+            sprites.get("sunderlandScene"),
+            scene_piece_rect(state, "fog"),
+        ) {
+            let scale = NATIVE_SCALE as f32;
+            let dw = fw as f32 * scale;
+            let dh = fh as f32 * scale;
+            let drift = ((state.time * 22.0) as f32).rem_euclid(dw);
+            let fog_y = state.band_visual_back_y.unwrap_or(state.band_back_y) as f32 + 12.0;
+            let mut x = -drift;
+            while x < rw + dw {
+                c.draw_image(sh, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.22, 0.0);
+                x += dw;
+            }
+        }
+        if let (Some(sh), Some([sx, sy, sw, sh_h])) = (
+            sprites.get("sunderlandScene"),
+            scene_piece_rect(state, "fgBush"),
+        ) {
+            let w = sw as f32 * 0.72;
+            let h = sh_h as f32 * 0.72;
+            let y = ARENA_HEIGHT as f32 - 38.0;
+            let mut x = 60.0 + ((state.cell as f32 * 73.0) % 140.0);
+            while x < rw - 80.0 {
+                c.draw_image(sh, sx, sy, sw, sh_h, x - w * 0.5, y, w, h, false, 0.92, 0.0);
+                x += 340.0;
+            }
+        }
+    }
 }
 
 pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: &SpriteStore) {
@@ -2747,27 +3060,59 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         1.0
     };
     match effect.kind.as_str() {
+        "goblinBomb" => {
+            let x = effect.x as f32;
+            let ground_y = floor_y(effect.z);
+            let age = (1.0 - alpha).clamp(0.0, 0.999);
+            if let Some(cv) = sprites.get("combatVfx") {
+                let fi = ((age * 8.0) as usize).min(7);
+                if let Some([sx, sy, sw, sh]) = combat_vfx_rect("blast", fi) {
+                    let scale = 0.85f32;
+                    let dw = sw as f32 * scale;
+                    let dh = sh as f32 * scale;
+                    c.draw_image_additive(
+                        cv,
+                        sx,
+                        sy,
+                        sw,
+                        sh,
+                        x - dw * 0.5,
+                        ground_y - dh * 0.72,
+                        dw,
+                        dh,
+                        false,
+                        (0.35 + alpha * 0.65).clamp(0.0, 1.0),
+                        0.0,
+                    );
+                }
+            }
+        }
         "lightningBolt" => {
             let x = effect.x as f32;
             let ground_y = floor_y(effect.z);
             let flash = alpha;
-            let ring_rx = 44.0 * (1.2 - 0.3 * flash);
-            let ring_ry = 16.0 * (1.2 - 0.3 * flash);
-            c.fill_ellipse(
-                x,
-                ground_y,
-                ring_rx,
-                ring_ry,
-                Rgba::new(130, 220, 255, (195.0 * flash) as u8),
-            );
-            c.stroke_ellipse(
-                x,
-                ground_y,
-                ring_rx * 1.12,
-                ring_ry * 1.12,
-                Rgba::new(225, 248, 255, (235.0 * flash) as u8),
-                2.2,
-            );
+            if let Some(cv) = sprites.get("combatVfx") {
+                let age = (1.0 - alpha).clamp(0.0, 0.999);
+                let fi = ((age * 3.0) as usize).min(2);
+                if let Some([sx, sy, sw, sh]) = combat_vfx_rect("thunderWave", fi) {
+                    let dw = sw as f32 * 0.58;
+                    let dh = sh as f32 * 0.30;
+                    c.draw_image_additive(
+                        cv,
+                        sx,
+                        sy,
+                        sw,
+                        sh,
+                        x - dw * 0.5,
+                        ground_y - dh * 0.5,
+                        dw,
+                        dh,
+                        false,
+                        (0.4 + 0.6 * flash).clamp(0.0, 1.0),
+                        0.0,
+                    );
+                }
+            }
             if let Some(vfx) = sprites.get("sunderlandVfx") {
                 const CELL: u32 = 256;
                 let age = (1.0 - alpha).clamp(0.0, 0.999);
@@ -5063,8 +5408,8 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     match zone {
         // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔
         TownZone::WestBridge => (164.0 + ratio * 42.0, 308.0),
-        // 赛丽亚的房间: Seria's Gate alcove directly north of 赫顿玛尔 main street
-        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 275.0),
+        // 赛丽亚的房间: Seria's Gate alcove directly north of 赫顿玛尔小巷 archway
+        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 226.0),
         // 赫顿玛尔小巷: upper Hendon Myre alley (奥兰 / 辛达 / G.S.D)
         TownZone::Alley => (268.0 + ratio * 92.0, 248.0),
         // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue
@@ -5073,6 +5418,20 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
         TownZone::WestCoast => (440.0 + ratio * 176.0, 278.0),
         // 魔导师公会 / 海岸三番街北分支 (莎兰)
         TownZone::WestCoastNorth => (476.0 + ratio * 130.0, 202.0),
+    }
+}
+
+fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
+    match npc_id {
+        "seria" => Some(0),
+        "oran" => Some(1),
+        "sinda" => Some(2),
+        "gsd" => Some(3),
+        "firepot" => Some(4),
+        "kanna" => Some(5),
+        "fengzhen" => Some(6),
+        "sharan" => Some(7),
+        _ => None,
     }
 }
 
@@ -5109,45 +5468,54 @@ pub fn draw_town_map_overlay(
             0.0,
         );
 
-        // 2. Native 15x15 NPC head icons for open zones (packed in townmap.png y=600..660)
+        // 2. Native 15x15 NPC head icons dynamically projected from actual town NPC coordinates
+        // (packed in townmap.png y=600..660; matches player blue marker X when standing at each NPC)
         if tm.height() >= 620 {
-            // (icon_slot_index, native_x, native_y) aligned directly above each open road
-            const OPEN_NPC_MARKERS: [(u32, f32, f32); 8] = [
-                (0, 306.0, 267.0), // 赛丽亚 (SeriaRoom)
-                (1, 282.0, 232.0), // 奥兰 (Alley)
-                (2, 320.0, 232.0), // 辛达 (Alley)
-                (3, 344.0, 232.0), // G.S.D (Alley)
-                (4, 252.0, 290.0), // 火罐 (Plaza)
-                (5, 326.0, 290.0), // 卡妮娜 (Plaza)
-                (6, 376.0, 290.0), // 风振 (Plaza)
-                (7, 568.0, 184.0), // 莎兰 (WestCoastNorth / 海岸三番街)
+            const OPEN_ZONES: [TownZone; 6] = [
+                TownZone::SeriaRoom,
+                TownZone::Alley,
+                TownZone::Plaza,
+                TownZone::WestBridge,
+                TownZone::WestCoast,
+                TownZone::WestCoastNorth,
             ];
             let icon_w = 15.0 / s;
             let icon_h = 15.0 / s;
-            for (slot, nx, ny) in OPEN_NPC_MARKERS {
-                let ix = nx_to_vx(nx - 7.5);
-                let iy = ny_to_vy(ny - 7.5);
-                c.fill_rect(
-                    ix - 1.0 / s,
-                    iy - 1.0 / s,
-                    icon_w + 2.0 / s,
-                    icon_h + 2.0 / s,
-                    Rgba::new(22, 16, 10, 235),
-                );
-                c.draw_image(
-                    tm,
-                    100 + slot * 20,
-                    600,
-                    15,
-                    15,
-                    ix,
-                    iy,
-                    icon_w,
-                    icon_h,
-                    false,
-                    1.0,
-                    0.0,
-                );
+            for zone in OPEN_ZONES {
+                let y_offset = match zone {
+                    TownZone::SeriaRoom => -10.0,
+                    TownZone::Alley => 14.0,
+                    _ => -16.0,
+                };
+                for npc in core_rs::town::town_npcs_for_zone(zone) {
+                    let Some(slot) = town_map_npc_icon_slot(npc.id) else {
+                        continue;
+                    };
+                    let (nx, ny) = town_map_marker_native_pos(zone, npc.x);
+                    let ix = nx_to_vx(nx - 7.5);
+                    let iy = ny_to_vy(ny + y_offset - 7.5);
+                    c.fill_rect(
+                        ix - 1.0 / s,
+                        iy - 1.0 / s,
+                        icon_w + 2.0 / s,
+                        icon_h + 2.0 / s,
+                        Rgba::new(22, 16, 10, 235),
+                    );
+                    c.draw_image(
+                        tm,
+                        100 + slot * 20,
+                        600,
+                        15,
+                        15,
+                        ix,
+                        iy,
+                        icon_w,
+                        icon_h,
+                        false,
+                        1.0,
+                        0.0,
+                    );
+                }
             }
         }
 

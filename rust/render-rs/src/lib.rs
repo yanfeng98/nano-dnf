@@ -1883,7 +1883,7 @@ mod tests {
         let mut state = create_state(&CreateStateOptions {
             seed: Some(7),
             stage: Some("sunderland"),
-            cell: Some(5),
+            cell: Some(10),
             reference_profile: true,
             ..Default::default()
         });
@@ -2319,5 +2319,95 @@ mod tests {
             hit_test_progress_panel(ProgressPanelKind::Mail, &progress, 574.0, 433.0),
             Some(PanelAction::Close)
         );
+    }
+
+    #[test]
+    fn test_sunderland_6_rooms_visual_alignment() {
+        let mut fonts = [
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok())
+        .map(|b| GlyphCache::new(Some(&b)))
+        .unwrap_or_else(|| GlyphCache::new(None));
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&repo_root);
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let dump = std::env::var("NANO_DUMP_SUNDERLAND").ok().as_deref() == Some("1");
+        if dump {
+            let _ = std::fs::create_dir_all("/tmp/sunderland-rust-rooms");
+        }
+        // 6 main-route cells: (0,0)=0, (1,0)=1, (2,0)=2, (2,1)=6, (3,1)=7, (3,2)=10
+        let rooms: [(usize, f64, f64); 6] = [
+            (0, 260.0, 120.0),
+            (1, 220.0, 60.0),
+            (2, 260.0, 80.0),
+            (6, 520.0, 320.0),
+            (7, 360.0, 180.0),
+            (10, 480.0, 280.0),
+        ];
+        for (idx, (cell, px, cam)) in rooms.into_iter().enumerate() {
+            let mut state = create_state(&CreateStateOptions {
+                seed: Some(7),
+                stage: Some("sunderland"),
+                cell: Some(cell),
+                reference_profile: true,
+                ..Default::default()
+            });
+            state.transition = 0.0;
+            state.intro_t = None;
+            state.player.x = px;
+            state.camera_x = cam;
+            if !state.enemies.is_empty() {
+                core_rs::combat::set_target(&mut state, 0);
+            }
+            assert!(
+                !state.props.is_empty(),
+                "sunderland room {idx} (cell {cell}) must have PVF props"
+            );
+            assert!(
+                !state.enemies.is_empty(),
+                "sunderland room {idx} (cell {cell}) must have enemies"
+            );
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, &mut fonts);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: &state,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: "sunderland",
+                    map_mode: MapMode::Radar,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, &sprites, &frame);
+            }
+            if dump {
+                let path = format!("/tmp/sunderland-rust-rooms/room_{idx}.png");
+                pix.save_png(&path).expect("save room png");
+            }
+        }
     }
 }

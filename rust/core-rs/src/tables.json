@@ -1009,15 +1009,6 @@
         "recovery": 0.4,
         "cooldown": 3.2,
         "range": 48
-      },
-      "beam": {
-        "hpRatio": 0.35,
-        "windup": 0.6,
-        "duration": 1.2,
-        "damage": 14,
-        "cooldown": 20,
-        "beams": 5,
-        "range": 720
       }
     },
     "deepElite": {
@@ -1137,6 +1128,24 @@
         "cooldownScale": 0.75,
         "windupScale": 0.85
       }
+    },
+    "bomberGoblin": {
+      "label": "自爆哥布林",
+      "race": "人型",
+      "level": 4,
+      "behavior": "melee",
+      "maxHp": 32,
+      "xp": 10,
+      "width": 33,
+      "height": 53,
+      "speed": 96,
+      "damage": 11,
+      "attackRange": 14,
+      "attackWindup": 0.28,
+      "attackDuration": 0.5,
+      "attackCooldown": 1.05,
+      "knockbackX": 150,
+      "bomber": true
     }
   },
   "STAGES": {
@@ -5874,11 +5883,6 @@
               "z": 66
             },
             {
-              "piece": "trunkMossy",
-              "x": 860,
-              "z": 118
-            },
-            {
               "piece": "wallStone",
               "x": 970,
               "z": 106
@@ -5954,7 +5958,7 @@
           "width": 1120,
           "enemies": [
             {
-              "type": "grunt",
+              "type": "bomberGoblin",
               "x": 480,
               "z": 62
             },
@@ -5969,7 +5973,7 @@
               "z": 42
             },
             {
-              "type": "grunt",
+              "type": "bomberGoblin",
               "x": 810,
               "z": 76
             },
@@ -5999,16 +6003,6 @@
               "piece": "trunkMossy",
               "x": 540,
               "z": 118
-            },
-            {
-              "piece": "snagShort",
-              "x": 650,
-              "z": 56
-            },
-            {
-              "piece": "appleTree",
-              "x": 790,
-              "z": 114
             },
             {
               "piece": "barrel",
@@ -6081,7 +6075,7 @@
               "z": 72
             },
             {
-              "type": "coward",
+              "type": "bomberGoblin",
               "x": 590,
               "z": 40
             },
@@ -6250,11 +6244,6 @@
               "z": 116
             },
             {
-              "piece": "appleTree",
-              "x": 930,
-              "z": 110
-            },
-            {
               "piece": "pillar",
               "x": 970,
               "z": 48
@@ -6340,7 +6329,7 @@
               "z": 86
             },
             {
-              "type": "coward",
+              "type": "bomberGoblin",
               "x": 960,
               "z": 38
             }
@@ -6357,11 +6346,6 @@
               "z": 118
             },
             {
-              "piece": "trunkMossy",
-              "x": 710,
-              "z": 118
-            },
-            {
               "piece": "wallStone",
               "x": 595,
               "z": 72
@@ -6370,11 +6354,6 @@
               "piece": "pillar",
               "x": 865,
               "z": 44
-            },
-            {
-              "piece": "appleTree",
-              "x": 970,
-              "z": 112
             },
             {
               "piece": "fgBush",
@@ -6514,16 +6493,6 @@
               "z": 34
             },
             {
-              "piece": "treeLeafy",
-              "x": 640,
-              "z": 114
-            },
-            {
-              "piece": "trunkMossy",
-              "x": 790,
-              "z": 118
-            },
-            {
               "piece": "pillar",
               "x": 720,
               "z": 82
@@ -6532,11 +6501,6 @@
               "piece": "rockFlat",
               "x": 980,
               "z": 96
-            },
-            {
-              "piece": "firSmall",
-              "x": 290,
-              "z": 104
             },
             {
               "piece": "fgBush",
@@ -6609,7 +6573,8 @@
             }
           ]
         }
-      ]
+      ],
+      "propsAreMeasured": false
     },
     "mirkwoodfrost": {
       "id": "mirkwoodfrost",

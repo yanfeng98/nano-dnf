@@ -137,6 +137,8 @@ pub struct GameSession {
     pub town: TownMotion,
     pub town_time: f64,
     held_keys: HashSet<SessionKey>,
+    pending_tap_left: u8,
+    pending_tap_right: u8,
     seen_hints: HashSet<String>,
     pub active_hint: Option<(String, f64)>,
     recorded_finish: bool,
@@ -191,6 +193,8 @@ impl GameSession {
             town: TownMotion::enter_seria_room(),
             town_time: 0.0,
             held_keys: HashSet::new(),
+            pending_tap_left: 0,
+            pending_tap_right: 0,
             seen_hints: HashSet::new(),
             active_hint: None,
             recorded_finish: false,
@@ -632,7 +636,18 @@ impl GameSession {
     pub fn on_key(&mut self, key: SessionKey, pressed: bool) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
         if pressed {
-            self.held_keys.insert(key);
+            let newly_pressed = self.held_keys.insert(key);
+            if newly_pressed && self.mode == ScreenMode::Playing {
+                match key {
+                    SessionKey::ArrowLeft => {
+                        self.pending_tap_left = self.pending_tap_left.saturating_add(1);
+                    }
+                    SessionKey::ArrowRight => {
+                        self.pending_tap_right = self.pending_tap_right.saturating_add(1);
+                    }
+                    _ => {}
+                }
+            }
         } else {
             self.held_keys.remove(&key);
             return effects;
@@ -866,7 +881,9 @@ impl GameSession {
                 )));
                 if !self.paused && !self.show_help && !self.loadout_open {
                     self.cmd_upslash_timer = (self.cmd_upslash_timer - dt).max(0.0);
-                    let inp = self.current_input();
+                    let mut inp = self.current_input();
+                    inp.tap_left = std::mem::take(&mut self.pending_tap_left);
+                    inp.tap_right = std::mem::take(&mut self.pending_tap_right);
                     step_core(&mut self.state, &inp, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
                     if self.sfx_enabled && !sounds.is_empty() {
@@ -1610,6 +1627,7 @@ impl GameSession {
                 || self.held_keys.contains(&SessionKey::Space),
             attack: self.held_keys.contains(&SessionKey::KeyX),
             skills: [false; 20],
+            ..Input::default()
         };
         let slot_keys = [
             SessionKey::KeyA,
@@ -2193,7 +2211,7 @@ mod tests {
             seed: Some(11),
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
-            cell: Some(5),
+            cell: Some(10),
             ..Default::default()
         });
 
@@ -2219,7 +2237,11 @@ mod tests {
                 .enemies
                 .iter()
                 .any(|e| e.kind == "throwerElite")
-                && session.state.enemies.iter().any(|e| e.kind == "goblinBlue")
+                && session
+                    .state
+                    .enemies
+                    .iter()
+                    .any(|e| e.kind == "frostGoblin" || e.kind == "goblinBlue")
                 && session.state.enemies.iter().any(|e| e.kind == "coward"),
             "sunderland boss room must spawn calibrated goblin lineup"
         );

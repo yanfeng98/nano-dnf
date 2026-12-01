@@ -138,7 +138,7 @@ def bake_row(
 
 
 def main() -> int:
-    sheet = Image.new("RGBA", (CELL_W * COLS, CELL_H * 3), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (CELL_W * COLS, CELL_H * 4), (0, 0, 0, 0))
 
     specs = [
         (
@@ -163,14 +163,19 @@ def main() -> int:
         ),
         (
             2,
-            "frostGoblinChampion",
-            "sprite_monster_goblin.NPK",
-            "goblin/body7.img",
-            [
-                ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/goblinbreastarmor.img"),
-                ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/weapon1-2.img"),
-            ],
-            True,
+            "flagSeaGab",
+            "sprite_monster_goblin_event.NPK",
+            "goblin/event/flagseagab.img",
+            [],
+            False,
+        ),
+        (
+            3,
+            "sirogaru",
+            "sprite_monster_lugaru.NPK",
+            "lugaru/whitelugaru.img",
+            [],
+            False,
         ),
     ]
 

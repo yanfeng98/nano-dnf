@@ -49,8 +49,9 @@ pub fn target_track_width(stage_id: &str, enemy: &Enemy) -> f32 {
         ("mirkwooddeep", "cat" | "throwerElite", 7) => 196.0,
         ("mirkwooddeep", "deepElite", 6) => 198.0,
         ("mirkwooddeep", "deepElite", 7) => 240.0,
-        ("sunderland", "grunt" | "coward" | "goblinBlue" | "goblinRed", _) => 144.0,
-        ("sunderland", "frostGoblinChampion", _) => 198.0,
+        ("sunderland", "grunt" | "coward" | "goblinBlue" | "frostGoblin" | "goblinRed", _) => 144.0,
+        ("sunderland", "cat" | "sirogaru" | "throwerElite", _) => 162.0,
+        ("sunderland", "frostGoblinChampion" | "deepElite", _) => 198.0,
         ("sunderland", "tauVanguard", _) => 240.0,
         _ => 181.0,
     }
@@ -110,7 +111,7 @@ fn draw_race_badge_and_name(
     is_boss: bool,
 ) {
     let race = if enemy.race.is_empty() {
-        if is_boss || matches!(enemy.kind.as_str(), "brute" | "cat") {
+        if is_boss || matches!(enemy.kind.as_str(), "brute" | "cat" | "sirogaru") {
             "野兽"
         } else {
             "人型"
@@ -169,8 +170,10 @@ pub fn draw_target_panel(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStor
             "lugaruBoss"
         } else if enemy.kind == "kinolBoss" {
             "kinolBoss"
-        } else if enemy.kind == "frostGoblinChampion" {
-            "goblinBlue"
+        } else if enemy.kind == "frostGoblin" || enemy.kind == "frostGoblinChampion" {
+            "frostGoblin"
+        } else if enemy.kind == "sirogaru" {
+            "sirogaru"
         } else if enemy.kind == "tauVanguard" {
             "tauVanguard"
         } else if is_boss {
@@ -859,7 +862,7 @@ mod tests {
         let mut boss_state = create_state(&CreateStateOptions {
             seed: Some(1),
             stage: Some("sunderland"),
-            cell: Some(5),
+            cell: Some(10),
             reference_profile: true,
             ..Default::default()
         });

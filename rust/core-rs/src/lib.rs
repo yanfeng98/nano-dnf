@@ -283,6 +283,8 @@ pub fn create_player(x: f64) -> Player {
         solid_invuln: 0.0,
         hurt_timer: 0.0,
         freeze_timer: 0.0,
+        stun_timer: 0.0,
+        curse_timer: 0.0,
         dead: false,
         name: None,
     }
@@ -492,6 +494,22 @@ pub fn step(state: &mut State, input: &Input, dt_override: Option<f64>) {
             }
             if input.jump {
                 state.player.jump_buffer = PLAYER_JUMP_BUFFER;
+            }
+            // Buffer horizontal tap-1 edges during hit_stop so double-tap dash never drops
+            let hs_left = input
+                .tap_left
+                .max(u8::from(input.left && !state.player.prev_left));
+            let hs_right = input
+                .tap_right
+                .max(u8::from(input.right && !state.player.prev_right));
+            state.player.prev_left = input.left;
+            state.player.prev_right = input.right;
+            if hs_right > 0 && hs_left == 0 {
+                state.player.dash_tap_dir = 1;
+                state.player.dash_tap_timer = 0.28;
+            } else if hs_left > 0 && hs_right == 0 {
+                state.player.dash_tap_dir = -1;
+                state.player.dash_tap_timer = 0.28;
             }
             for sid in &TABLES.skill_order {
                 if input.skill_pressed(sid) {
@@ -978,7 +996,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sunderland_6_room_layout_champion_gating_and_kinol_lightning() {
+    fn test_sunderland_11_room_pvf_layout_champion_gating_and_kinol_lightning() {
         let s_norm = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Normal,
@@ -991,17 +1009,19 @@ mod tests {
         assert_eq!(
             dun.cells.len(),
             6,
-            "sunderland must have 6 reference-video rooms (4x3)"
+            "sunderland must have 6 video-verified rooms (4x3)"
         );
+        assert_eq!(dun.entry, 0);
+        assert_eq!(dun.boss, 5);
         assert!(
-            !s_norm
+            s_norm
                 .enemies
                 .iter()
-                .any(|e| e.kind == "frostGoblinChampion"),
-            "Normal difficulty downgrades frostGoblinChampion to regular goblinBlue"
+                .any(|e| e.kind == "frostGoblinChampion" && e.champion.is_some()),
+            "Normal difficulty preserves video-verified frostGoblinChampion per 00005 reference"
         );
 
-        let s_exp = create_state(&CreateStateOptions {
+        let mut s_exp = create_state(&CreateStateOptions {
             stage: Some("sunderland"),
             difficulty: StageDifficulty::Expert,
             cell: Some(3),
@@ -1013,6 +1033,22 @@ mod tests {
                 .iter()
                 .any(|e| e.kind == "frostGoblinChampion" && e.champion.is_some()),
             "Expert difficulty spawns champion frostGoblinChampion"
+        );
+        for e in &mut s_exp.enemies {
+            e.activated = true;
+            e.beam_cooldown = 0.0;
+        }
+        let mut champ_bolt = false;
+        for _ in 0..80 {
+            step(&mut s_exp, &Input::default(), None);
+            if s_exp.fields.iter().any(|f| f.skill_id == "kinolLightning") {
+                champ_bolt = true;
+                break;
+            }
+        }
+        assert!(
+            champ_bolt,
+            "闪电之冰霜哥布林 champion must summon lightning telegraph field"
         );
 
         let mut s_boss = create_state(&CreateStateOptions {
@@ -1027,11 +1063,19 @@ mod tests {
             e.activated = true;
             e.beam_cooldown = 0.0;
         }
-        // Step ~1.2s to trigger Kinol lightning telegraph + bolt strike
+        // Step ~1.2s to trigger Kinol lightning telegraph + bolt strike & verify cast timer holds
         let mut saw_field = false;
         let mut saw_bolt = false;
+        let mut saw_cast = false;
         for _ in 0..80 {
             step(&mut s_boss, &Input::default(), None);
+            if s_boss
+                .enemies
+                .iter()
+                .any(|e| e.kind == "kinolBoss" && e.attack_kind == "cast" && e.attack_timer > 0.0)
+            {
+                saw_cast = true;
+            }
             if s_boss.fields.iter().any(|f| f.skill_id == "kinolLightning") {
                 saw_field = true;
             }
@@ -1039,6 +1083,10 @@ mod tests {
                 saw_bolt = true;
             }
         }
+        assert!(
+            saw_cast,
+            "kinolBoss must hold dedicated cast animation without frame-1 cancellation"
+        );
         assert!(
             saw_field,
             "kinolBoss must summon kinolLightning telegraph field"
@@ -1081,8 +1129,18 @@ mod tests {
             "sunderland boss room must include throwerElite goblin"
         );
         assert!(
-            s_boss.enemies.iter().any(|e| e.kind == "goblinBlue"),
-            "sunderland boss room must include goblinBlue"
+            s_boss
+                .enemies
+                .iter()
+                .any(|e| e.kind == "frostGoblin" || e.kind == "goblinBlue"),
+            "sunderland boss room must include frost goblin"
+        );
+        assert!(
+            s_boss
+                .enemies
+                .iter()
+                .any(|e| e.kind == "sirogaru" || e.kind == "cat"),
+            "sunderland boss room must include lugaru cat"
         );
         assert!(
             s_boss.enemies.iter().any(|e| e.kind == "coward"),
@@ -1450,6 +1508,70 @@ mod tests {
             s.post_clear_camp_pos,
             Some(camp),
             "post-clear Delilah + campfire must remain fixed when player moves"
+        );
+    }
+
+    #[test]
+    fn test_double_tap_dash_turnaround_subframe_and_recovery_buffering() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderland"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        s.intro_t = None;
+        s.enemies.clear();
+
+        // 1. Facing right, turnaround double-tap Left must trigger dash on the second Left press
+        s.player.facing = 1;
+        let left_tap = Input {
+            left: true,
+            tap_left: 1,
+            ..Input::default()
+        };
+        step(&mut s, &left_tap, Some(DT));
+        assert!(!s.player.dashing);
+        // Release Left for 6 frames (~0.10s)
+        for _ in 0..6 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        // Second Left tap -> must enter dashing & face -1 (not cancelled by stale facing)
+        step(&mut s, &left_tap, Some(DT));
+        assert!(
+            s.player.dashing,
+            "turnaround double-tap Left must trigger dash"
+        );
+        assert_eq!(s.player.facing, -1);
+
+        // 2. Releasing Left exits dash; sub-frame fast double-tap Right (tap_right=2) triggers dash
+        step(&mut s, &Input::default(), Some(DT));
+        assert!(!s.player.dashing);
+        let fast_right = Input {
+            right: true,
+            tap_right: 2,
+            ..Input::default()
+        };
+        step(&mut s, &fast_right, Some(DT));
+        assert!(
+            s.player.dashing,
+            "sub-frame double-tap captured by tap_right=2 must trigger dash"
+        );
+        assert_eq!(s.player.facing, 1);
+
+        // 3. Tap-1 buffered near end of attack recovery allows immediate dash on Tap-2
+        step(&mut s, &Input::default(), Some(DT));
+        s.player.attack_timer = DT * 1.5;
+        let right_tap = Input {
+            right: true,
+            tap_right: 1,
+            ..Input::default()
+        };
+        step(&mut s, &right_tap, Some(DT));
+        assert!(!s.player.dashing);
+        step(&mut s, &Input::default(), Some(DT)); // attack_timer expires
+        step(&mut s, &right_tap, Some(DT));
+        assert!(
+            s.player.dashing,
+            "tap-1 buffered during attack recovery must allow tap-2 to dash"
         );
     }
 }

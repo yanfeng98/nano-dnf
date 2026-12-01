@@ -29,6 +29,10 @@ pub struct Input {
     pub jump: bool,
     pub attack: bool,
     pub skills: [bool; 20],
+    /// Non-repeat key-down edge count captured between ticks for ArrowLeft (prevents dropped fast taps).
+    pub tap_left: u8,
+    /// Non-repeat key-down edge count captured between ticks for ArrowRight (prevents dropped fast taps).
+    pub tap_right: u8,
 }
 
 impl Input {
@@ -127,6 +131,8 @@ pub struct Player {
     pub solid_invuln: f64,
     pub hurt_timer: f64,
     pub freeze_timer: f64,
+    pub stun_timer: f64,
+    pub curse_timer: f64,
     pub dead: bool,
     pub name: Option<String>,
 }
@@ -140,6 +146,8 @@ impl Player {
         self.mp = self.max_mp;
         self.dead = false;
         self.freeze_timer = 0.0;
+        self.stun_timer = 0.0;
+        self.curse_timer = 0.0;
         self.buffs.clear();
         for cd in self.skill_cooldowns.values_mut() {
             *cd = 0.0;
@@ -214,6 +222,9 @@ pub struct Enemy {
     pub behavior: String,
     pub death_style: Option<String>,
     pub bar_color: Option<String>,
+    pub bomber: bool,
+    pub bomb_fuse: f64,
+    pub bomb_triggered: bool,
     pub champion: Option<String>,
     pub evasion: f64,
     pub speed: f64,

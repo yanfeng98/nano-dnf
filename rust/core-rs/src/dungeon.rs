@@ -355,7 +355,7 @@ fn solid_base_spec(piece: &str) -> Option<(f64, f64, [f64; 2])> {
         "trunkBent" => Some((111.0, 6.0, [143.0, 423.0])),
         "trunkMossy" => Some((100.0, -18.0, [160.0, 428.0])),
         "treeLeafy" => Some((84.0, -4.0, [153.0, 203.0])),
-        "appleTree" => Some((84.0, -4.0, [160.0, 208.0])),
+        "appleTree" => Some((84.0, -4.0, [153.0, 203.0])),
         "treeReference" => Some((84.0, 4.0, [153.0, 203.0])),
         "treeBossFruit" => Some((84.0, -4.0, [153.0, 203.0])),
         "stump" => Some((74.0, -4.0, [105.0, 199.0])),
@@ -411,7 +411,7 @@ fn prop_art_base(piece: &str) -> Option<[f64; 2]> {
         "grass" => Some([39.0, 87.0]),
         "grassThin" => Some([17.0, 76.0]),
         "grassWide" => Some([127.0, 66.0]),
-        "fgBush" => Some([120.0, 72.0]),
+        "fgBush" => Some([233.0, 234.0]),
         "grassFlower" => Some([188.0, 78.0]),
         "grassPatch" => Some([110.0, 48.0]),
         "sprout" => Some([126.0, 66.0]),
@@ -1405,12 +1405,7 @@ pub fn begin_room(state: &mut State, entry_door: Option<&str>) {
         first_wave
             .iter()
             .map(|e| {
-                let spawn_kind =
-                    if e.kind == "frostGoblinChampion" && !state.difficulty.allow_champions() {
-                        "goblinBlue"
-                    } else {
-                        e.kind.as_str()
-                    };
+                let spawn_kind = e.kind.as_str();
                 let mut enemy = create_enemy(state, spawn_kind, e.x, e.z, e.level, e.xp);
                 if use_ref {
                     if let Some(delay) = e.activation_delay {
@@ -1477,11 +1472,18 @@ pub fn begin_room(state: &mut State, entry_door: Option<&str>) {
         if stage.props_are_measured {
             for entry in &spec.props {
                 let share = entry.depth.unwrap_or(0.0);
-                let boxed = prop_box(&entry.piece, entry.scale);
-                let z = if breakable_spec(&entry.piece).is_some()
+                let is_breakable_or_pillar = breakable_spec(&entry.piece).is_some()
                     || is_pillar_piece(&entry.piece)
-                    || entry.native_pillar.is_some()
-                {
+                    || entry.native_pillar.is_some();
+                // Back-wall backdrop trees (share >= 0.96) and foreground edge props
+                // (share <= 0.02, except breakables/pillars) provide visual depth without
+                // blocking player movement or doorways.
+                let boxed = if !is_breakable_or_pillar && (share >= 0.96 || share <= 0.02) {
+                    None
+                } else {
+                    prop_box(&entry.piece, entry.scale)
+                };
+                let z = if is_breakable_or_pillar {
                     (share * depth).clamp(8.0, (depth - 8.0).max(8.0))
                 } else {
                     share * depth

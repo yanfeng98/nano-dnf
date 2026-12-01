@@ -20,7 +20,7 @@ pub struct SpriteStore {
     raging_shortsword: OnceLock<Option<Pixmap>>,
 }
 
-pub const ASSET_ENTRIES: [(&str, &str); 40] = [
+pub const ASSET_ENTRIES: [(&str, &str); 42] = [
     ("slayer", "assets/slayer-reference.png"),
     ("skills", "assets/skills.png"),
     ("skillsDisabled", "assets/skills-disabled.png"),
@@ -52,6 +52,8 @@ pub const ASSET_ENTRIES: [(&str, &str); 40] = [
     ),
     ("forestDeep", "assets/forest-deep.png"),
     ("sunderlandScene", "assets/sunderland-scene.png"),
+    ("granflorisGates", "assets/granfloris-gates.png"),
+    ("combatVfx", "assets/combat-vfx.png"),
     ("deepBossCloseback", "assets/deep-boss-closeback.png"),
     ("deepEntryCloseback", "assets/deep-entry-closeback.png"),
     ("deepRoom42Closeback", "assets/deep-room42-closeback.png"),
@@ -433,12 +435,12 @@ mod tests {
             );
         }
 
-        // Verify native .NPK Sunderland Monsters sheet (kinolBoss, tauVanguard, frostGoblinChampion).
+        // Verify native .NPK Sunderland Monsters sheet (kinolBoss, tauVanguard, flagSeaGab, sirogaru).
         let smon = store
             .get("sunderlandMonsters")
             .expect("sunderland-monsters.png loaded");
-        assert_eq!((smon.width(), smon.height()), (32 * 360, 3 * 420));
-        for row in 0..3u32 {
+        assert_eq!((smon.width(), smon.height()), (32 * 360, 4 * 420));
+        for row in 0..4u32 {
             let opaque = cell_pixels(smon, row, 0, 360, 420)
                 .filter(|(_, _, px)| px[3] > 24)
                 .count();
@@ -612,7 +614,7 @@ mod tests {
         }
 
         // 3. All 4 weapon sheets must be pairwise distinct (none=sswd0000, katana=katana0000,
-        // shortsword=sswd0006, greatsword=lswd0001).
+        // shortsword=sswd0006, greatsword=mswd0001).
         for i in 0..idle_cells.len() {
             for j in (i + 1)..idle_cells.len() {
                 let (k1, p1) = &idle_cells[i];

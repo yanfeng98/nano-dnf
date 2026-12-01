@@ -250,42 +250,98 @@ pub fn update_player(
         let decay = if mash { dt * 2.5 } else { dt };
         state.player.freeze_timer = (state.player.freeze_timer - decay).max(0.0);
     }
+    if state.player.stun_timer > 0.0 {
+        let mash =
+            input.left || input.right || input.up || input.down || input.attack || input.jump;
+        let decay = if mash { dt * 2.2 } else { dt };
+        state.player.stun_timer = (state.player.stun_timer - decay).max(0.0);
+    }
+    if state.player.curse_timer > 0.0 {
+        state.player.curse_timer = (state.player.curse_timer - dt).max(0.0);
+    }
 
     let direction = i32::from(input.right) - i32::from(input.left);
     let was_hurt = state.player.hurt_timer > 0.0;
-    let was_frozen = state.player.freeze_timer > 0.0;
+    let was_frozen = state.player.freeze_timer > 0.0 || state.player.stun_timer > 0.0;
     let rooted =
         state.player.attack_timer > 0.0 || state.player.skill_timer > 0.0 || was_hurt || was_frozen;
 
-    // Classic DNF double-tap dash (`←←` / `→→`) vs single-press walk
+    // Classic DNF double-tap dash (`←←` / `→→`) vs single-press walk.
+    // Supports event-latched tap counts (so sub-frame release+repress never drops),
+    // turnaround double-taps (facing updates before exit check), and tap-1 buffering
+    // while rooted / in hit-stop.
+    const DASH_TAP_WINDOW: f64 = 0.28;
+    let left_taps = input
+        .tap_left
+        .max(u8::from(input.left && !state.player.prev_left));
+    let right_taps = input
+        .tap_right
+        .max(u8::from(input.right && !state.player.prev_right));
+    let released_left = !input.left && state.player.prev_left;
+    let released_right = !input.right && state.player.prev_right;
+    state.player.prev_left = input.left;
+    state.player.prev_right = input.right;
+
+    // Decay the tap window once the armed key is released (or after a generous hold ceiling)
     if state.player.dash_tap_timer > 0.0 {
-        state.player.dash_tap_timer = (state.player.dash_tap_timer - dt).max(0.0);
+        let holding_armed = (state.player.dash_tap_dir == -1 && input.left)
+            || (state.player.dash_tap_dir == 1 && input.right);
+        let decay = if holding_armed { dt * 0.5 } else { dt };
+        state.player.dash_tap_timer = (state.player.dash_tap_timer - decay).max(0.0);
         if state.player.dash_tap_timer <= 0.0 {
             state.player.dash_tap_dir = 0;
         }
     }
-    let fresh_left = input.left && !state.player.prev_left;
-    let fresh_right = input.right && !state.player.prev_right;
-    state.player.prev_left = input.left;
-    state.player.prev_right = input.right;
-    let fresh_dir = if fresh_right && !fresh_left {
-        1
-    } else if fresh_left && !fresh_right {
-        -1
+    // Refresh a clean 0.28s window upon releasing tap 1 so deliberate taps feel responsive
+    if (released_left && state.player.dash_tap_dir == -1 && state.player.dash_tap_timer > 0.0)
+        || (released_right && state.player.dash_tap_dir == 1 && state.player.dash_tap_timer > 0.0)
+    {
+        state.player.dash_tap_timer = DASH_TAP_WINDOW;
+    }
+
+    let (fresh_dir, fresh_count) = if right_taps > 0 && left_taps == 0 {
+        (1, right_taps)
+    } else if left_taps > 0 && right_taps == 0 {
+        (-1, left_taps)
     } else {
-        0
+        (0, 0)
     };
-    if fresh_dir != 0 && !rooted {
-        if state.player.dash_tap_timer > 0.0 && state.player.dash_tap_dir == fresh_dir {
+
+    if fresh_dir != 0 {
+        let double_in_frame = fresh_count >= 2;
+        let matches_armed =
+            state.player.dash_tap_timer > 0.0 && state.player.dash_tap_dir == fresh_dir;
+        if !rooted && (double_in_frame || matches_armed) {
             state.player.dashing = true;
+            state.player.facing = fresh_dir;
             state.player.dash_tap_timer = 0.0;
             state.player.dash_tap_dir = 0;
         } else {
+            // Even when rooted, arm tap 1 so tapping again right after recovery starts dashing.
             state.player.dash_tap_dir = fresh_dir;
-            state.player.dash_tap_timer = 0.26;
+            state.player.dash_tap_timer = DASH_TAP_WINDOW;
         }
     }
-    if rooted || direction == 0 || (state.player.dashing && direction != state.player.facing) {
+
+    // Update facing BEFORE checking dash exit so turnaround double-taps are not cancelled on frame 1.
+    let effective_dir = if direction != 0 {
+        direction
+    } else if state.player.dashing && fresh_dir != 0 {
+        fresh_dir
+    } else {
+        0
+    };
+    if effective_dir != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
+        // If already dashing and the player reverses direction without double-tapping, exit dash.
+        if state.player.dashing && effective_dir != state.player.facing && fresh_dir == 0 {
+            state.player.dashing = false;
+        }
+        state.player.facing = effective_dir;
+    }
+    if rooted
+        || effective_dir == 0
+        || (state.player.dashing && effective_dir != state.player.facing)
+    {
         state.player.dashing = false;
     }
 
@@ -305,10 +361,6 @@ pub fn update_player(
     let backstepping =
         state.player.skill_timer > 0.0 && state.player.skill_id.as_deref() == Some("backstep");
 
-    if direction != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
-        state.player.facing = direction;
-    }
-
     let depth_direction = i32::from(input.up) - i32::from(input.down);
     let carrying = rooted && !dashing && !leaping && !diving_down && !backstepping;
     if carrying {
@@ -316,8 +368,13 @@ pub fn update_player(
         state.player.vz *= 0.25;
     } else if !rooted {
         let dash_mult = if state.player.dashing { 1.55 } else { 1.0 };
-        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult;
-        state.player.vx = f64::from(direction) * PHYSICS_MOVE_SPEED * move_scale;
+        let curse_mult = if state.player.curse_timer > 0.0 {
+            0.78
+        } else {
+            1.0
+        };
+        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult;
+        state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
         state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
     }
 
