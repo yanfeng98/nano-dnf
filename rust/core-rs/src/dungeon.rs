@@ -1700,6 +1700,12 @@ pub fn begin_room(state: &mut State, entry_door: Option<&str>) {
     state.player.combo_timer = 0.0;
     state.player.attack_buffer = 0.0;
     state.player.jump_buffer = 0.0;
+    state.player.poison_timer = 0.0;
+    state.player.poison_tick_timer = 0.0;
+    state.player.poison_swamp_check_timer = 0.0;
+    state.player.poison_swamp_attempts = 0;
+    state.player.curse_timer = 0.0;
+    crate::combat::release_player_grab(state);
     state.skill_buffer = None;
     state.pickups.clear();
     state.projectiles.clear();

@@ -8,6 +8,7 @@ do NOT run black-keying because the sigil ink itself is dark purple-black).
 
 from __future__ import annotations
 
+import argparse
 import io
 import pathlib
 from PIL import Image
@@ -15,20 +16,29 @@ from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "curse-vfx.png"
 
 
-def locate_npk(filename: str) -> pathlib.Path:
+def locate_npk(client: pathlib.Path, filename: str) -> pathlib.Path:
     for subdir in ("ImagePacks2_70", "ImagePacks2"):
-        candidate = CLIENT / subdir / filename
+        candidate = client / subdir / filename
         if candidate.exists():
             return candidate
-    raise SystemExit(f"missing {filename} in {CLIENT}/ImagePacks2_70 or ImagePacks2")
+    raise SystemExit(f"missing {filename} in {client}/ImagePacks2_70 or ImagePacks2")
 
 
 def main() -> int:
-    npk_path = locate_npk("sprite_common_activestatus.NPK")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        type=pathlib.Path,
+        default=DEFAULT_CLIENT,
+        help="Path to local DNF client root directory",
+    )
+    args = parser.parse_args()
+
+    npk_path = locate_npk(args.client, "sprite_common_activestatus.NPK")
     with open(npk_path, "rb") as f:
         npk = NPK.open(f)
         npk.load_all()

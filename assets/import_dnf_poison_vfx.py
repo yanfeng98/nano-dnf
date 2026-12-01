@@ -10,6 +10,7 @@ Outputs `assets/poison-vfx.png` and `assets/dnf_src/poison-vfx.json`.
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import pathlib
@@ -23,23 +24,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from import_dnf_scene import shelf_pack  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLIENT_DIRS = [
-    pathlib.Path("/mnt/c/dnf/地下城与勇士/ImagePacks2_70"),
-    pathlib.Path("/mnt/c/dnf/地下城与勇士/ImagePacks2"),
-]
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "poison-vfx.png"
 META = ROOT / "assets" / "dnf_src" / "poison-vfx.json"
 
 
-def load_npk(name: str) -> dict[str, bytes]:
-    for client_dir in CLIENT_DIRS:
+def load_npk(client: pathlib.Path, name: str) -> dict[str, bytes]:
+    client_dirs = [client / "ImagePacks2_70", client / "ImagePacks2"]
+    for client_dir in client_dirs:
         p = client_dir / name
         if p.exists():
             with open(p, "rb") as f:
                 npk = NPK.open(f)
                 npk.load_all()
                 return {e.name.replace("\\", "/").split("/")[-1].lower(): e.data for e in npk.files}
-    raise FileNotFoundError(f"Could not locate {name} in {CLIENT_DIRS}")
+    raise FileNotFoundError(f"Could not locate {name} in {client_dirs}")
 
 
 def extract_frames(npk_files: dict[str, bytes], img_name: str, prefix: str) -> list[tuple[str, Image.Image]]:
@@ -55,7 +54,16 @@ def extract_frames(npk_files: dict[str, bytes], img_name: str, prefix: str) -> l
 
 
 def main() -> None:
-    act = load_npk("sprite_common_activestatus.NPK")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        type=pathlib.Path,
+        default=DEFAULT_CLIENT,
+        help="Path to local DNF client root directory",
+    )
+    args = parser.parse_args()
+
+    act = load_npk(args.client, "sprite_common_activestatus.NPK")
 
     art: list[tuple[str, Image.Image]] = []
     art.extend(extract_frames(act, "poison1.img", "poison1"))

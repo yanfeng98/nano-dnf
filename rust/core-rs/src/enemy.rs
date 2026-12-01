@@ -1592,16 +1592,12 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
         state.enemies[enemy_idx].vx = 0.0;
         state.enemies[enemy_idx].vz = 0.0;
         let eid = state.enemies[enemy_idx].id;
+        let cd_mult = state.difficulty.cooldown_mult();
         if state.player.grabbed_timer <= 0.0
             || state.player.grabber_id != Some(eid)
             || state.player.dead
         {
-            state.enemies[enemy_idx].attack_kind = "penril_release_bite".to_string();
-            state.enemies[enemy_idx].attack_duration = 0.22;
-            state.enemies[enemy_idx].attack_timer = 0.22;
-            state.enemies[enemy_idx].super_armor = false;
-            state.enemies[enemy_idx].bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
-            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+            end_penril_bite(&mut state.enemies[enemy_idx], cd_mult);
             return;
         }
         let ex = state.enemies[enemy_idx].x;
@@ -1615,12 +1611,7 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
             (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
         if state.enemies[enemy_idx].attack_timer == 0.0 {
             crate::combat::release_player_grab(state);
-            state.enemies[enemy_idx].attack_kind = "penril_release_bite".to_string();
-            state.enemies[enemy_idx].attack_duration = 0.22;
-            state.enemies[enemy_idx].attack_timer = 0.22;
-            state.enemies[enemy_idx].super_armor = false;
-            state.enemies[enemy_idx].bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
-            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+            end_penril_bite(&mut state.enemies[enemy_idx], cd_mult);
         }
         return;
     }
@@ -1796,18 +1787,25 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
             if in_reach_of(state.player.z, e.z, DEPTH_REACH_MELEE)
                 && body_gap(e.x, e.width, state.player.x, state.player.width) <= e.attack_range
             {
-                let (dmg, ex, is_frost, curse_chance) = (
+                let (dmg, ex, is_frost, is_lugaru_boss, curse_chance) = (
                     e.damage,
                     e.x,
                     matches!(
                         e.kind.as_str(),
                         "goblinBlue" | "frostGoblin" | "frostGoblinChampion"
                     ),
+                    e.kind == "lugaruBoss",
                     curse_chance_for_enemy(&e.kind),
                 );
                 let dealt = damage_player(state, dmg, ex);
                 if dealt > 0 && is_frost {
                     crate::combat::try_freeze_player(state);
+                }
+                if dealt > 0 && is_lugaru_boss && !state.player.dead {
+                    // Authentic mirkwooddeep `lugaruBoss` melee curse (35% chance, 3.0s)
+                    if crate::next_random(state) < 0.35 {
+                        state.player.curse_timer = state.player.curse_timer.max(3.0);
+                    }
                 }
                 if dealt > 0 && curse_chance > 0.0 {
                     crate::combat::try_curse_player(state, curse_chance);
@@ -1822,11 +1820,19 @@ fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
     }
 }
 
+pub(crate) fn end_penril_bite(enemy: &mut Enemy, cooldown_mult: f64) {
+    enemy.attack_kind = "penril_release_bite".to_string();
+    enemy.attack_duration = 0.22;
+    enemy.attack_timer = 0.22;
+    enemy.super_armor = false;
+    enemy.bite_cooldown = 4.5 * cooldown_mult;
+    enemy.attack_cooldown = enemy.attack_cooldown_max;
+}
+
 fn curse_chance_for_enemy(kind: &str) -> f64 {
     match kind {
         "kurogaru" => 0.30,
         "kurogaruChampion" => 0.45,
-        "lugaruBoss" => 0.35,
         _ => 0.0,
     }
 }

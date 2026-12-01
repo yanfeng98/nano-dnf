@@ -1223,6 +1223,19 @@ pub fn run_cleared(state: &State) -> bool {
         && state.enemies.iter().any(|e| e.dead && is_boss_enemy(e))
 }
 
+pub(crate) fn kill_player(state: &mut State) {
+    state.player.hp = 0.0;
+    state.player.dead = true;
+    state.defeat = true;
+    state.player.curse_timer = 0.0;
+    state.player.poison_timer = 0.0;
+    state.player.poison_tick_timer = 0.0;
+    state.player.poison_swamp_check_timer = 0.0;
+    state.player.poison_swamp_attempts = 0;
+    release_player_grab(state);
+    crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+}
+
 pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
     if state.player.dead || run_cleared(state) {
         return 0.0;
@@ -1230,14 +1243,7 @@ pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
     let spent = amount.max(0.0);
     state.player.hp -= spent;
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.player.curse_timer = 0.0;
-        state.defeat = true;
-        state.player.poison_timer = 0.0;
-        state.player.poison_tick_timer = 0.0;
-        release_player_grab(state);
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     spent
 }
@@ -1353,14 +1359,7 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
     }
 
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.player.curse_timer = 0.0;
-        state.defeat = true;
-        state.player.poison_timer = 0.0;
-        state.player.poison_tick_timer = 0.0;
-        release_player_grab(state);
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     applied
 }
@@ -1613,6 +1612,8 @@ pub const POISON_DURATION_SEC: f64 = 6.0;
 pub const POISON_TICK_INTERVAL_SEC: f64 = 0.8;
 pub const POISON_TICK_DAMAGE: f64 = 12.0;
 pub const POISON_SWAMP_SLOW_MULT: f64 = 0.62;
+pub const POISON_SWAMP_CHECK_INTERVAL_SEC: f64 = 0.35;
+pub const POISON_SWAMP_PROC_CHANCE: f64 = 0.65;
 pub const PENRIL_BITE_DURATION_SEC: f64 = 1.2;
 pub const PENRIL_BITE_TICK_INTERVAL_SEC: f64 = 0.30;
 pub const PENRIL_BITE_TICK_DAMAGE: f64 = 8.0;
@@ -1656,14 +1657,7 @@ pub fn apply_bite_tick_damage(state: &mut State, amount: f64) -> u32 {
     crate::push_sound(state, "playerHurt", px, pz);
     crate::trigger_screen_shake(state, 2.5, 0.08);
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.defeat = true;
-        state.player.poison_timer = 0.0;
-        state.player.poison_tick_timer = 0.0;
-        state.player.curse_timer = 0.0;
-        release_player_grab(state);
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     applied
 }
@@ -1704,14 +1698,7 @@ pub fn apply_poison_tick_damage(state: &mut State, amount: f64) -> u32 {
         true,
     );
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.defeat = true;
-        state.player.poison_timer = 0.0;
-        state.player.poison_tick_timer = 0.0;
-        state.player.curse_timer = 0.0;
-        release_player_grab(state);
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     applied
 }

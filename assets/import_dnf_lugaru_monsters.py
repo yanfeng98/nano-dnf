@@ -18,6 +18,7 @@ matching `assets/monsters.png` and `assets/sunderland-monsters.png`:
 
 from __future__ import annotations
 
+import argparse
 import io
 import pathlib
 from PIL import Image
@@ -25,7 +26,7 @@ from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "lugaru-monsters.png"
 
 CELL_W = 360
@@ -35,12 +36,12 @@ ANCHOR_Y = 260
 COLS = 32
 
 
-def locate_npk(filename: str) -> pathlib.Path:
+def locate_npk(client: pathlib.Path, filename: str) -> pathlib.Path:
     for subdir in ("ImagePacks2_70", "ImagePacks2"):
-        candidate = CLIENT / subdir / filename
+        candidate = client / subdir / filename
         if candidate.exists():
             return candidate
-    raise SystemExit(f"missing {filename} in {CLIENT}/ImagePacks2_70 or ImagePacks2")
+    raise SystemExit(f"missing {filename} in {client}/ImagePacks2_70 or ImagePacks2")
 
 
 def offset_of(frame) -> tuple[int, int]:
@@ -62,8 +63,10 @@ def key_black(picture: Image.Image) -> Image.Image:
     return picture
 
 
-def decode_img(pack: str, entry_suffix: str) -> list[tuple[Image.Image, int, int]]:
-    npk_path = locate_npk(pack)
+def decode_img(
+    client: pathlib.Path, pack: str, entry_suffix: str
+) -> list[tuple[Image.Image, int, int]]:
+    npk_path = locate_npk(client, pack)
     with open(npk_path, "rb") as f:
         npk = NPK.open(f)
         npk.load_all()
@@ -90,12 +93,13 @@ def ground_of(frames: list[tuple[Image.Image, int, int]]) -> tuple[float, float]
 
 
 def bake_row(
+    client: pathlib.Path,
     sheet: Image.Image,
     row_idx: int,
     pack: str,
     entry_suffix: str,
 ) -> tuple[str, int]:
-    frames = decode_img(pack, entry_suffix)
+    frames = decode_img(client, pack, entry_suffix)
     fx, fy = ground_of(frames)
     count = min(COLS, len(frames))
     for col in range(count):
@@ -109,6 +113,15 @@ def bake_row(
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        type=pathlib.Path,
+        default=DEFAULT_CLIENT,
+        help="Path to local DNF client root directory",
+    )
+    args = parser.parse_args()
+
     specs = [
         (0, "sirogaru", "sprite_monster_lugaru.NPK", "lugaru/whitelugaru.img"),
         (1, "kurogaru", "sprite_monster_lugaru.NPK", "lugaru/blacklugaru.img"),
@@ -118,7 +131,7 @@ def main() -> int:
     sheet = Image.new("RGBA", (CELL_W * COLS, CELL_H * len(specs)), (0, 0, 0, 0))
 
     for row_idx, label, pack, entry in specs:
-        baked_entry, count = bake_row(sheet, row_idx, pack, entry)
+        baked_entry, count = bake_row(args.client, sheet, row_idx, pack, entry)
         print(f"row {row_idx} ({label:16s}): {baked_entry}, {count}f")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)

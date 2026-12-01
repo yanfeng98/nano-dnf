@@ -3908,12 +3908,12 @@ mod tests {
         r30_state.enemies.clear();
         assert!(core_rs::dungeon::player_in_poison_swamp(&r30_state));
         let mut r30_in = core_rs::types::Input::default();
-        for _ in 0..10 {
+        for _ in 0..45 {
             core_rs::step(&mut r30_state, &r30_in, Some(DT));
         }
         assert!(
             r30_state.player.poison_timer > 0.0,
-            "stepping in poison swamp must inflict poison"
+            "standing in poison swamp must inflict poison within 0.75s"
         );
         r30_in.right = true;
         let x0 = r30_state.player.x;

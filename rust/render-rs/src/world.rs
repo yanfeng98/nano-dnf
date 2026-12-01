@@ -1722,22 +1722,72 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 
     if p.grabbed_timer > 0.0 {
-        let pulse = (0.7 + 0.3 * (state.time * 18.0).sin()) as f32;
-        c.stroke_ellipse(
-            px,
-            py - 34.0,
-            26.0 + pulse * 5.0,
-            34.0 + pulse * 4.0,
-            Rgba::new(212, 48, 178, (220.0 * pulse) as u8),
-            2.6,
-        );
-        c.fill_ellipse(
-            px,
-            py - 34.0,
-            22.0,
-            28.0,
-            Rgba::new(138, 22, 118, (82.0 * pulse) as u8),
-        );
+        let pulse = (0.72 + 0.28 * (state.time * 18.0).sin()) as f32;
+        if let Some(pv) = sprites.get("poisonVfx") {
+            let puff_idx = 4 + (((state.time * 12.0) as usize) % 2);
+            let [sx, sy, sw, sh] = POISON_VFX_RECTS[puff_idx];
+            let scale = 1.25 + 0.18 * pulse;
+            let dw = sw as f32 * scale;
+            let dh = sh as f32 * scale;
+            c.draw_image(
+                pv,
+                sx,
+                sy,
+                sw,
+                sh,
+                px - dw * 0.5,
+                py - 34.0 - dh * 0.5,
+                dw,
+                dh,
+                false,
+                0.88 * pulse,
+                0.0,
+            );
+            for b in 0..4usize {
+                let angle = state.time * 7.5 + b as f64 * std::f64::consts::FRAC_PI_2;
+                let bx = px + (angle.cos() as f32) * 22.0;
+                let by = py - 34.0 + (angle.sin() as f32) * 16.0;
+                let ridx = (((state.time * 10.0) as usize) + b) % 4;
+                let [bsx, bsy, bsw, bsh] = POISON_VFX_RECTS[ridx];
+                let bdw = bsw as f32 * 1.45;
+                let bdh = bsh as f32 * 1.45;
+                c.draw_image(
+                    pv,
+                    bsx,
+                    bsy,
+                    bsw,
+                    bsh,
+                    bx - bdw * 0.5,
+                    by - bdh * 0.5,
+                    bdw,
+                    bdh,
+                    false,
+                    0.92,
+                    0.0,
+                );
+            }
+        }
+        if let Some(cv) = sprites.get("combatVfx") {
+            let fi = ((state.time * 10.0) as usize) % 4;
+            if let Some([esx, esy, esw, esh]) = combat_vfx_rect("exclamation", fi) {
+                let ew = esw as f32 * 0.72;
+                let eh = esh as f32 * 0.72;
+                c.draw_image(
+                    cv,
+                    esx,
+                    esy,
+                    esw,
+                    esh,
+                    px - ew * 0.5,
+                    py - 144.0 - eh * 0.5,
+                    ew,
+                    eh,
+                    false,
+                    0.95,
+                    0.0,
+                );
+            }
+        }
         c.fill_text(
             "扑咬定身！连按挣脱",
             px,

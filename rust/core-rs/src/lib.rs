@@ -287,6 +287,8 @@ pub fn create_player(x: f64) -> Player {
         curse_timer: 0.0,
         poison_timer: 0.0,
         poison_tick_timer: 0.0,
+        poison_swamp_check_timer: 0.0,
+        poison_swamp_attempts: 0,
         grabbed_timer: 0.0,
         grabber_id: None,
         grab_tick_timer: 0.0,
@@ -1794,9 +1796,20 @@ mod tests {
             s.player.x > 290.0,
             "poison swamp must slow player without blocking movement"
         );
+        // Stepping in for a single 1/60s frame is interval-gated (not an unconditional every-frame proc)
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "poison swamp must be interval-gated rather than proccing unconditionally on frame 1"
+        );
+        // Standing grounded in the swamp reliably inflicts ~6.0s poison within ~0.75s (<= 2 checks)
+        s.player.x = 300.0;
+        s.player.z = 120.0;
+        for _ in 0..45 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
         assert!(
-            s.player.poison_timer >= 5.9,
-            "stepping into poison swamp must apply ~6.0s poison, got {}",
+            s.player.poison_timer >= 5.2,
+            "standing in poison swamp must reliably apply ~6.0s poison within 0.75s, got {}",
             s.player.poison_timer
         );
 
@@ -2471,5 +2484,51 @@ mod tests {
             s.enemies.iter().all(|e| e.dead),
             "remaining guards must be cleared when penrilBoss is defeated"
         );
+    }
+
+    #[test]
+    fn room_transition_clears_poison_curse_and_grab_statuses() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        s.player.poison_timer = 4.5;
+        s.player.poison_tick_timer = 0.4;
+        s.player.poison_swamp_check_timer = 0.25;
+        s.player.poison_swamp_attempts = 1;
+        s.player.curse_timer = 3.8;
+        s.player.grabbed_timer = 0.9;
+        s.player.grabber_id = Some(99);
+        s.player.grab_tick_timer = 0.15;
+
+        crate::dungeon::enter_cell(&mut s, "E");
+
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "entering a new room must clear residual poison_timer"
+        );
+        assert_eq!(
+            s.player.poison_tick_timer, 0.0,
+            "entering a new room must clear residual poison_tick_timer"
+        );
+        assert_eq!(
+            s.player.poison_swamp_check_timer, 0.0,
+            "entering a new room must clear poison_swamp_check_timer"
+        );
+        assert_eq!(
+            s.player.poison_swamp_attempts, 0,
+            "entering a new room must clear poison_swamp_attempts"
+        );
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "entering a new room must clear residual curse_timer"
+        );
+        assert_eq!(
+            s.player.grabbed_timer, 0.0,
+            "entering a new room must clear residual grabbed_timer"
+        );
+        assert_eq!(s.player.grabber_id, None);
+        assert_eq!(s.player.grab_tick_timer, 0.0);
     }
 }

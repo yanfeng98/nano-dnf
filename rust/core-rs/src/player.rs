@@ -311,16 +311,12 @@ pub fn update_player(
                 }
             } else {
                 let gid = state.player.grabber_id;
+                let cd_mult = state.difficulty.cooldown_mult();
                 crate::combat::release_player_grab(state);
                 state.player.invuln = state.player.invuln.max(0.45);
                 if let Some(gid) = gid {
                     if let Some(grabber) = state.enemies.iter_mut().find(|e| e.id == gid) {
-                        grabber.attack_kind = "penril_release_bite".to_string();
-                        grabber.attack_duration = 0.22;
-                        grabber.attack_timer = 0.22;
-                        grabber.super_armor = false;
-                        grabber.bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
-                        grabber.attack_cooldown = grabber.attack_cooldown_max;
+                        crate::enemy::end_penril_bite(grabber, cd_mult);
                     }
                 }
             }
@@ -432,7 +428,21 @@ pub fn update_player(
 
     let in_poison_swamp = crate::dungeon::player_in_poison_swamp(state);
     if in_poison_swamp {
-        crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+        state.player.poison_swamp_check_timer += dt;
+        if state.player.poison_swamp_check_timer >= crate::combat::POISON_SWAMP_CHECK_INTERVAL_SEC {
+            state.player.poison_swamp_check_timer -= crate::combat::POISON_SWAMP_CHECK_INTERVAL_SEC;
+            state.player.poison_swamp_attempts =
+                state.player.poison_swamp_attempts.saturating_add(1);
+            if state.player.poison_swamp_attempts >= 2
+                || crate::next_random(state) < crate::combat::POISON_SWAMP_PROC_CHANCE
+            {
+                crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                state.player.poison_swamp_attempts = 0;
+            }
+        }
+    } else {
+        state.player.poison_swamp_check_timer = 0.0;
+        state.player.poison_swamp_attempts = 0;
     }
 
     let depth_direction = i32::from(input.up) - i32::from(input.down);
@@ -442,18 +452,12 @@ pub fn update_player(
         state.player.vz *= 0.25;
     } else if !rooted {
         let dash_mult = if state.player.dashing { 1.55 } else { 1.0 };
-        let curse_mult = if state.player.curse_timer > 0.0 {
-            0.78
-        } else {
-            1.0
-        };
         let swamp_mult = if in_poison_swamp {
             crate::combat::POISON_SWAMP_SLOW_MULT
         } else {
             1.0
         };
-        let move_scale =
-            buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult * swamp_mult;
+        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * swamp_mult;
         state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
         state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
     }

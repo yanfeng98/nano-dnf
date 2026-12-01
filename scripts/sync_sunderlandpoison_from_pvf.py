@@ -14,6 +14,7 @@ Coordinate conversion matches rust/core-rs/src/constants.rs:
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -22,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from client_pvf import PvfArchive  # noqa: E402
 
-PVF_PATH = Path("/mnt/c/dnf/地下城与勇士/Script_70.pvf")
+DEFAULT_CLIENT = Path("/mnt/c/dnf/地下城与勇士")
 CORE_TABLES = ROOT / "rust" / "core-rs" / "src" / "tables.json"
 
 NATIVE_SCALE = (720.0 / 640.0) / ((540.0 / (1080.0 / 265.0)) / 84.0)
@@ -243,7 +244,7 @@ def parse_map(
             mx = float(m_raw[j + 3])
             my = float(m_raw[j + 4])
             kind, def_lvl, def_xp = MOB_MAP.get(mstem, ("goblinBlue", 8, 48))
-            lvl = raw_lvl if raw_lvl > 0 else def_lvl
+            lvl = raw_lvl if raw_lvl >= 6 else def_lvl
             wx = round(max(60.0, min(width - 60.0, mx * NATIVE_SCALE)), 1)
             share = map_y_to_depth(my)
             wz = round(25.0 + share * 480.0, 1)
@@ -295,7 +296,16 @@ def parse_map(
 
 
 def main() -> int:
-    pvf = PvfArchive(PVF_PATH)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        type=Path,
+        default=DEFAULT_CLIENT,
+        help="Path to local DNF client root directory",
+    )
+    args = parser.parse_args()
+
+    pvf = PvfArchive(args.client / "Script_70.pvf")
     mob_lst = pvf.tokens("monster/monster.lst")
     mobs = {mob_lst[i][1]: str(mob_lst[i + 1][1]) for i in range(0, len(mob_lst) - 1, 2)}
     obj_lst = pvf.tokens("passiveobject/passiveobject.lst")
