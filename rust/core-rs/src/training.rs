@@ -5,6 +5,8 @@ use crate::{
     create_player, fresh_state, update_camera, RoomState, StageDifficulty, State, DEFAULT_SEED,
 };
 
+pub(crate) const STAGE_ID: &str = "training";
+
 pub const LEFT_WALL: f64 = 70.0;
 pub const RIGHT_WALL: f64 = 840.0;
 pub const ENTRY_HEADING: f64 = 1.03;
@@ -16,7 +18,7 @@ pub fn create_training_state() -> State {
     player.name = Some("巡灯人".to_string());
     let mut state = fresh_state(
         DEFAULT_SEED,
-        "training".to_string(),
+        STAGE_ID.to_string(),
         StageDifficulty::Normal,
         player,
     );

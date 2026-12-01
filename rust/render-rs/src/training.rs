@@ -107,6 +107,13 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
         camera.distance as f32,
     );
     let (stride, airborne, swing) = scout_pose(state);
+    let heading = if swing.is_some() {
+        player.attack_heading.unwrap_or(
+            f64::from(player.attack_facing.unwrap_or(player.facing)) * std::f64::consts::FRAC_PI_2,
+        )
+    } else {
+        player.heading
+    } as f32;
     let scout = figures::scout(stride, airborne, swing);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
@@ -146,7 +153,6 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
             };
             raster.render(body, Pose::at(world(enemy.x, enemy.y, enemy.z), heading));
         }
-        let heading = player.heading as f32;
         raster.render(
             PLAYER_SHADOW.get_or_init(|| figures::shadow(0.45, 0.39)),
             Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),

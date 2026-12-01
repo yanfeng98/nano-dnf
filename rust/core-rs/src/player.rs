@@ -1,9 +1,9 @@
 //! Player movement, normal attack combo, skill casting, channels, and buffs (`src/core.js`).
 
 use crate::combat::{
-    advance_ahead, attack_box, block_props_coords, body_box, boxes_overlap, damage_enemy,
-    heal_player, hit_time, push_banner, spawn_field, spawn_shot, stop_at_horizontal_prop,
-    swing_props, update_stance_drain, DamageEnemyOptions,
+    advance_ahead, attack_box, attack_box_facing, block_props_coords, body_box, boxes_overlap,
+    damage_enemy, heal_player, hit_time, push_banner, spawn_field, spawn_shot,
+    stop_at_horizontal_prop, swing_props, update_stance_drain, DamageEnemyOptions,
 };
 use crate::constants::*;
 use crate::dungeon::{room_left, room_right};
@@ -82,6 +82,20 @@ pub fn attack_speed_of(player: &Player) -> f64 {
 
 pub fn swing_duration(player: &Player) -> f64 {
     PLAYER_ATTACK_DURATION / attack_speed_of(player)
+}
+
+fn capture_swing_direction(state: &mut State, heading: Option<f64>) {
+    state.player.attack_heading = heading;
+    state.player.attack_facing = (state.stage_id == crate::training::STAGE_ID).then(|| {
+        let horizontal = heading.map_or(0.0, f64::sin);
+        if horizontal > 1e-6 {
+            1
+        } else if horizontal < -1e-6 {
+            -1
+        } else {
+            state.player.facing
+        }
+    });
 }
 
 fn swing_reaches_in_3d(player: &Player, enemy: &Enemy, heading: f64) -> bool {
@@ -827,7 +841,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
-        state.player.attack_heading = ground_move.map(|_| state.player.heading);
+        capture_swing_direction(state, ground_move.map(|_| state.player.heading));
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -851,7 +865,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
-        state.player.attack_heading = ground_move.map(|_| state.player.heading);
+        capture_swing_direction(state, ground_move.map(|_| state.player.heading));
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -870,11 +884,12 @@ pub fn update_player(
             && elapsed <= PLAYER_ATTACK_ACTIVE_TO * state.player.attack_duration
         {
             state.player.attack_hit_done = true;
-            let boxed = attack_box(
+            let boxed = attack_box_facing(
                 &state.player,
                 PLAYER_ATTACK_REACH,
                 PLAYER_ATTACK_HEIGHT_PAD,
                 None,
+                state.player.attack_facing.unwrap_or(state.player.facing),
             );
             let heading = state.player.attack_heading;
             if heading.is_none() {

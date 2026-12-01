@@ -99,6 +99,8 @@ pub struct Player {
     pub attack_duration: f64,
     /// The heading captured for a 3D swing. Classic attacks use horizontal facing.
     pub attack_heading: Option<f64>,
+    /// Horizontal facing captured for training swings. Campaign swings use live facing.
+    pub attack_facing: Option<i32>,
     pub attack_cycle: f64,
     pub attack_cooldown: f64,
     pub step_timer: f64,
@@ -189,6 +191,7 @@ impl Player {
         self.channel_tick_at = 0.0;
         self.attack_timer = 0.0;
         self.attack_heading = None;
+        self.attack_facing = None;
         self.attack_cooldown = 0.0;
         self.attack_hit_done = false;
         self.combo_index = 0;

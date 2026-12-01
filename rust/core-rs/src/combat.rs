@@ -42,12 +42,18 @@ pub fn boxes_overlap(a: Rect, b: Rect) -> bool {
 }
 
 pub fn attack_box(player: &Player, reach: f64, height_pad: f64, at: Option<f64>) -> Rect {
+    attack_box_facing(player, reach, height_pad, at, player.facing)
+}
+
+pub(crate) fn attack_box_facing(
+    player: &Player,
+    reach: f64,
+    height_pad: f64,
+    at: Option<f64>,
+    facing: i32,
+) -> Rect {
     let root = at.unwrap_or(player.x);
-    let left = if player.facing > 0 {
-        root
-    } else {
-        root - reach
-    };
+    let left = if facing > 0 { root } else { root - reach };
     Rect {
         left,
         right: left + reach,

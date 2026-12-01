@@ -1271,6 +1271,11 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     if p.dead {
         return;
     }
+    let facing = if p.attack_timer > 0.0 {
+        p.attack_facing.unwrap_or(p.facing)
+    } else {
+        p.facing
+    };
     let px = p.x as f32;
     let py = feet_y_player(p);
     let ground_y = floor_y(p.z);
@@ -1348,7 +1353,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             let sword_row = core_rs::TABLES.skill_order.len() as u32 + 10;
             let col = (tier - 1).min((eff.width() / 128).saturating_sub(1));
             let size = 112.0f32;
-            let back_x = px - p.facing as f32 * 8.0;
+            let back_x = px - facing as f32 * 8.0;
             let centre_y = py - 1.325 * 84.0 + (0.5 - 0.18) * size;
             c.draw_image(
                 eff,
@@ -1360,18 +1365,18 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 centre_y - size * 0.5,
                 size,
                 size,
-                p.facing < 0,
+                facing < 0,
                 0.95,
                 0.0,
             );
         } else {
             let tier = p.hellbenter_tier.max(1) as f32;
             let len = 36.0 + tier * 5.0;
-            let back_x = px - p.facing as f32 * 10.0;
+            let back_x = px - facing as f32 * 10.0;
             c.draw_line(
                 back_x,
                 py - 28.0,
-                back_x - p.facing as f32 * 12.0,
+                back_x - facing as f32 * 12.0,
                 py - 28.0 - len,
                 Rgba::new(210, 28, 42, 230),
                 4.0 + tier * 0.5,
@@ -1393,7 +1398,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         let sy = (row * cell_h).min(sh.height().saturating_sub(cell_h));
         let dw = cell_w as f32;
         let dh = cell_h as f32;
-        let flip = p.facing < 0;
+        let flip = facing < 0;
         let draw_x = if flip {
             px - (dw - anchor_x)
         } else {
@@ -1466,7 +1471,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 arc_sy,
                 cell_w,
                 cell_h,
-                draw_x + (dw - arc_w) * 0.5 + p.facing as f32 * 5.0,
+                draw_x + (dw - arc_w) * 0.5 + facing as f32 * 5.0,
                 draw_y + (dh - arc_h) * 0.5 + 4.0,
                 arc_w,
                 arc_h,
@@ -1513,7 +1518,7 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 let col = ((prog * 4.0) as u32).min(3);
                 let arc_w = 216.0f32;
                 let arc_h = 168.0f32;
-                let cx = px + p.facing as f32 * 26.0;
+                let cx = px + facing as f32 * 26.0;
                 let cy = py - 58.0;
                 let arc_alpha = (1.0 - prog * 0.35).clamp(0.35, 1.0) as f32;
                 c.draw_image_additive(
@@ -3444,7 +3449,9 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
     } else if state.player.attack_timer > 0.0 {
-        let px = state.player.x as f32 + state.player.facing as f32 * 34.0;
+        let facing = state.player.attack_facing.unwrap_or(state.player.facing);
+        let flip = facing < 0;
+        let px = state.player.x as f32 + facing as f32 * 34.0;
         let py = feet_y_player(&state.player) - 32.0;
         if state.player.buffs.contains_key("bloodRage") {
             if let Some(eff) = sprites.get("effects") {

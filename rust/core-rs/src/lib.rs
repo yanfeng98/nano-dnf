@@ -248,6 +248,7 @@ pub fn create_player(x: f64) -> Player {
         attack_timer: 0.0,
         attack_duration: PLAYER_ATTACK_DURATION,
         attack_heading: None,
+        attack_facing: None,
         attack_cycle: PLAYER_ATTACK_DURATION + PLAYER_ATTACK_COOLDOWN,
         attack_cooldown: 0.0,
         step_timer: 0.0,

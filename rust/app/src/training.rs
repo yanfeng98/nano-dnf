@@ -92,8 +92,37 @@ mod attack_tests {
         session.on_key(SessionKey::KeyX, false);
     }
 
+    fn switch_view(session: &mut GameSession) {
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+    }
+
     #[test]
-    fn a_diagonal_3d_swing_damages_the_guard_once() {
+    fn training_classic_swing_keeps_its_starting_direction_after_switching_to_3d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::ArrowRight], 45);
+        hold(&mut session, &[SessionKey::ArrowUp], 30);
+        let before = session.state.enemies[0].hp;
+
+        tap_attack(&mut session);
+        switch_view(&mut session);
+        session.tick(DT);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::ArrowLeft], 1);
+        switch_view(&mut session);
+        assert_eq!(session.state.player.facing, -1);
+        assert_eq!(session.state.enemies[0].hp, before);
+
+        for _ in 0..40 {
+            session.tick(DT);
+        }
+        assert_eq!(session.state.enemies[0].hp, before - 8.0);
+    }
+
+    #[test]
+    fn training_diagonal_swing_hits_once_through_repeated_view_switches() {
         let mut session = GameSession::default_headless();
         approach_guard_diagonally(&mut session);
 
@@ -106,7 +135,10 @@ mod attack_tests {
         let mut damage_ticks = 0;
         let mut previous_hp = before;
         let mut saw_hit_reaction = false;
-        for _ in 0..40 {
+        for tick in 0..40 {
+            if [0, 1, 2, 8, 9].contains(&tick) {
+                switch_view(&mut session);
+            }
             session.tick(DT);
             let guard = &session.state.enemies[0];
             damage_ticks += i32::from(guard.hp < previous_hp);
@@ -116,6 +148,67 @@ mod attack_tests {
         assert_eq!(session.state.enemies[0].hp, before - 8.0);
         assert_eq!(damage_ticks, 1);
         assert!(saw_hit_reaction);
+    }
+
+    #[test]
+    fn training_swing_aimed_away_in_3d_stays_a_miss_when_viewed_in_2d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::ArrowRight], 48);
+        hold(&mut session, &[SessionKey::ArrowUp], 30);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::KeyS], 1);
+        let before = session.state.enemies[0].hp;
+
+        tap_attack(&mut session);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::ArrowRight], 1);
+        hold(&mut session, &[], 14);
+        assert_eq!(session.state.enemies[0].hp, before);
+
+        // The next 2D attack reaches the guard and deals the second combo hit's damage.
+        tap_attack(&mut session);
+        hold(&mut session, &[], 40);
+        assert_eq!(session.state.enemies[0].hp, before - 10.0);
+    }
+
+    #[test]
+    fn training_next_combo_swing_uses_3d_rules_after_a_2d_depth_miss() {
+        let mut session = GameSession::default_headless();
+        approach_guard_diagonally(&mut session);
+        switch_view(&mut session);
+        let before = session.state.enemies[0].hp;
+
+        tap_attack(&mut session);
+        switch_view(&mut session);
+        hold(&mut session, &[], 15);
+        assert_eq!(session.state.enemies[0].hp, before);
+
+        tap_attack(&mut session);
+        hold(&mut session, &[], 40);
+        assert_eq!(session.state.enemies[0].hp, before - 10.0);
+    }
+
+    #[test]
+    fn training_2d_upslash_launches_the_guard_once_after_switching_to_3d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        switch_view(&mut session);
+        hold(&mut session, &[SessionKey::ArrowRight], 45);
+        hold(&mut session, &[SessionKey::ArrowUp], 30);
+        let before = session.state.enemies[0].hp;
+
+        hold(&mut session, &[SessionKey::KeyZ], 1);
+        assert_eq!(session.state.enemies[0].hp, before);
+        switch_view(&mut session);
+        hold(&mut session, &[], 12);
+
+        assert_eq!(session.state.enemies[0].hp, before - 12.0);
+        assert!(!session.state.enemies[0].on_ground);
+        switch_view(&mut session);
+        hold(&mut session, &[], 40);
+        assert_eq!(session.state.enemies[0].hp, before - 12.0);
     }
 
     #[test]
