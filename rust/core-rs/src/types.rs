@@ -35,6 +35,8 @@ pub struct Input {
     pub tap_right: u8,
     /// 3D movement in world x/depth coordinates. None uses the classic directional buttons.
     pub ground_move: Option<[f64; 2]>,
+    /// Point to face in the 3D ground plane, independently of movement.
+    pub ground_aim: Option<[f64; 2]>,
 }
 
 impl Input {

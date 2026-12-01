@@ -80,6 +80,7 @@ pub enum SessionKey {
     KeyN,
     KeyP,
     KeyQ,
+    KeyR,
     KeyS,
     KeyU,
     KeyV,
@@ -719,11 +720,19 @@ impl GameSession {
             ScreenMode::Title if key == SessionKey::F5 => self.enter_training(),
             ScreenMode::Training => match key {
                 SessionKey::Escape if newly_pressed => self.leave_training(),
+                SessionKey::KeyR if newly_pressed && !classic_training => {
+                    if let Some(room) = &mut self.training {
+                        room.toggle_target_lock(&self.state);
+                    }
+                }
                 SessionKey::Tab if newly_pressed => {
                     if let Some(room) = &mut self.training {
                         room.view = match room.view {
                             TrainingView::ThreeD => TrainingView::TwoD,
-                            TrainingView::TwoD => TrainingView::ThreeD,
+                            TrainingView::TwoD => {
+                                room.clear_invalid_lock(&self.state);
+                                TrainingView::ThreeD
+                            }
                         };
                     }
                     self.reset_classic_inputs();
@@ -916,7 +925,7 @@ impl GameSession {
                     let input = match training.view {
                         TrainingView::ThreeD => {
                             training.update_camera(&self.held_keys, dt);
-                            training.input(&self.held_keys)
+                            training.input(&self.held_keys, &self.state)
                         }
                         TrainingView::TwoD => {
                             let queued_jump = std::mem::take(&mut training.pending_jump);
@@ -931,6 +940,9 @@ impl GameSession {
                         effects.push(SessionEffect::PlaySounds(sounds));
                     }
                     drain_run_events(&mut self.state);
+                    if let Some(training) = &mut self.training {
+                        training.clear_invalid_lock(&self.state);
+                    }
                 }
             }
             ScreenMode::Town => {
@@ -1201,13 +1213,7 @@ impl GameSession {
 
     fn enter_training(&mut self) {
         let previous_state = std::mem::replace(&mut self.state, create_training_state());
-        self.training = Some(TrainingRoom {
-            view: TrainingView::default(),
-            camera: Default::default(),
-            previous_state,
-            pending_jump: false,
-            inspection: None,
-        });
+        self.training = Some(TrainingRoom::new(previous_state));
         self.mode = ScreenMode::Training;
         self.held_keys.clear();
         self.reset_classic_inputs();

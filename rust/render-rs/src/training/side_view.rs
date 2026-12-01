@@ -30,7 +30,7 @@ pub(crate) fn draw_side_view(canvas: &mut Canvas<'_>, state: &State, sprites: &S
     }
     canvas.restore();
 
-    draw_status(canvas, state);
+    draw_status(canvas, state, None);
     draw_view_hint(canvas, "2D  ·  Tab 切换 3D");
     draw_controls(
         canvas,
