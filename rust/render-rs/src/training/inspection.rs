@@ -3,6 +3,7 @@
 use super::mesh::{v, Pose, Rasterizer, View};
 use super::{figures, scout_pose, TrainingCamera, DEPTH};
 use crate::{Canvas, Rgba, TextAlign};
+use core_rs::constants::{VIEW_HEIGHT, VIEW_LEFT, VIEW_WIDTH};
 use core_rs::types::State;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +30,7 @@ impl Default for CharacterInspection {
             camera: TrainingCamera {
                 yaw: std::f64::consts::PI + 0.24,
                 pitch: 0.13,
-                distance: 3.55,
+                distance: 3.85,
             },
             focus: InspectionFocus::Whole,
             pan: [0.0; 3],
@@ -42,7 +43,7 @@ impl CharacterInspection {
         self.focus = focus;
         self.pan = [0.0; 3];
         self.camera.distance = match focus {
-            InspectionFocus::Whole => 3.55,
+            InspectionFocus::Whole => 3.85,
             InspectionFocus::Face => 1.06,
             InspectionFocus::FreeHand | InspectionFocus::WeaponHand => 1.12,
             InspectionFocus::Weapon => 2.05,
@@ -108,8 +109,10 @@ pub fn draw_character_inspection(
 }
 
 fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
-    let width = canvas.pixmap.width() as f32;
-    let height = canvas.pixmap.height() as f32;
+    let view_left = VIEW_LEFT as f32;
+    let view_width = VIEW_WIDTH as f32;
+    let right = view_left + view_width;
+    let center = view_left + view_width * 0.5;
     let paper = Rgba::new(226, 238, 235, 255);
     let mint = Rgba::new(155, 230, 198, 255);
     let muted = Rgba::new(173, 194, 196, 255);
@@ -118,7 +121,7 @@ fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
 
     canvas.fill_text(
         "巡灯人 · 角色检视",
-        24.0,
+        view_left + 24.0,
         38.0,
         23.0,
         paper,
@@ -128,7 +131,7 @@ fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
     canvas.fill_text("战斗已暂停", 25.0, 60.0, 13.0, mint, TextAlign::Left, None);
     canvas.fill_text(
         "I / Esc  继续战斗",
-        width - 24.0,
+        right - 24.0,
         38.0,
         14.0,
         paper,
@@ -139,8 +142,8 @@ fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
     let button_width = 96.0;
     let gap = 6.0;
     let buttons_width = 6.0 * button_width + 5.0 * gap;
-    let left = (width - buttons_width) * 0.5;
-    let y = height - 67.0;
+    let left = center - buttons_width * 0.5;
+    let y = VIEW_HEIGHT as f32 - 59.0;
     let hands_label = match focus {
         InspectionFocus::FreeHand => "3  左手",
         InspectionFocus::WeaponHand => "3  右手",
@@ -176,10 +179,11 @@ fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
             None,
         );
     }
+    canvas.fill_round_rect(center - 235.0, y + 31.0, 470.0, 22.0, 5.0, panel);
     canvas.fill_text(
         "方向键  环绕 / 俯仰     Q / E  缩放     WASD  移动焦点     3  切换左右手",
-        width * 0.5,
-        y + 49.0,
+        center,
+        y + 46.0,
         13.0,
         paper,
         TextAlign::Center,
