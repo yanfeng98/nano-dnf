@@ -332,6 +332,15 @@ impl AppState {
                     abyss: s.region_abyss,
                 },
                 ScreenMode::Training
+                    if let Some(inspection) =
+                        s.training.as_ref().and_then(|room| room.inspection) =>
+                {
+                    SceneContent::TrainingInspection {
+                        state: &s.state,
+                        inspection,
+                    }
+                }
+                ScreenMode::Training
                     if s.training
                         .as_ref()
                         .is_some_and(|room| room.view == TrainingView::TwoD) =>

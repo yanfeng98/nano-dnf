@@ -207,6 +207,10 @@ pub enum SceneContent<'a> {
     Training2d {
         state: &'a State,
     },
+    TrainingInspection {
+        state: &'a State,
+        inspection: training::CharacterInspection,
+    },
     Dungeon {
         state: &'a State,
         paused: bool,
@@ -334,6 +338,9 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             training::draw_view_hint(c, "3D  ·  Tab 切换 2D");
         }
         SceneContent::Training2d { state } => training::draw_side_view(c, state, sprites),
+        SceneContent::TrainingInspection { state, inspection } => {
+            training::draw_character_inspection(c, state, inspection);
+        }
         SceneContent::Dungeon {
             state,
             paused,

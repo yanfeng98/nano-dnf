@@ -666,24 +666,6 @@ impl GameSession {
             .training
             .as_ref()
             .is_some_and(|room| room.view == TrainingView::TwoD);
-        if newly_pressed
-            && (key == SessionKey::Space || (classic_training && key == SessionKey::KeyC))
-        {
-            if let Some(training) = &mut self.training {
-                training.pending_jump = true;
-            }
-        }
-        if newly_pressed && (self.mode == ScreenMode::Playing || classic_training) {
-            match key {
-                SessionKey::ArrowLeft => {
-                    self.pending_tap_left = self.pending_tap_left.saturating_add(1);
-                }
-                SessionKey::ArrowRight => {
-                    self.pending_tap_right = self.pending_tap_right.saturating_add(1);
-                }
-                _ => {}
-            }
-        }
 
         if is_fullscreen_toggle(key, &self.held_keys) {
             effects.push(SessionEffect::ToggleFullscreen);
@@ -699,10 +681,44 @@ impl GameSession {
             return effects;
         }
 
+        if let Some(training) = &mut self.training {
+            if training.inspection.is_some() {
+                if newly_pressed && matches!(key, SessionKey::KeyI | SessionKey::Escape) {
+                    training.inspection = None;
+                    self.held_keys.retain(|held| *held == key);
+                } else if newly_pressed {
+                    training.frame_inspection(key);
+                }
+                return effects;
+            }
+            if newly_pressed && training.view == TrainingView::ThreeD && key == SessionKey::KeyI {
+                training.inspection = Some(Default::default());
+                self.held_keys.retain(|held| *held == key);
+                return effects;
+            }
+            if newly_pressed
+                && (key == SessionKey::Space || (classic_training && key == SessionKey::KeyC))
+            {
+                training.pending_jump = true;
+            }
+        }
+
+        if newly_pressed && (self.mode == ScreenMode::Playing || classic_training) {
+            match key {
+                SessionKey::ArrowLeft => {
+                    self.pending_tap_left = self.pending_tap_left.saturating_add(1);
+                }
+                SessionKey::ArrowRight => {
+                    self.pending_tap_right = self.pending_tap_right.saturating_add(1);
+                }
+                _ => {}
+            }
+        }
+
         match self.mode {
             ScreenMode::Title if key == SessionKey::F5 => self.enter_training(),
             ScreenMode::Training => match key {
-                SessionKey::Escape => self.leave_training(),
+                SessionKey::Escape if newly_pressed => self.leave_training(),
                 SessionKey::Tab if newly_pressed => {
                     if let Some(room) = &mut self.training {
                         room.view = match room.view {
@@ -894,6 +910,9 @@ impl GameSession {
             ScreenMode::Training => {
                 effects.push(SessionEffect::SyncTrack(TrackId::Room));
                 if let Some(training) = &mut self.training {
+                    if training.update_inspection(&self.held_keys, dt) {
+                        return effects;
+                    }
                     let input = match training.view {
                         TrainingView::ThreeD => {
                             training.update_camera(&self.held_keys, dt);
@@ -1187,6 +1206,7 @@ impl GameSession {
             camera: Default::default(),
             previous_state,
             pending_jump: false,
+            inspection: None,
         });
         self.mode = ScreenMode::Training;
         self.held_keys.clear();
@@ -2101,6 +2121,107 @@ mod tests {
             (session.state.player.x, session.state.player.z),
             landing_spot
         );
+    }
+
+    #[test]
+    fn character_inspection_freezes_an_airborne_fight_and_escape_resumes_it() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        let training = session.training.as_ref().unwrap();
+        assert_eq!(training.view, TrainingView::TwoD);
+        assert!(training.inspection.is_none());
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..8 {
+            session.tick(DT);
+        }
+        assert!(!session.state.player.on_ground);
+        let frozen = (session.state.time, session.state.player.y);
+
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(session.training.as_ref().unwrap().view, TrainingView::ThreeD);
+        session.on_key(SessionKey::KeyW, true);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..120 {
+            session.tick(DT);
+        }
+        assert_eq!((session.state.time, session.state.player.y), frozen);
+
+        session.on_key(SessionKey::Escape, true);
+        session.on_key(SessionKey::Escape, true);
+        session.on_key(SessionKey::Escape, false);
+        assert!(session.training.as_ref().unwrap().inspection.is_none());
+        session.tick(DT);
+        assert_eq!(session.mode, ScreenMode::Training);
+        assert!(session.state.time > frozen.0);
+        assert!(session.state.player.y < frozen.1);
+        for _ in 0..64 {
+            session.tick(DT);
+        }
+        assert!(session.state.player.on_ground);
+    }
+
+    #[test]
+    fn character_inspection_frames_each_part_and_orbits_without_changing_the_battle_camera() {
+        use render_rs::training::InspectionFocus;
+
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        session.on_key(SessionKey::ArrowRight, false);
+        let battle_camera = session.training.as_ref().unwrap().camera;
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        let current_view =
+            |session: &GameSession| session.training.as_ref().unwrap().inspection.unwrap();
+        for (key, focus) in [
+            (SessionKey::Digit2, InspectionFocus::Face),
+            (SessionKey::Digit3, InspectionFocus::FreeHand),
+            (SessionKey::Digit3, InspectionFocus::WeaponHand),
+            (SessionKey::Digit4, InspectionFocus::Weapon),
+            (SessionKey::Digit5, InspectionFocus::Armor),
+            (SessionKey::Digit6, InspectionFocus::Boots),
+            (SessionKey::Digit1, InspectionFocus::Whole),
+        ] {
+            session.on_key(key, true);
+            session.on_key(key, false);
+            assert_eq!(current_view(&session).focus, focus);
+        }
+
+        let initial = current_view(&session);
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+            SessionKey::KeyD,
+        ] {
+            session.on_key(key, true);
+        }
+        // At 1.65 radians per second this crosses the front, side and back.
+        for _ in 0..173 {
+            session.tick(DT);
+        }
+        let orbited = current_view(&session);
+        assert!(orbited.camera.yaw < initial.camera.yaw);
+        assert!(orbited.camera.pitch > initial.camera.pitch);
+        assert!(orbited.camera.distance < 1.0);
+        assert_ne!(orbited.pan, [0.0; 3]);
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        session.tick(DT);
+        assert!(session.training.as_ref().unwrap().inspection.is_none());
+        assert_eq!(session.training.as_ref().unwrap().camera, battle_camera);
     }
 
     #[test]

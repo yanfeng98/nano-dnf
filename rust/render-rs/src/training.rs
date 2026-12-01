@@ -1,6 +1,8 @@
 //! Rendering and camera state for the original 3D training room.
 
 mod figures;
+mod inspection;
+pub use inspection::{draw_character_inspection, CharacterInspection, InspectionFocus};
 mod mesh;
 mod pickups;
 mod room;
@@ -82,6 +84,18 @@ fn world(x: f64, y: f64, z: f64) -> Vec3 {
     )
 }
 
+fn scout_pose(state: &State) -> (f32, bool, Option<f32>) {
+    let player = &state.player;
+    let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
+        (state.time as f32 * 12.0).sin()
+    } else {
+        0.0
+    };
+    let swing = (player.attack_timer > 0.0)
+        .then(|| (1.0 - player.attack_timer / player.attack_duration).clamp(0.0, 1.0) as f32);
+    (stride, !player.on_ground, swing)
+}
+
 pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCamera) {
     let player = &state.player;
     let player_position = world(player.x, player.y, player.z);
@@ -92,14 +106,8 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
         camera.pitch as f32,
         camera.distance as f32,
     );
-    let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
-        (state.time as f32 * 12.0).sin()
-    } else {
-        0.0
-    };
-    let swing = (player.attack_timer > 0.0)
-        .then(|| (1.0 - player.attack_timer / player.attack_duration).clamp(0.0, 1.0) as f32);
-    let scout = figures::scout(stride, !player.on_ground, swing);
+    let (stride, airborne, swing) = scout_pose(state);
+    let scout = figures::scout(stride, airborne, swing);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
     static PLAYER_SHADOW: OnceLock<Mesh> = OnceLock::new();
@@ -138,7 +146,7 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
             };
             raster.render(body, Pose::at(world(enemy.x, enemy.y, enemy.z), heading));
         }
-        let heading = swing.and(player.attack_heading).unwrap_or(player.heading) as f32;
+        let heading = player.heading as f32;
         raster.render(
             PLAYER_SHADOW.get_or_init(|| figures::shadow(0.45, 0.39)),
             Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
@@ -150,6 +158,21 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
 
 fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
     draw_status(canvas, state);
+    let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
+    let panel = Rgba::new(14, 28, 35, 231);
+    let border = Rgba::new(109, 160, 153, 170);
+    let mint = Rgba::new(139, 226, 190, 255);
+    canvas.fill_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, panel);
+    canvas.stroke_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, border, 0.8);
+    canvas.fill_text(
+        "I  角色检视",
+        middle + 244.0,
+        489.0,
+        13.0,
+        mint,
+        TextAlign::Center,
+        None,
+    );
     draw_controls(
         canvas,
         "WASD 移动   ·   X 挥砍   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
