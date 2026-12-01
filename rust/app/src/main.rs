@@ -330,6 +330,15 @@ impl AppState {
                     test_mode: s.test_mode,
                     abyss: s.region_abyss,
                 },
+                ScreenMode::Training
+                    if let Some(inspection) =
+                        s.training.as_ref().and_then(|room| room.inspection) =>
+                {
+                    SceneContent::TrainingInspection {
+                        state: &s.state,
+                        inspection,
+                    }
+                }
                 ScreenMode::Training => SceneContent::Training {
                     state: &s.state,
                     camera: s

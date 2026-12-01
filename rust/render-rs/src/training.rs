@@ -1,6 +1,8 @@
 //! Rendering and camera state for the original 3D training room.
 
 mod figures;
+mod inspection;
+pub use inspection::{draw_character_inspection, CharacterInspection, InspectionFocus};
 mod mesh;
 mod room;
 
@@ -78,6 +80,17 @@ fn world(x: f64, y: f64, z: f64) -> Vec3 {
     )
 }
 
+fn scout_pose(state: &State) -> (f32, bool, f32) {
+    let player = &state.player;
+    let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
+        (state.time as f32 * 12.0).sin()
+    } else {
+        0.0
+    };
+    let swing = (player.attack_timer as f32 * 8.0).sin().max(0.0);
+    (stride, !player.on_ground, swing)
+}
+
 pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCamera) {
     let player = &state.player;
     let player_position = world(player.x, player.y, player.z);
@@ -88,13 +101,8 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
         camera.pitch as f32,
         camera.distance as f32,
     );
-    let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
-        (state.time as f32 * 12.0).sin()
-    } else {
-        0.0
-    };
-    let swing = (player.attack_timer as f32 * 8.0).sin().max(0.0);
-    let scout = figures::scout(stride, !player.on_ground, swing);
+    let (stride, airborne, swing) = scout_pose(state);
+    let scout = figures::scout(stride, airborne, swing);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
     static PLAYER_SHADOW: OnceLock<Mesh> = OnceLock::new();
@@ -194,6 +202,17 @@ fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
     );
     health_bar(canvas, right - 177.0, 56.0, 144.0, enemy_hp, ember);
 
+    canvas.fill_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, panel);
+    canvas.stroke_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, border, 0.8);
+    canvas.fill_text(
+        "I  角色检视",
+        middle + 244.0,
+        489.0,
+        13.0,
+        mint,
+        TextAlign::Center,
+        None,
+    );
     canvas.fill_round_rect(middle - 303.0, 504.0, 606.0, 26.0, 6.0, panel);
     canvas.fill_text(
         "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",

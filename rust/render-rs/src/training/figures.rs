@@ -164,11 +164,7 @@ pub(super) fn scout(stride: f32, airborne: bool, swing: f32) -> Mesh {
     for sign in [-1.0, 1.0] {
         let shoulder = v(sign * 0.34, 1.57, -0.013);
         let elbow = v(sign * 0.455, 1.32, -sign * stride * 0.09);
-        let hand = v(
-            sign * (0.46 + if sign > 0.0 { swing * 0.21 } else { 0.0 }),
-            1.07 + if airborne { 0.17 } else { 0.0 },
-            0.067 - sign * stride * 0.19 + swing * if sign > 0.0 { 0.50 } else { 0.0 },
-        );
+        let hand = scout_hand(sign, stride, airborne, swing);
         mesh.beam(shoulder, elbow, 0.205, 0.196, CLOTH);
         mesh.beam(
             elbow + v(0.0, 0.03, 0.0),
@@ -213,6 +209,14 @@ pub(super) fn scout(stride: f32, airborne: bool, swing: f32) -> Mesh {
         }
     }
     mesh
+}
+
+pub(super) fn scout_hand(sign: f32, stride: f32, airborne: bool, swing: f32) -> Vec3 {
+    v(
+        sign * (0.46 + if sign > 0.0 { swing * 0.21 } else { 0.0 }),
+        1.07 + if airborne { 0.17 } else { 0.0 },
+        0.067 - sign * stride * 0.19 + swing * if sign > 0.0 { 0.50 } else { 0.0 },
+    )
 }
 
 fn scout_head(mesh: &mut Mesh) {
@@ -262,12 +266,16 @@ fn scout_head(mesh: &mut Mesh) {
     );
 }
 
-fn scout_blade(mesh: &mut Mesh, hand: Vec3, swing: f32, stride: f32) {
-    let direction = v(
+pub(super) fn scout_blade_direction(swing: f32, stride: f32) -> Vec3 {
+    v(
         0.34 + swing * 0.30,
         -0.81 + swing * 0.70,
         -0.34 + swing * 0.88 - stride * 0.12,
-    );
+    )
+}
+
+fn scout_blade(mesh: &mut Mesh, hand: Vec3, swing: f32, stride: f32) {
+    let direction = scout_blade_direction(swing, stride);
     let breadth = v(0.88, 0.13, 0.18);
     let ridge = v(0.02, 0.0, 0.055);
     let guard = hand + direction * 0.16;

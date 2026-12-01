@@ -204,6 +204,10 @@ pub enum SceneContent<'a> {
         state: &'a State,
         camera: training::TrainingCamera,
     },
+    TrainingInspection {
+        state: &'a State,
+        inspection: training::CharacterInspection,
+    },
     Dungeon {
         state: &'a State,
         paused: bool,
@@ -327,6 +331,9 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             training::draw_training_entry(c, training_hover);
         }
         SceneContent::Training { state, camera } => training::draw_training(c, state, *camera),
+        SceneContent::TrainingInspection { state, inspection } => {
+            training::draw_character_inspection(c, state, inspection);
+        }
         SceneContent::Dungeon {
             state,
             paused,
