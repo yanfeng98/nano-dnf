@@ -74,14 +74,15 @@ pub fn draw_character_inspection(
 ) {
     let (stride, airborne, swing) = scout_pose(state);
     let scout = figures::scout(stride, airborne, swing);
+    let sweep = figures::scout_attack_pose(swing);
     let focus = match inspection.focus {
         InspectionFocus::Whole => v(0.0, 1.11, 0.0),
         InspectionFocus::Face => v(0.0, 1.98, 0.13),
-        InspectionFocus::FreeHand => figures::scout_hand(-1.0, stride, airborne, swing),
-        InspectionFocus::WeaponHand => figures::scout_hand(1.0, stride, airborne, swing),
+        InspectionFocus::FreeHand => figures::scout_hand(-1.0, stride, airborne, None),
+        InspectionFocus::WeaponHand => figures::scout_hand(1.0, stride, airborne, sweep),
         InspectionFocus::Weapon => {
-            figures::scout_hand(1.0, stride, airborne, swing)
-                + figures::scout_blade_direction(swing, stride) * 0.71
+            figures::scout_hand(1.0, stride, airborne, sweep)
+                + figures::scout_blade_direction(stride, sweep) * 0.71
         }
         InspectionFocus::Armor => v(0.0, 1.41, 0.0),
         InspectionFocus::Boots => v(0.0, if airborne { 0.32 } else { 0.20 }, 0.036),

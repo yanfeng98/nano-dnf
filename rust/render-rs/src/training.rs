@@ -80,14 +80,15 @@ fn world(x: f64, y: f64, z: f64) -> Vec3 {
     )
 }
 
-fn scout_pose(state: &State) -> (f32, bool, f32) {
+fn scout_pose(state: &State) -> (f32, bool, Option<f32>) {
     let player = &state.player;
     let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
         (state.time as f32 * 12.0).sin()
     } else {
         0.0
     };
-    let swing = (player.attack_timer as f32 * 8.0).sin().max(0.0);
+    let swing = (player.attack_timer > 0.0)
+        .then(|| (1.0 - player.attack_timer / player.attack_duration).clamp(0.0, 1.0) as f32);
     (stride, !player.on_ground, swing)
 }
 
@@ -215,7 +216,7 @@ fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
     );
     canvas.fill_round_rect(middle - 303.0, 504.0, 606.0, 26.0, 6.0, panel);
     canvas.fill_text(
-        "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
+        "WASD 移动   ·   X 挥砍   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
         middle,
         522.0,
         13.0,

@@ -780,6 +780,7 @@ pub struct DamageEnemyOptions {
     pub no_blood_orbs: bool,
     pub hit_stop: f64,
     pub knockback_direction: Option<i32>,
+    pub knockback_heading: Option<f64>,
     pub ignore_super_armor: bool,
     pub launch: f64,
     pub juggle: bool,
@@ -955,7 +956,13 @@ pub fn damage_enemy(
                 }
             }
         };
-        state.enemies[enemy_idx].vx = dir * knockback_x;
+        if let Some(heading) = opts.knockback_heading {
+            let (sin, cos) = heading.sin_cos();
+            state.enemies[enemy_idx].vx = sin * knockback_x;
+            state.enemies[enemy_idx].vz = cos * knockback_x;
+        } else {
+            state.enemies[enemy_idx].vx = dir * knockback_x;
+        }
         state.enemies[enemy_idx].hurt_timer = 0.18;
         state.enemies[enemy_idx].attack_timer = 0.0;
     }
