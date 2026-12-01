@@ -285,6 +285,8 @@ pub fn create_player(x: f64) -> Player {
         freeze_timer: 0.0,
         stun_timer: 0.0,
         curse_timer: 0.0,
+        poison_timer: 0.0,
+        poison_tick_timer: 0.0,
         dead: false,
         name: None,
     }
@@ -1700,5 +1702,202 @@ mod tests {
             s.player.dashing,
             "tap-1 buffered during attack recovery must allow tap-2 to dash"
         );
+    }
+
+    #[test]
+    fn test_poison_swamp_slows_and_poisons_player_only_and_never_blocks() {
+        // Load room 5 (毒猫领地, cell matching n808) in sunderlandpoison which has PVF poison swamps & poison grass
+        let s_init = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let dun = s_init.dungeon.clone().expect("sunderlandpoison dungeon");
+        let swamp_cell = dun
+            .cells
+            .iter()
+            .position(|c| c.col == 3 && c.row == 0)
+            .expect("room (3,0)");
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(swamp_cell),
+            ..Default::default()
+        });
+
+        let swamp = s
+            .props
+            .iter()
+            .find(|p| {
+                matches!(
+                    p.piece.as_str(),
+                    "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall"
+                )
+            })
+            .cloned()
+            .expect("sunderlandpoison room (3,0) must have PVF poisonSwamp* prop");
+        assert!(
+            s.props.iter().any(|p| p.piece == "poisonGrass"),
+            "sunderlandpoison room (3,0) must have PVF poisonGrass decal"
+        );
+
+        // Neither poisonSwamp* nor poisonGrass is ever a solid blocking prop
+        assert!(
+            crate::dungeon::prop_box(&swamp.piece, swamp.scale).is_none(),
+            "poison swamp must never block walking"
+        );
+        assert!(
+            crate::dungeon::prop_box("poisonGrass", Some([0.7132, 0.7132])).is_none(),
+            "poisonGrass must never block walking"
+        );
+
+        // Measure normal walking speed on dry ground (no enemies)
+        s.enemies.clear();
+        let dry_x = 120.0;
+        let dry_z = 40.0;
+        s.props.retain(|p| {
+            !matches!(
+                p.piece.as_str(),
+                "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall"
+            )
+        });
+        s.player.x = dry_x;
+        s.player.z = dry_z;
+        let walk_right = Input {
+            right: true,
+            ..Default::default()
+        };
+        step(&mut s, &walk_right, Some(DT));
+        let dry_vx = s.player.vx;
+        assert!(dry_vx > 100.0, "player should walk normally on dry ground");
+        assert_eq!(s.player.poison_timer, 0.0);
+
+        // Now place the poison swamp directly under the player and walk through it
+        let mut placed_swamp = swamp.clone();
+        placed_swamp.x = 300.0;
+        placed_swamp.z = 120.0;
+        s.props.push(placed_swamp);
+        s.player.x = 290.0;
+        s.player.z = 120.0;
+        s.player.on_ground = true;
+        step(&mut s, &walk_right, Some(DT));
+        let swamp_vx = s.player.vx;
+        assert!(
+            swamp_vx < dry_vx * 0.75 && swamp_vx > dry_vx * 0.45,
+            "poison swamp must noticeably slow player (~0.62x): dry_vx={dry_vx}, swamp_vx={swamp_vx}"
+        );
+        assert!(
+            s.player.x > 290.0,
+            "poison swamp must slow player without blocking movement"
+        );
+        assert!(
+            s.player.poison_timer >= 5.9,
+            "stepping into poison swamp must apply ~6.0s poison, got {}",
+            s.player.poison_timer
+        );
+
+        // Monsters standing inside the exact same poison swamp take zero damage and are unaffected
+        if let Some(ref mut room) = s.room {
+            room.cleared = false;
+        }
+        let enemy = crate::enemy::create_enemy(&mut s, "goblinBlue", 300.0, 120.0, None, None);
+        let initial_hp = enemy.hp;
+        s.enemies.push(enemy);
+        s.player.x = 520.0; // keep player away from both enemy and room doorways
+        s.player.z = 20.0;
+        for _ in 0..90 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.enemies[0].hp, initial_hp,
+            "monsters standing in poison swamp must take no poison damage"
+        );
+    }
+
+    #[test]
+    fn test_poison_status_ticks_refreshes_kills_and_resets_cleanly() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        s.enemies.clear();
+        s.props.clear();
+        s.player.x = 300.0;
+        s.player.z = 120.0;
+        s.player.hp = 500.0;
+        s.player.max_hp = 500.0;
+
+        // Apply 6.0s poison via the reusable helper
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!((s.player.poison_timer - 6.0).abs() < 1e-6);
+
+        // Step 0.5s: should not have ticked yet (tick interval is 0.8s)
+        for _ in 0..30 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(s.player.hp, 500.0, "poison must not tick before 0.8s");
+
+        // Step another 0.4s (total 0.9s): exactly 1 tick (~12 dmg)
+        for _ in 0..24 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        let hp_after_1 = s.player.hp;
+        assert!(
+            (486.0..=490.0).contains(&hp_after_1),
+            "expected 1 poison tick (10-14 dmg) after 0.9s, got hp={hp_after_1}"
+        );
+
+        // Refresh poison mid-duration (e.g. after ~2.0s elapsed) -> timer resets back to 6.0s
+        for _ in 0..66 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert!(s.player.poison_timer < 4.5 && s.player.poison_timer > 3.5);
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!(
+            (s.player.poison_timer - 6.0).abs() < 1e-6,
+            "re-applying poison must refresh duration to 6.0s"
+        );
+
+        // Let the refreshed 6.0s poison expire completely -> timer returns to 0.0 and stops damaging
+        for _ in 0..370 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(s.player.poison_timer, 0.0, "poison must expire after 6.0s");
+        let hp_after_expire = s.player.hp;
+        for _ in 0..60 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.player.hp, hp_after_expire,
+            "expired poison must deal no further damage"
+        );
+
+        // Poison CAN kill the player when HP reaches 0 and clears poison on death
+        s.player.hp = 10.0;
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        for _ in 0..60 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert!(s.player.dead, "poison tick reaching 0 HP must kill player");
+        assert!(s.defeat, "poison death must trigger normal defeat state");
+        assert_eq!(s.player.hp, 0.0);
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "poison_timer must clear cleanly on death"
+        );
+
+        // Resurrect also guarantees clean poison state
+        s.player.poison_timer = 3.0;
+        assert!(crate::combat::resurrect_player(&mut s));
+        assert_eq!(s.player.poison_timer, 0.0);
+        assert_eq!(s.player.poison_tick_timer, 0.0);
+
+        // Town return clears poison cleanly
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!(s.player.poison_timer > 0.0);
+        s.player.reset_for_town_return();
+        assert_eq!(s.player.poison_timer, 0.0);
+        assert_eq!(s.player.poison_tick_timer, 0.0);
     }
 }

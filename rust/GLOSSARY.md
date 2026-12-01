@@ -10,6 +10,8 @@
 | `dungeon` / 副本图 | Seeded room grid per stage (e.g. `sunderland` 5×3 11 rooms; `sunderlandpoison` 4×3 10-room spiral with entry `(0,0)`, boss `(2,0)`, main 7 rooms `(0,0)->(1,0)->(1,1)->(2,1)->(3,1)->(3,0)->(2,0)` + row-2 off-route rooms `(1,2),(2,2),(3,2)`) | `core::Dungeon`, `DungeonDef` |
 | `cell` / 格 | Grid cell index in a seeded dungeon map | `State::cell` (`usize`) |
 | `bossRoom` / Boss 房 | Room index vs `dungeon.boss` cell index | `Dungeon::boss` |
+| `poison swamp` / 毒潭 | Non-blocking purple ground hazard in `sunderlandpoison` that slows grounded players and inflicts `poison`; local dungeon monsters are immune | `poisonSwampLarge` / `poisonSwampMedium` / `poisonSwampSmall`, `dungeon::player_in_poison_swamp` |
+| `poison` / 中毒 | Player status ailment with purple-green tint and rising bubbles that deals periodic lethal damage for ~6s and refreshes on re-application | `Player::poison_timer`, `combat::apply_poison` |
 | `loadout` / 技能配置 | Quickbar 6 slots (`A,S,D,F,G,H`) + skill rank & cooldowns | `loadout` crate |
 | `records` / 战绩 | Per-stage & per-seed best clear time & run count | `records` crate |
 | `progress` / 进度与背包 | Persistent XP, level, gold, inventory, equipped weapon | `progress` crate |

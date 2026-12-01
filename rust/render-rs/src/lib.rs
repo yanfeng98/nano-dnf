@@ -2517,4 +2517,140 @@ mod tests {
         let pix_boss = render_once(&boss_state, &sprites, &mut fonts);
         assert!(pix_boss.data().iter().any(|&b| b != 0));
     }
+
+    #[test]
+    fn test_sunderlandpoison_renders_native_poison_traps_and_player_poison_vfx() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+        assert!(
+            sprites.get("poisonTraps").is_some(),
+            "poisonTraps atlas (assets/poison-traps.png) must load"
+        );
+        assert!(
+            sprites.get("poisonVfx").is_some(),
+            "poisonVfx atlas (assets/poison-vfx.png) must load"
+        );
+
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let dun = state.dungeon.clone().expect("dungeon");
+        let swamp_cell = dun
+            .cells
+            .iter()
+            .position(|c| c.col == 3 && c.row == 0)
+            .expect("room (3,0)");
+        state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            cell: Some(swamp_cell),
+            ..Default::default()
+        });
+        state.intro_t = None;
+        state.transition = 0.0;
+        state.enemies.clear();
+
+        // Focus camera on a poison swamp in the room
+        let swamp = state
+            .props
+            .iter()
+            .find(|p| {
+                matches!(
+                    p.piece.as_str(),
+                    "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall"
+                )
+            })
+            .cloned()
+            .expect("room (3,0) must have a poisonSwamp* prop");
+        state.player.x = swamp.x;
+        state.player.z = swamp.z;
+        state.camera_x = (swamp.x - 300.0).max(0.0);
+
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+
+        let render_once = |st: &core_rs::State, sp: &SpriteStore, f: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, f);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: st,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: "sunderlandpoison",
+                    map_mode: MapMode::Radar,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, sp, &frame);
+            }
+            pix
+        };
+
+        let diff_px = |a: &Pixmap, b: &Pixmap| -> usize {
+            a.data()
+                .chunks_exact(4)
+                .zip(b.data().chunks_exact(4))
+                .filter(|(pa, pb)| pa != pb)
+                .count()
+        };
+
+        // 1. Removing poisonTraps must visibly change ground pixels (proves native swamps & poisonGrass render)
+        let pix_clean = render_once(&state, &sprites, &mut fonts);
+        let traps = sprites
+            .sheets
+            .remove("poisonTraps")
+            .expect("poisonTraps sheet");
+        let pix_no_traps = render_once(&state, &sprites, &mut fonts);
+        sprites.sheets.insert("poisonTraps".to_string(), traps);
+        let trap_diff = diff_px(&pix_clean, &pix_no_traps);
+        assert!(
+            trap_diff > 2_000,
+            "poisonTraps atlas must visibly render poison swamps & poison grass, got only {trap_diff} diff px"
+        );
+
+        // 2. Poisoning the player visibly changes pixels (purple-green tint + native poisonVfx bubbles)
+        state.player.poison_timer = 5.0;
+        state.time = 1.25;
+        let pix_poisoned = render_once(&state, &sprites, &mut fonts);
+        let poison_diff = diff_px(&pix_clean, &pix_poisoned);
+        assert!(
+            poison_diff > 500,
+            "poisoned player must visibly show purple-green tint and poison bubbles, got only {poison_diff} diff px"
+        );
+
+        // 3. Removing poisonVfx while poisoned must visibly change pixels (proves native poison1/2.img bubbles draw)
+        let pvfx = sprites.sheets.remove("poisonVfx").expect("poisonVfx sheet");
+        let pix_no_vfx = render_once(&state, &sprites, &mut fonts);
+        sprites.sheets.insert("poisonVfx".to_string(), pvfx);
+        let vfx_diff = diff_px(&pix_poisoned, &pix_no_vfx);
+        assert!(
+            vfx_diff > 80,
+            "poisonVfx atlas must visibly draw native poison bubbles over poisoned player, got only {vfx_diff} diff px"
+        );
+    }
 }

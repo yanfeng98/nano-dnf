@@ -701,6 +701,83 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 }
 
+const POISON_SWAMP_LARGE_RECTS: [[u32; 4]; 8] = [
+    [0, 0, 279, 71],
+    [279, 0, 279, 71],
+    [558, 0, 279, 71],
+    [0, 71, 279, 71],
+    [279, 71, 279, 71],
+    [558, 71, 279, 71],
+    [0, 142, 279, 71],
+    [279, 142, 279, 71],
+];
+
+const POISON_SWAMP_MEDIUM_RECTS: [[u32; 4]; 8] = [
+    [558, 142, 197, 50],
+    [755, 142, 197, 50],
+    [0, 213, 197, 50],
+    [197, 213, 197, 50],
+    [394, 213, 197, 50],
+    [591, 213, 197, 50],
+    [788, 213, 197, 50],
+    [0, 263, 197, 50],
+];
+
+const POISON_SWAMP_SMALL_RECTS: [[u32; 4]; 8] = [
+    [197, 263, 136, 37],
+    [333, 263, 136, 37],
+    [469, 263, 136, 37],
+    [605, 263, 136, 37],
+    [741, 263, 136, 37],
+    [877, 263, 136, 37],
+    [0, 313, 136, 37],
+    [136, 313, 136, 37],
+];
+
+const POISON_GRASS_RECTS: [[u32; 4]; 8] = [
+    [272, 313, 30, 18],
+    [302, 313, 45, 20],
+    [347, 313, 62, 22],
+    [409, 313, 46, 32],
+    [455, 313, 20, 21],
+    [475, 313, 45, 37],
+    [520, 313, 62, 40],
+    [582, 313, 46, 34],
+];
+
+const POISON_SPOUT_BIG_RECTS: [[u32; 4]; 7] = [
+    [628, 313, 20, 24],
+    [648, 313, 25, 33],
+    [673, 313, 26, 31],
+    [699, 313, 24, 30],
+    [723, 313, 18, 24],
+    [741, 313, 23, 22],
+    [764, 313, 21, 11],
+];
+
+const POISON_SPOUT_SMALL_RECTS: [[u32; 4]; 7] = [
+    [785, 313, 17, 18],
+    [802, 313, 19, 24],
+    [821, 313, 20, 23],
+    [841, 313, 18, 22],
+    [859, 313, 15, 18],
+    [874, 313, 19, 18],
+    [893, 313, 17, 5],
+];
+
+const POISON_VFX_RECTS: [[u32; 4]; 10] = [
+    [0, 0, 8, 8],    // poison1_0
+    [8, 0, 5, 5],    // poison1_1
+    [13, 0, 8, 9],   // poison1_2
+    [21, 0, 8, 8],   // poison1_3
+    [29, 0, 37, 17], // poison1_4 (wide puff)
+    [66, 0, 30, 14], // poison1_5 (wide puff)
+    [96, 0, 8, 8],   // poison2_0
+    [104, 0, 5, 5],  // poison2_1
+    [109, 0, 8, 9],  // poison2_2
+    [117, 0, 8, 8],  // poison2_3
+];
+
 fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteStore) {
     if prop.gone {
         return;
@@ -708,6 +785,88 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     let x = prop.x as f32;
     let y = floor_y(prop.z);
     let sheet_key = scene_sheet_key(state);
+
+    // Native `.NPK` poison swamps (`poisonswamp1/2/3.img`) & pink poison grass (`poisongrass.img`)
+    if matches!(
+        prop.piece.as_str(),
+        "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall" | "poisonGrass"
+    ) {
+        if let Some(sh) = sprites.get("poisonTraps") {
+            let sc = prop.scale.unwrap_or([0.7132, 0.7132]);
+            let phase = (prop.x.abs() as usize / 17).wrapping_add(prop.z.abs() as usize / 13);
+            if prop.piece == "poisonGrass" {
+                let [sx, sy, sw, sh_h] = POISON_GRASS_RECTS[phase % POISON_GRASS_RECTS.len()];
+                let w = sw as f32 * sc[0] as f32;
+                let h = sh_h as f32 * sc[1] as f32;
+                c.draw_image(
+                    sh,
+                    sx,
+                    sy,
+                    sw,
+                    sh_h,
+                    x - w * 0.5,
+                    y - h,
+                    w,
+                    h,
+                    false,
+                    1.0,
+                    0.0,
+                );
+                return;
+            }
+            let rects = match prop.piece.as_str() {
+                "poisonSwampLarge" => &POISON_SWAMP_LARGE_RECTS,
+                "poisonSwampMedium" => &POISON_SWAMP_MEDIUM_RECTS,
+                _ => &POISON_SWAMP_SMALL_RECTS,
+            };
+            let fi = (((state.time * 6.5) as usize) + phase) % rects.len();
+            let [sx, sy, sw, sh_h] = rects[fi];
+            let w = sw as f32 * sc[0] as f32;
+            let h = sh_h as f32 * sc[1] as f32;
+            c.draw_image(
+                sh,
+                sx,
+                sy,
+                sw,
+                sh_h,
+                x - w * 0.5,
+                y - h * 0.62,
+                w,
+                h,
+                false,
+                0.96,
+                0.0,
+            );
+            // Bubbling native poison spout accent on Large/Medium swamps
+            if prop.piece != "poisonSwampSmall" {
+                let spout_rects = if prop.piece == "poisonSwampLarge" {
+                    &POISON_SPOUT_BIG_RECTS
+                } else {
+                    &POISON_SPOUT_SMALL_RECTS
+                };
+                let sfi = (((state.time * 7.0) as usize) + phase * 3) % spout_rects.len();
+                let [bsx, bsy, bsw, bsh] = spout_rects[sfi];
+                let bw = bsw as f32 * sc[0] as f32;
+                let bh = bsh as f32 * sc[1] as f32;
+                let bx = x + (((phase % 5) as f32 - 2.0) * w * 0.12);
+                c.draw_image(
+                    sh,
+                    bsx,
+                    bsy,
+                    bsw,
+                    bsh,
+                    bx - bw * 0.5,
+                    y - bh - h * 0.12,
+                    bw,
+                    bh,
+                    false,
+                    0.88,
+                    0.0,
+                );
+            }
+            return;
+        }
+    }
 
     if (prop.piece == "pillar" && !is_set03_stage(&state.stage_id))
         || prop.piece == "pillarPale"
@@ -1271,6 +1430,19 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
         );
 
+        // Purple-green poison tint overlay when player has active `poison` status
+        if p.poison_timer > 0.0 {
+            let pulse = ((state.time * 5.0).sin() * 0.5 + 0.5) as f32;
+            let tint_rgb = [
+                (126.0 + pulse * 30.0) as u8,
+                (196.0 - pulse * 52.0) as u8,
+                (132.0 + pulse * 84.0) as u8,
+            ];
+            c.draw_image_tinted(
+                sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 0.38, tint_rgb,
+            );
+        }
+
         // BloodRage front cream crescent arc over the swing
         if p.on_ground
             && p.skill_timer <= 0.0
@@ -1422,6 +1594,63 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             Rgba::new(165, 234, 255, 255),
             TextAlign::Center,
             Some(Rgba::new(12, 28, 56, 240)),
+        );
+    }
+
+    if p.poison_timer > 0.0 {
+        if let Some(pv) = sprites.get("poisonVfx") {
+            // Animated native `poison1.img` / `poison2.img` bubbles rising over the player
+            for b in 0..5usize {
+                let cycle = (state.time * 1.35 + b as f64 * 0.23).fract() as f32;
+                let rect_idx = match b {
+                    0 => 4 + (((state.time * 5.0) as usize) % 2), // wide poison puff
+                    1 => (((state.time * 8.0) as usize) + b) % 4,
+                    2 => 6 + ((((state.time * 8.0) as usize) + b) % 4),
+                    3 => (((state.time * 7.0) as usize) + b + 1) % 4,
+                    _ => 6 + ((((state.time * 7.0) as usize) + b + 2) % 4),
+                };
+                let [sx, sy, sw, sh] = POISON_VFX_RECTS[rect_idx];
+                let scale = if rect_idx == 4 || rect_idx == 5 {
+                    0.95
+                } else {
+                    1.35
+                };
+                let bw = sw as f32 * scale;
+                let bh = sh as f32 * scale;
+                let bx = px
+                    + ((b as f32 - 2.0) * 11.0)
+                    + ((state.time * 3.8 + b as f64 * 1.7).sin() as f32) * 4.5;
+                let by = py - 18.0 - cycle * 58.0;
+                let alpha = (1.0 - (cycle - 0.65).max(0.0) / 0.35).clamp(0.25, 0.94);
+                c.draw_image(
+                    pv,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    bx - bw * 0.5,
+                    by - bh * 0.5,
+                    bw,
+                    bh,
+                    false,
+                    alpha,
+                    0.0,
+                );
+            }
+        }
+        let tag_y = if p.freeze_timer > 0.0 {
+            py - 128.0
+        } else {
+            py - 112.0
+        };
+        c.fill_text(
+            "中毒",
+            px,
+            tag_y,
+            12.0,
+            Rgba::new(196, 245, 138, 255),
+            TextAlign::Center,
+            Some(Rgba::new(38, 12, 52, 240)),
         );
     }
 
@@ -2244,7 +2473,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     }
 }
 
-const DECAL_PIECES: [&str; 12] = [
+const DECAL_PIECES: [&str; 16] = [
     "grassFlower",
     "sprout",
     "flower",
@@ -2257,6 +2486,10 @@ const DECAL_PIECES: [&str; 12] = [
     "swampLarge",
     "swampMedium",
     "swampSmall",
+    "poisonSwampLarge",
+    "poisonSwampMedium",
+    "poisonSwampSmall",
+    "poisonGrass",
 ];
 
 pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {

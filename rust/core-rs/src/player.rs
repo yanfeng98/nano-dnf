@@ -259,6 +259,20 @@ pub fn update_player(
     if state.player.curse_timer > 0.0 {
         state.player.curse_timer = (state.player.curse_timer - dt).max(0.0);
     }
+    if state.player.poison_timer > 0.0 {
+        state.player.poison_timer = (state.player.poison_timer - dt).max(0.0);
+        state.player.poison_tick_timer -= dt;
+        if state.player.poison_tick_timer <= 0.0 {
+            state.player.poison_tick_timer += crate::combat::POISON_TICK_INTERVAL_SEC;
+            crate::combat::apply_poison_tick_damage(state, crate::combat::POISON_TICK_DAMAGE);
+            if state.player.dead {
+                return false;
+            }
+        }
+        if state.player.poison_timer <= 0.0 {
+            state.player.poison_tick_timer = 0.0;
+        }
+    }
 
     let direction = i32::from(input.right) - i32::from(input.left);
     let was_hurt = state.player.hurt_timer > 0.0;
@@ -361,6 +375,11 @@ pub fn update_player(
     let backstepping =
         state.player.skill_timer > 0.0 && state.player.skill_id.as_deref() == Some("backstep");
 
+    let in_poison_swamp = crate::dungeon::player_in_poison_swamp(state);
+    if in_poison_swamp {
+        crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+    }
+
     let depth_direction = i32::from(input.up) - i32::from(input.down);
     let carrying = rooted && !dashing && !leaping && !diving_down && !backstepping;
     if carrying {
@@ -373,7 +392,13 @@ pub fn update_player(
         } else {
             1.0
         };
-        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult;
+        let swamp_mult = if in_poison_swamp {
+            crate::combat::POISON_SWAMP_SLOW_MULT
+        } else {
+            1.0
+        };
+        let move_scale =
+            buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult * swamp_mult;
         state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
         state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
     }

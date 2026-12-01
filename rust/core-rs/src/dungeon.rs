@@ -430,6 +430,43 @@ pub fn prop_art_size(piece: &str, scale_override: Option<[f64; 2]>) -> Option<[f
     Some([art[0] * scale[0], art[1] * scale[1]])
 }
 
+/// Elliptical world-space `(half_x, half_z)` hazard footprint for a ground poison swamp.
+pub fn poison_swamp_half_extents(
+    piece: &str,
+    scale_override: Option<[f64; 2]>,
+) -> Option<(f64, f64)> {
+    let [w, h] = match piece {
+        "poisonSwampLarge" => [235.0, 50.0],
+        "poisonSwampMedium" => [180.0, 40.0],
+        "poisonSwampSmall" => [125.0, 30.0],
+        _ => return None,
+    };
+    let sc = scale_override.unwrap_or([NATIVE_SCALE, NATIVE_SCALE]);
+    let rx = (w * sc[0] * 0.5).max(1.0);
+    let rz = (h * sc[1] * 0.5 / DEPTH_SCALE).max(1.0);
+    Some((rx, rz))
+}
+
+/// Returns `true` when the living, grounded player is standing inside any active poison swamp.
+pub fn player_in_poison_swamp(state: &State) -> bool {
+    if state.player.dead || !state.player.on_ground {
+        return false;
+    }
+    let px = state.player.x;
+    let pz = state.player.z;
+    state.props.iter().any(|p| {
+        if p.gone {
+            return false;
+        }
+        let Some((rx, rz)) = poison_swamp_half_extents(&p.piece, p.scale) else {
+            return false;
+        };
+        let dx = (px - p.x) / rx;
+        let dz = (pz - p.z) / rz;
+        dx * dx + dz * dz <= 1.0
+    })
+}
+
 pub fn prop_box(piece: &str, scale_override: Option<[f64; 2]>) -> Option<PropBox> {
     let base = if let Some(b) = breakable_spec(piece) {
         b

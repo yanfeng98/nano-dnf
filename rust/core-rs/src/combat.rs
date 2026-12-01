@@ -1225,6 +1225,8 @@ pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
         state.player.hp = 0.0;
         state.player.dead = true;
         state.defeat = true;
+        state.player.poison_timer = 0.0;
+        state.player.poison_tick_timer = 0.0;
         crate::push_sound(state, "playerDie", state.player.x, state.player.z);
     }
     spent
@@ -1344,6 +1346,8 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
         state.player.hp = 0.0;
         state.player.dead = true;
         state.defeat = true;
+        state.player.poison_timer = 0.0;
+        state.player.poison_tick_timer = 0.0;
         crate::push_sound(state, "playerDie", state.player.x, state.player.z);
     }
     applied
@@ -1452,6 +1456,8 @@ pub fn resurrect_player(state: &mut State) -> bool {
     state.player.mp = state.player.max_mp;
     state.player.invuln = state.player.invuln.max(RESURRECT_INVULN_SEC);
     state.player.hurt_timer = 0.0;
+    state.player.poison_timer = 0.0;
+    state.player.poison_tick_timer = 0.0;
     state.player.vx = 0.0;
     state.player.vy = 0.0;
     state.player.vz = 0.0;
@@ -1587,6 +1593,57 @@ fn hit_pillar(
             state.props[p_idx].piece = "pillarDamagedDecor".to_string();
         }
     }
+}
+
+pub const POISON_DURATION_SEC: f64 = 6.0;
+pub const POISON_TICK_INTERVAL_SEC: f64 = 0.8;
+pub const POISON_TICK_DAMAGE: f64 = 12.0;
+pub const POISON_SWAMP_SLOW_MULT: f64 = 0.62;
+
+/// Apply or refresh the player's `poison` status for `duration` seconds.
+/// Reusable by both ground poison swamps and poison-inflicting monsters (e.g. Penril).
+pub fn apply_poison(state: &mut State, duration: f64) {
+    if state.player.dead || duration <= 0.0 || run_cleared(state) {
+        return;
+    }
+    let was_poisoned = state.player.poison_timer > 0.0;
+    state.player.poison_timer = state.player.poison_timer.max(duration);
+    if !was_poisoned {
+        state.player.poison_tick_timer = POISON_TICK_INTERVAL_SEC;
+        crate::push_log(state, "角色进入[中毒]状态！持续受到毒素伤害", "gold");
+    }
+}
+
+/// Deal one periodic poison tick to the player without knockback/invuln; can kill the player.
+pub fn apply_poison_tick_damage(state: &mut State, amount: f64) -> u32 {
+    if state.player.dead || run_cleared(state) {
+        return 0;
+    }
+    let applied = amount.round().max(1.0) as u32;
+    state.player.hp = (state.player.hp - f64::from(applied)).max(0.0);
+    state.stats.damage_taken += applied;
+    let px = state.player.x;
+    let py = state.player.y;
+    let pz = state.player.z;
+    let ph = state.player.height;
+    push_styled_damage_effect(
+        state,
+        px,
+        py - ph - 6.0,
+        pz,
+        i64::from(applied),
+        false,
+        true,
+    );
+    if state.player.hp <= 0.0 {
+        state.player.hp = 0.0;
+        state.player.dead = true;
+        state.defeat = true;
+        state.player.poison_timer = 0.0;
+        state.player.poison_tick_timer = 0.0;
+        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+    }
+    applied
 }
 
 pub fn try_freeze_player(state: &mut State) {

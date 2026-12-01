@@ -133,6 +133,8 @@ pub struct Player {
     pub freeze_timer: f64,
     pub stun_timer: f64,
     pub curse_timer: f64,
+    pub poison_timer: f64,
+    pub poison_tick_timer: f64,
     pub dead: bool,
     pub name: Option<String>,
 }
@@ -148,6 +150,8 @@ impl Player {
         self.freeze_timer = 0.0;
         self.stun_timer = 0.0;
         self.curse_timer = 0.0;
+        self.poison_timer = 0.0;
+        self.poison_tick_timer = 0.0;
         self.buffs.clear();
         for cd in self.skill_cooldowns.values_mut() {
             *cd = 0.0;
