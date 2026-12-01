@@ -114,6 +114,7 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::KeyN => SessionKey::KeyN,
         KeyCode::KeyP => SessionKey::KeyP,
         KeyCode::KeyQ => SessionKey::KeyQ,
+        KeyCode::KeyR => SessionKey::KeyR,
         KeyCode::KeyS => SessionKey::KeyS,
         KeyCode::KeyU => SessionKey::KeyU,
         KeyCode::KeyV => SessionKey::KeyV,
@@ -354,6 +355,10 @@ impl AppState {
                         .as_ref()
                         .map(|room| room.camera)
                         .unwrap_or_default(),
+                    locked_enemy: s
+                        .training
+                        .as_ref()
+                        .and_then(|room| room.locked_enemy(&s.state)),
                 },
                 ScreenMode::Playing => SceneContent::Dungeon {
                     state: &s.state,

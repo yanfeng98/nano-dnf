@@ -483,7 +483,9 @@ pub fn update_player(
             state.player.vx = x * PHYSICS_MOVE_SPEED * move_scale;
             state.player.vz = z * PHYSICS_MOVE_SPEED * move_scale;
             if x != 0.0 || z != 0.0 {
-                state.player.heading = x.atan2(z);
+                if input.ground_aim.is_none() {
+                    state.player.heading = x.atan2(z);
+                }
                 if x.abs() > 1e-6 {
                     state.player.facing = if x > 0.0 { 1 } else { -1 };
                 }
@@ -568,6 +570,14 @@ pub fn update_player(
         state.player.z = pz;
         state.player.vx = vx;
         state.player.vz = vz;
+    }
+
+    if let Some([target_x, target_z]) = input.ground_aim {
+        let x = target_x - state.player.x;
+        let z = target_z - state.player.z;
+        if x != 0.0 || z != 0.0 {
+            state.player.heading = x.atan2(z);
+        }
     }
 
     let moving = state.player.vx.abs() > 1.0 || state.player.vz.abs() > 1.0;

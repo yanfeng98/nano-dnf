@@ -22,7 +22,7 @@ const WORLD_SCALE: f32 = 1.0 / 75.0;
 thread_local! {
     static DEPTH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
-use core_rs::types::State;
+use core_rs::types::{Enemy, State};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrainingCamera {
@@ -96,7 +96,12 @@ fn scout_pose(state: &State) -> (f32, bool, Option<f32>) {
     (stride, !player.on_ground, swing)
 }
 
-pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCamera) {
+pub fn draw_training(
+    canvas: &mut Canvas<'_>,
+    state: &State,
+    camera: TrainingCamera,
+    locked_enemy: Option<&Enemy>,
+) {
     let player = &state.player;
     let player_position = world(player.x, player.y, player.z);
     let target = player_position + v(0.0, 1.10, 0.0);
@@ -153,15 +158,32 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
         );
         raster.render(&scout, Pose::at(player_position, heading));
     });
-    draw_hud(canvas, state);
+    draw_hud(canvas, state, locked_enemy);
 }
 
-fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
-    draw_status(canvas, state);
+fn draw_hud(canvas: &mut Canvas<'_>, state: &State, locked_enemy: Option<&Enemy>) {
+    draw_status(canvas, state, locked_enemy);
+    let right = (VIEW_LEFT + VIEW_WIDTH) as f32;
+    let (lock_hint, lock_tone) = if locked_enemy.is_some() {
+        ("已锁定  ·  R 解除", Rgba::new(243, 173, 99, 255))
+    } else {
+        ("R  锁定目标", Rgba::new(139, 226, 190, 255))
+    };
     let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
     let panel = Rgba::new(14, 28, 35, 231);
     let border = Rgba::new(109, 160, 153, 170);
     let mint = Rgba::new(139, 226, 190, 255);
+    canvas.fill_round_rect(right - 190.0, 84.0, 170.0, 24.0, 5.0, panel);
+    canvas.stroke_round_rect(right - 190.0, 84.0, 170.0, 24.0, 5.0, lock_tone, 0.8);
+    canvas.fill_text(
+        lock_hint,
+        right - 105.0,
+        101.0,
+        13.0,
+        lock_tone,
+        TextAlign::Center,
+        None,
+    );
     canvas.fill_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, panel);
     canvas.stroke_round_rect(middle + 185.0, 472.0, 118.0, 24.0, 5.0, border, 0.8);
     canvas.fill_text(
@@ -179,7 +201,7 @@ fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
     );
 }
 
-fn draw_status(canvas: &mut Canvas<'_>, state: &State) {
+fn draw_status(canvas: &mut Canvas<'_>, state: &State, locked_enemy: Option<&Enemy>) {
     let left = VIEW_LEFT as f32;
     let right = (VIEW_LEFT + VIEW_WIDTH) as f32;
     let paper = Rgba::new(222, 235, 232, 255);
@@ -211,8 +233,13 @@ fn draw_status(canvas: &mut Canvas<'_>, state: &State) {
     let player_hp = (state.player.hp / state.player.max_hp).clamp(0.0, 1.0) as f32;
     health_bar(canvas, left + 33.0, 83.0, 170.0, player_hp, mint);
     canvas.fill_round_rect(right - 190.0, 19.0, 170.0, 59.0, 7.0, panel);
-    canvas.stroke_round_rect(right - 190.0, 19.0, 170.0, 59.0, 7.0, border, 0.8);
-    let enemy = state.enemies.iter().find(|enemy| !enemy.dead);
+    let enemy_border = if locked_enemy.is_some() {
+        ember
+    } else {
+        border
+    };
+    canvas.stroke_round_rect(right - 190.0, 19.0, 170.0, 59.0, 7.0, enemy_border, 0.8);
+    let enemy = locked_enemy.or_else(|| state.enemies.iter().find(|enemy| !enemy.dead));
     let (name, enemy_hp) = enemy.map_or(("训练完成", 0.0), |enemy| {
         (
             enemy.label.as_str(),

@@ -3,7 +3,7 @@
 mod inspection;
 
 use crate::session::SessionKey;
-use core_rs::types::{Input, State};
+use core_rs::types::{Enemy, Input, State};
 use render_rs::training::{CharacterInspection, TrainingCamera};
 use std::collections::HashSet;
 
@@ -20,9 +20,54 @@ pub struct TrainingRoom {
     pub previous_state: State,
     pub pending_jump: bool,
     pub inspection: Option<CharacterInspection>,
+    /// Room cell and enemy ID of the remembered 3D lock.
+    locked_target: Option<(usize, u32)>,
 }
 
 impl TrainingRoom {
+    pub fn new(previous_state: State) -> Self {
+        Self {
+            view: TrainingView::default(),
+            camera: TrainingCamera::default(),
+            previous_state,
+            pending_jump: false,
+            inspection: None,
+            locked_target: None,
+        }
+    }
+
+    pub fn toggle_target_lock(&mut self, state: &State) {
+        self.locked_target = if self.locked_enemy(state).is_some() {
+            None
+        } else {
+            state.room.as_ref().and_then(|room| {
+                state
+                    .enemies
+                    .iter()
+                    .find(|enemy| can_lock(enemy))
+                    .map(|enemy| (room.cell, enemy.id))
+            })
+        };
+    }
+
+    pub fn locked_enemy<'a>(&self, state: &'a State) -> Option<&'a Enemy> {
+        let (cell, id) = self.locked_target?;
+        let room = state.room.as_ref()?;
+        if room.cell != cell {
+            return None;
+        }
+        state
+            .enemies
+            .iter()
+            .find(|enemy| enemy.id == id && can_lock(enemy))
+    }
+
+    pub fn clear_invalid_lock(&mut self, state: &State) {
+        if self.locked_enemy(state).is_none() {
+            self.locked_target = None;
+        }
+    }
+
     pub fn frame_inspection(&mut self, key: SessionKey) {
         if let Some(view) = &mut self.inspection {
             inspection::frame(view, key);
@@ -44,17 +89,22 @@ impl TrainingRoom {
         );
     }
 
-    pub fn input(&mut self, held: &HashSet<SessionKey>) -> Input {
+    pub fn input(&mut self, held: &HashSet<SessionKey>, state: &State) -> Input {
         let right = axis(held, SessionKey::KeyD, SessionKey::KeyA);
         let forward = axis(held, SessionKey::KeyW, SessionKey::KeyS);
         let (sin, cos) = self.camera.yaw.sin_cos();
         Input {
             ground_move: Some([right * cos + forward * sin, forward * cos - right * sin]),
+            ground_aim: self.locked_enemy(state).map(|enemy| [enemy.x, enemy.z]),
             attack: held.contains(&SessionKey::KeyX),
             jump: std::mem::take(&mut self.pending_jump),
             ..Input::default()
         }
     }
+}
+
+fn can_lock(enemy: &Enemy) -> bool {
+    !enemy.dead && !enemy.gone && enemy.hp > 0.0
 }
 
 fn axis(held: &HashSet<SessionKey>, positive: SessionKey, negative: SessionKey) -> f64 {
@@ -90,6 +140,128 @@ mod attack_tests {
         session.on_key(SessionKey::KeyX, true);
         session.tick(DT);
         session.on_key(SessionKey::KeyX, false);
+    }
+
+    #[test]
+    fn training_lock_aims_at_the_guard_while_strafing_and_slashing() {
+        let mut session = GameSession::default_headless();
+        approach_guard_diagonally(&mut session);
+        let before = session.state.enemies[0].hp;
+        let start_x = session.state.player.x;
+        let start_z = session.state.player.z;
+
+        session.on_key(SessionKey::KeyR, true);
+        hold(&mut session, &[SessionKey::KeyD], 2);
+        // Auto-repeat must leave the lock in effect.
+        session.on_key(SessionKey::KeyR, true);
+        assert!(session.state.player.x > start_x);
+        assert!(session.state.player.z < start_z);
+        assert!(session.state.player.heading.sin() < 0.0);
+        assert!(session.state.player.heading.cos() > 0.0);
+
+        session.on_key(SessionKey::KeyD, true);
+        tap_attack(&mut session);
+        session.on_key(SessionKey::KeyD, false);
+        for _ in 0..40 {
+            session.tick(DT);
+        }
+        assert_eq!(session.state.enemies[0].hp, before - 8.0);
+
+        session.on_key(SessionKey::KeyR, false);
+        hold(&mut session, &[SessionKey::KeyR], 1);
+        hold(&mut session, &[SessionKey::KeyD], 1);
+        assert!(session.state.player.heading.sin() > 0.0);
+        assert!(session.state.player.heading.cos() < 0.0);
+    }
+
+    #[test]
+    fn training_switch_restores_camera_and_live_lock_after_classic_combat() {
+        let mut session = GameSession::default_headless();
+        approach_guard_diagonally(&mut session);
+        hold(&mut session, &[SessionKey::KeyR], 1);
+        hold(
+            &mut session,
+            &[
+                SessionKey::ArrowRight,
+                SessionKey::ArrowUp,
+                SessionKey::KeyQ,
+            ],
+            15,
+        );
+        let camera = session.training.as_ref().unwrap().camera;
+
+        hold(&mut session, &[SessionKey::Tab], 1);
+        let classic_z = session.state.player.z;
+        hold(&mut session, &[SessionKey::ArrowRight, SessionKey::KeyR], 2);
+        assert_eq!(session.state.player.facing, 1);
+        assert_eq!(session.state.player.z, classic_z);
+        assert!(session.state.player.x > session.state.enemies[0].x);
+        let before = session.state.enemies[0].hp;
+        tap_attack(&mut session);
+        for _ in 0..40 {
+            session.tick(DT);
+        }
+        assert_eq!(session.state.enemies[0].hp, before);
+
+        hold(&mut session, &[SessionKey::Tab], 1);
+        assert_eq!(session.training.as_ref().unwrap().camera, camera);
+        let start = session.state.player.x;
+        hold(&mut session, &[SessionKey::KeyD], 1);
+        assert!(session.state.player.x > start);
+        assert!(session.state.player.heading.sin() < 0.0);
+        assert!(session.state.player.heading.cos() > 0.0);
+    }
+
+    #[test]
+    fn training_switch_after_classic_clear_restores_free_movement_and_camera() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        hold(&mut session, &[SessionKey::KeyR], 1);
+        hold(&mut session, &[SessionKey::KeyA, SessionKey::KeyQ], 2);
+        assert!(session.state.player.heading.sin() > 0.0);
+        let saved_camera = session.training.as_ref().unwrap().camera;
+        hold(&mut session, &[SessionKey::Tab], 1);
+        hold(&mut session, &[SessionKey::ArrowUp], 30);
+
+        for _ in 0..1_800 {
+            if session.state.room.as_ref().unwrap().cleared {
+                break;
+            }
+            let guard = &session.state.enemies[0];
+            let alive = guard.hp > 0.0;
+            let approach = alive && guard.x - session.state.player.x > 64.0;
+            session.on_key(SessionKey::ArrowRight, approach);
+            session.on_key(SessionKey::KeyX, alive && !approach);
+            session.tick(DT);
+        }
+        session.on_key(SessionKey::ArrowRight, false);
+        session.on_key(SessionKey::KeyX, false);
+        assert!(session.state.room.as_ref().unwrap().cleared);
+
+        hold(&mut session, &[SessionKey::Tab], 1);
+        assert_eq!(session.training.as_ref().unwrap().camera, saved_camera);
+        for _ in 0..40 {
+            session.tick(DT);
+        }
+        let start = session.state.player.x;
+        hold(&mut session, &[SessionKey::KeyR, SessionKey::KeyA], 2);
+        assert!(session.state.player.x < start);
+        assert!(session.state.player.heading.sin() < 0.0);
+        hold(&mut session, &[SessionKey::ArrowRight], 2);
+        assert!(session.training.as_ref().unwrap().camera.yaw > saved_camera.yaw);
+    }
+
+    #[test]
+    fn training_inspection_ignores_the_lock_control_and_preserves_the_lock() {
+        let mut session = GameSession::default_headless();
+        approach_guard_diagonally(&mut session);
+        hold(&mut session, &[SessionKey::KeyR], 1);
+        hold(&mut session, &[SessionKey::KeyI], 1);
+        hold(&mut session, &[SessionKey::KeyR], 1);
+        hold(&mut session, &[SessionKey::KeyI], 1);
+
+        hold(&mut session, &[SessionKey::KeyD], 1);
+        assert!(session.state.player.heading.sin() < 0.0);
     }
 
     #[test]
