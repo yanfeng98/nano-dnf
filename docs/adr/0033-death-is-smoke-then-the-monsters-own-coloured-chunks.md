@@ -51,7 +51,7 @@ splashbloodlarge.img`，颜色由引擎挑），烘图时按每种怪自己的�
 
 - **`docs/adr/0031` 第六节**「死是白烟，不是血块」：改成"白烟 + 它自己颜色的碎块"。那一片
   从烘图里删掉的 `bloodlarge` 素材，这次以**白色形状 + 按怪染色的三张**回来了。
-- **`CONTEXT.md` 的「死烟」**：补上第二段与"碎块跟着怪的颜色走"。
+- **`GLOSSARY.md` 的「死烟」**：补上第二段与"碎块跟着怪的颜色走"。
 - **一条测试**（"a dead monster lies for a beat, goes up in white smoke…"）按两段重写。
 
 ## 代价与未决

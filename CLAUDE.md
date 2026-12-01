@@ -2,7 +2,7 @@
 
 业主的 2D 横版动作游戏（DNF 手感）。**这片仓库的语言不在这个文件里**：
 
-- `CONTEXT.md` —— **术语表**。同一个东西有几个叫法时以它为准（地面带 / 深度 / 身位 / 格 / 贴地锚点 / 参差 / 血剑 / 定身…）。改到某个概念之前先读它那一条。
+- `GLOSSARY.md` —— **术语表**。同一个东西有几个叫法时以它为准（地面带 / 深度 / 身位 / 格 / 贴地锚点 / 参差 / 血剑 / 定身…）。改到某个概念之前先读它那一条。
 - `README.md` —— **项目总览、按键与 Rust 构建指南**。
 - `rust/MAP.md` / `rust/DECISIONS.md` —— **Rust 工作区模块映射与架构决策**。
 - `docs/adr/` —— **历史决定，以及它推翻过什么**。动到一个已经定过的决定时在这里留档，不要只在 commit 里交代。
@@ -97,3 +97,16 @@
 
 业主 2026-10-22 的原话：「information 没按照之前 tag 的方式」—— 那一版只写了一行标题。
 
+## Agent skills
+
+### Issue tracker
+
+使用 `yanfeng98/nano-dnf` 的 GitHub Issues。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用 Matt Pocock 的五个默认分诊标签。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+使用单领域布局。见 `docs/agents/domain.md`。

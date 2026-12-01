@@ -88,7 +88,7 @@
   那 9–14 块**红肉块**的素材（`hiteffect/bloodlarge` 第 1–3 帧）从 `assets/import_dnf_scene.py`
   的 `PIECES` 里删掉，`src/render.js` 的 `deathChunk1-3` 跟着删；`DEATH.chunks` /
   `DEATH.chunkCount` 两个数没了。
-- **`CONTEXT.md` 的「血块」** → 改成**「死烟」**。
+- **`GLOSSARY.md` 的「血块」** → 改成**「死烟」**。
 - **`beginRoom` 每次都从房间规格重造布景**（`state.props = spec.props.map(...)`）→
   改成一格摆一次，挂在 `cell.props` 上。
 - **`state.effects` 跨房间活着** → 换房清空（本房间的名牌在清空之后才推，所以它还在）。
