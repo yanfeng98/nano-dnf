@@ -2,10 +2,12 @@
 """Bake native client .NPK swordman weapon icons and extend `assets/skills.png` to 17 icons.
 
 Outputs:
-  - `assets/weapon-icons.png` (84x28): 3 native 28x28 icons from `sprite_item_weapon_swordman.NPK`
+  - `assets/weapon-icons.png` (140x28): 5 native 28x28 icons from `sprite_item_weapon_*.NPK`
       * slot 0: `starterBlade`   (生锈的铁剑, katana.img #0)
       * slot 1: `rustyBlade`     (锈蚀短剑,   sswd.img #0)
       * slot 2: `ironGreatsword` (精炼的铁剑, lswd.img #0)
+      * slot 3: `guiquanBell`    (归泉之铃,   priest/rosary.img #1)
+      * slot 4: `steelKatana`    (精钢太刀,   swordman/katana.img #2)
   - `assets/skills.png` (544x64): preserves existing 14 icons (0..13) and appends native icons
       * slot 14: `backstep`    (sprite_character_common.NPK :: skillicon.img #0)
       * slot 15: `tripleSlash` (sprite_character_swordman_effect.NPK :: skillicon.img #18)
@@ -49,6 +51,8 @@ def bake_weapon_icons() -> None:
         ("sprite_item_weapon_swordman.NPK", "sprite/item/weapon/swordman/katana.img", 0),
         ("sprite_item_weapon_swordman.NPK", "sprite/item/weapon/swordman/sswd.img", 0),
         ("sprite_item_weapon_swordman.NPK", "sprite/item/weapon/swordman/lswd.img", 0),
+        ("sprite_item_weapon_priest.NPK", "sprite/item/weapon/priest/rosary.img", 1),
+        ("sprite_item_weapon_swordman.NPK", "sprite/item/weapon/swordman/katana.img", 2),
     ]
     sheet = Image.new("RGBA", (28 * len(specs), 28), (0, 0, 0, 0))
     for i, (pack, entry, fidx) in enumerate(specs):

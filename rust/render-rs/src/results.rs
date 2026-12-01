@@ -81,6 +81,7 @@ const PORTRAIT_PLAYER: [u32; 4] = [0, 0, 24, 26];
 const PORTRAIT_BOSS: [u32; 4] = [24, 0, 24, 24];
 const PORTRAIT_LUGARU_BOSS: [u32; 4] = [48, 0, 24, 24];
 const PORTRAIT_KINOL_BOSS: [u32; 4] = [3125, 0, 24, 24];
+const PORTRAIT_PENRIL_BOSS: [u32; 4] = [3221, 0, 24, 24];
 const PORTRAIT_NAME_PLATE: [u32; 4] = [108, 0, 147, 58];
 const PORTRAIT_CASTER: [u32; 4] = [303, 0, 24, 24];
 const PORTRAIT_GOBLIN_RED: [u32; 4] = [399, 0, 24, 24];
@@ -197,13 +198,15 @@ pub fn backdrop_alpha(elapsed: f64) -> f32 {
 
 /// Computes the sequential Exp breakdown values at results timestamp `t`.
 pub fn compute_exp_breakdown(state: &State, t: f64) -> ExpBreakdown {
-    let deep = state.stage_id == "mirkwooddeep";
     let (base, rating_bonus, channel_bonus) = if let Some(ref prof) = state.reference_profile {
         (prof.clear_base, prof.clear_rating, prof.clear_channel)
-    } else if deep {
-        (4680, 1404, 234)
     } else {
-        (1760, 528, 88)
+        match state.stage_id.as_str() {
+            "sunderlandpoison" => (7400, 2220, 370),
+            "sunderland" => (6200, 1860, 310),
+            "mirkwooddeep" => (4680, 1404, 234),
+            _ => (1760, 528, 88),
+        }
     };
     let rating_p = clamp01((t - 5.0) / 0.8) as f64;
     let channel_p = clamp01((t - 5.8) / 0.8) as f64;
@@ -1040,7 +1043,9 @@ fn draw_reward_list(
     let deep = rw.stage == "mirkwooddeep";
     let t = snap.t;
     let end = chest_duration(&rw.stage);
-    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if rw.stage == "sunderland" {
+    let rows: &[([u32; 4], &str, f32, Option<f64>)] = if rw.stage == "sunderlandpoison" {
+        &[(PORTRAIT_PENRIL_BOSS, "领主- 毒猫王", 150.0, None)]
+    } else if rw.stage == "sunderland" {
         &[(PORTRAIT_KINOL_BOSS, "领主- 落雷凯诺", 150.0, None)]
     } else if deep {
         &[(PORTRAIT_LUGARU_BOSS, "领主- 暗咒猫妖", 150.0, None)]
@@ -2045,6 +2050,113 @@ mod tests {
         assert!(
             diff_px > 200,
             "Sunderland ironGreatsword revealed card must render its native weapon icon instead of ancientStaff (diff_px={diff_px})"
+        );
+    }
+
+    #[test]
+    fn test_sunderlandpoison_results_exp_penril_list_and_guiquan_bell_native_icon() {
+        let sprites = SpriteStore::load_from_root(&repo_root());
+        let mut fonts = GlyphCache::new(None);
+
+        // 1. Exp breakdown for sunderlandpoison scales above sunderland (both with and without reference_profile)
+        let sp_ref = make_victory_state("sunderlandpoison");
+        let exp_ref = compute_exp_breakdown(&sp_ref, 7.0);
+        assert!(
+            exp_ref.base > 6200,
+            "sunderlandpoison reference Exp base must exceed sunderland 6200, got {}",
+            exp_ref.base
+        );
+        let mut sp_norm = create_state(&CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderlandpoison"),
+            reference_profile: false,
+            ..Default::default()
+        });
+        sp_norm.victory = true;
+        let exp_norm = compute_exp_breakdown(&sp_norm, 7.0);
+        assert!(
+            exp_norm.base > 6200,
+            "sunderlandpoison non-reference Exp base must exceed sunderland 6200, got {}",
+            exp_norm.base
+        );
+
+        // 2. Chest phase reward list renders Penril portrait (distinct from mirkwood bull boss)
+        let mut render_chest_list = |stage: &str| -> Pixmap {
+            let state = make_victory_state(stage);
+            let mut rw = reward_rs::create(Some(1), Some(stage)).expect("reward");
+            rw.phase = RewardPhase::Chest;
+            rw.t = 1.0;
+            rw.elapsed = 11.0;
+            let mut pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pm, &mut fonts);
+                c.clear(Rgba::new(0, 0, 0, 255));
+                draw_reward_page(&mut c, &state, &rw, &sprites, None);
+            }
+            pm
+        };
+        let pm_mw_chest = render_chest_list("mirkwood");
+        let pm_sp_chest = render_chest_list("sunderlandpoison");
+        let mut portrait_diff = 0usize;
+        for y in view_to_native_y(150.0)..view_to_native_y(177.0) {
+            for x in view_to_native_x(VIEW_LEFT as f32 + 118.0)
+                ..view_to_native_x(VIEW_LEFT as f32 + 145.0)
+            {
+                let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                if pm_mw_chest.data()[idx..idx + 3] != pm_sp_chest.data()[idx..idx + 3] {
+                    portrait_diff += 1;
+                }
+            }
+        }
+        assert!(
+            portrait_diff > 150,
+            "sunderlandpoison chest list must render Penril portrait instead of mirkwood boss (diff={portrait_diff})"
+        );
+
+        // 3. Revealed card renders native NPK icons for 归泉之铃 & 精钢太刀 (not ancientStaff, and distinct from each other)
+        let mut render_revealed = |stage: &str, item_id: &str, item_name: &str| -> Pixmap {
+            let state = make_victory_state(stage);
+            let mut rw = reward_rs::create(Some(1), Some(stage)).expect("reward");
+            rw.item_id = item_id.to_string();
+            rw.item = item_name.to_string();
+            rw.phase = RewardPhase::Reveal;
+            rw.picked = Some(0);
+            rw.face_up = true;
+            rw.t = 1.0;
+            rw.elapsed = 18.0;
+            let mut pm = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pm, &mut fonts);
+                c.clear(Rgba::new(0, 0, 0, 255));
+                draw_reward_page(&mut c, &state, &rw, &sprites, None);
+            }
+            pm
+        };
+        let pm_staff = render_revealed("mirkwood", "ancientStaff", "古老的法杖");
+        let pm_bell = render_revealed("sunderlandpoison", "guiquanBell", "归泉之铃");
+        let pm_katana = render_revealed("sunderlandpoison", "steelKatana", "精钢太刀");
+
+        let icon_diff = |a: &Pixmap, b: &Pixmap| -> usize {
+            let mut n = 0usize;
+            for y in view_to_native_y(205.0)..view_to_native_y(236.0) {
+                for x in view_to_native_x(194.0)..view_to_native_x(226.0) {
+                    let idx = ((y * RENDER_WIDTH + x) * 4) as usize;
+                    if a.data()[idx..idx + 3] != b.data()[idx..idx + 3] {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        let bell_vs_staff = icon_diff(&pm_bell, &pm_staff);
+        let bell_vs_katana = icon_diff(&pm_bell, &pm_katana);
+        assert!(
+            bell_vs_staff > 200,
+            "guiquanBell revealed card must render native rosary icon instead of ancientStaff (diff={bell_vs_staff})"
+        );
+        assert!(
+            bell_vs_katana > 200,
+            "guiquanBell and steelKatana revealed cards must render distinct native icons (diff={bell_vs_katana})"
         );
     }
 

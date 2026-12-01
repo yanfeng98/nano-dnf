@@ -2289,6 +2289,81 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderlandpoison_region_select_entry_bgm_and_boss_clear() {
+        let mut session = GameSession::default_headless();
+        session.test_mode = false;
+        session.mode = ScreenMode::Region;
+
+        // Locked before clearing sunderland
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.mode, ScreenMode::Region);
+
+        // Clearing sunderland Normal unlocks sunderlandpoison directly (skipping mirkwoodfrost)
+        progress_rs::record_stage_difficulty_clear(&mut session.progress, "sunderland", 1);
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.region_selected, "sunderlandpoison");
+        // Second click enters dungeon
+        session.select_region_stage("sunderlandpoison", true);
+        assert_eq!(session.mode, ScreenMode::Playing);
+        assert_eq!(session.state.stage_id, "sunderlandpoison");
+
+        let effs_normal = session.tick(DT);
+        assert!(
+            effs_normal.contains(&SessionEffect::SyncTrack(TrackId::Sunderland)),
+            "sunderlandpoison normal room must play Sunderland BGM"
+        );
+
+        // Move to boss cell (2,0) (entry intro already completed in real play) and verify Boss BGM + victory settlement
+        session.state.intro_t = None;
+        let boss_cell = session.state.dungeon.as_ref().expect("dungeon").boss;
+        core_rs::dungeon::go_to_cell(&mut session.state, boss_cell);
+        let effs_boss = session.tick(DT);
+        assert!(
+            effs_boss.contains(&SessionEffect::SyncTrack(TrackId::SunderlandBoss)),
+            "sunderlandpoison boss room must play SunderlandBoss BGM"
+        );
+
+        for i in 0..session.state.enemies.len() {
+            let lethal = session.state.enemies[i].max_hp * 2.0 + 999.0;
+            for _ in 0..10 {
+                if session.state.enemies[i].dead {
+                    break;
+                }
+                core_rs::combat::damage_enemy(
+                    &mut session.state,
+                    i,
+                    lethal,
+                    0.0,
+                    0.0,
+                    &core_rs::combat::DamageEnemyOptions::default(),
+                );
+            }
+        }
+        let mut saw_save = false;
+        for _ in 0..420 {
+            let effs = session.tick(DT);
+            if effs.contains(&SessionEffect::Save) {
+                saw_save = true;
+            }
+            if session.state.victory && saw_save {
+                break;
+            }
+        }
+        assert!(
+            session.state.victory,
+            "expected victory: cell={} boss={} alive={} victory_delay={:?} defeat={} paused={}",
+            session.state.cell,
+            boss_cell,
+            session.state.enemies.iter().filter(|e| !e.dead).count(),
+            session.state.victory_delay,
+            session.state.defeat,
+            session.paused,
+        );
+        assert!(saw_save);
+        assert!(session.reward.is_some());
+    }
+
+    #[test]
     fn test_town_west_coast_north_sharan_path_and_unopened_notice() {
         use core_rs::town::{
             TownZone, PLAZA_WIDTH, TOWN_MAX_Z, WEST_COAST_NORTH_ARCH_X,
@@ -3020,6 +3095,12 @@ mod tests {
             .buffs
             .insert("frenzy".to_string(), 15.0);
         session.state.player.freeze_timer = 2.0;
+        session.state.player.poison_timer = 5.5;
+        session.state.player.poison_tick_timer = 0.4;
+        session.state.player.curse_timer = 4.5;
+        session.state.player.grabbed_timer = 1.1;
+        session.state.player.grabber_id = Some(99);
+        session.state.player.grab_tick_timer = 0.25;
     }
 
     fn assert_all_cooldowns_and_combat_gauges_cleared(session: &GameSession, ctx: &str) {
@@ -3064,6 +3145,30 @@ mod tests {
         assert_eq!(
             session.state.player.freeze_timer, 0.0,
             "{ctx}: freeze_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.poison_timer, 0.0,
+            "{ctx}: poison_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.poison_tick_timer, 0.0,
+            "{ctx}: poison_tick_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.curse_timer, 0.0,
+            "{ctx}: curse_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.grabbed_timer, 0.0,
+            "{ctx}: grabbed_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.grabber_id, None,
+            "{ctx}: grabber_id must reset to None"
+        );
+        assert_eq!(
+            session.state.player.grab_tick_timer, 0.0,
+            "{ctx}: grab_tick_timer must reset to 0.0"
         );
     }
 
@@ -3699,5 +3804,380 @@ mod tests {
         s.town.camera_x = 900.0;
         let _ = s.on_mouse_down(447.0, 315.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+    }
+
+    #[test]
+    fn test_sunderlandpoison_end_to_end_headless_loop_rewards_and_reset() {
+        use reward_rs::{RewardPhase, TIME_CHEST, TIME_FADE, TIME_FLIP, TIME_REVEAL};
+
+        // 1. Region select unlock chain: clearing sunderland unlocks sunderlandpoison directly
+        let mut s = GameSession::default_headless();
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "mirkwood", 1);
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "mirkwooddeep", 1);
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "sunderland", 1);
+        assert!(progress_rs::is_stage_unlocked(
+            &s.progress,
+            "sunderlandpoison",
+            false
+        ));
+
+        let card = render_rs::region_select::REGION_CARDS
+            .iter()
+            .find(|c| c.id == "sunderlandpoison")
+            .expect("sunderlandpoison card exists");
+        assert!(card.playable);
+        assert_eq!(card.level_text, "推荐等级：Lv.8~11");
+
+        // Enter sunderlandpoison from Region Select
+        s.mode = ScreenMode::Region;
+        s.region_selected = "sunderlandpoison".to_string();
+        let _ = s.on_key(SessionKey::Enter, true);
+        let _ = s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.mode, ScreenMode::Playing);
+        assert_eq!(s.state.stage_id, "sunderlandpoison");
+
+        // 2. Verify 4x3 10-room spiral topology & main 7-room route (0,0)->(1,0)->(1,1)->(2,1)->(3,1)->(3,0)->(2,0)
+        let dun = s
+            .state
+            .dungeon
+            .clone()
+            .expect("sunderlandpoison must have a 4x3 dungeon");
+        assert_eq!(dun.cols, 4);
+        assert_eq!(dun.rows, 3);
+        assert_eq!(dun.cells.len(), 10);
+        let cell_at = |gx: usize, gy: usize| -> usize {
+            dun.cells
+                .iter()
+                .position(|c| c.col == gx && c.row == gy)
+                .unwrap_or_else(|| panic!("missing cell ({gx},{gy})"))
+        };
+        let c00 = cell_at(0, 0);
+        let c10 = cell_at(1, 0);
+        let c11 = cell_at(1, 1);
+        let c21 = cell_at(2, 1);
+        let c31 = cell_at(3, 1);
+        let c30 = cell_at(3, 0);
+        let c20 = cell_at(2, 0);
+        assert_eq!(dun.entry, c00);
+        assert_eq!(dun.boss, c20);
+        assert!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c10], "E").is_none(),
+            "(1,0) must NOT connect East directly to Boss (2,0)"
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c00], "E"),
+            Some(c10)
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c10], "S"),
+            Some(c11)
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c11], "E"),
+            Some(c21)
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c21], "E"),
+            Some(c31)
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c31], "N"),
+            Some(c30)
+        );
+        assert_eq!(
+            core_rs::dungeon::door_neighbour(&dun, &dun.cells[c30], "W"),
+            Some(c20)
+        );
+
+        // 3. Poison swamp slow + poison in room (3,0), and green-named champion + curse in room (2,1)
+        let mut r30_state = core_rs::create_state(&core_rs::types::CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderlandpoison"),
+            cell: Some(c30),
+            ..Default::default()
+        });
+        let swamp = r30_state
+            .props
+            .iter()
+            .find(|p| p.piece.starts_with("poisonSwamp"))
+            .expect("room (3,0) must have a poisonSwamp hazard")
+            .clone();
+        r30_state.player.x = swamp.x;
+        r30_state.player.z = swamp.z;
+        r30_state.player.y = 0.0;
+        r30_state.enemies.clear();
+        assert!(core_rs::dungeon::player_in_poison_swamp(&r30_state));
+        let mut r30_in = core_rs::types::Input::default();
+        for _ in 0..45 {
+            core_rs::step(&mut r30_state, &r30_in, Some(DT));
+        }
+        assert!(
+            r30_state.player.poison_timer > 0.0,
+            "standing in poison swamp must inflict poison within 0.75s"
+        );
+        r30_in.right = true;
+        let x0 = r30_state.player.x;
+        core_rs::step(&mut r30_state, &r30_in, Some(DT));
+        assert!(r30_state.player.x > x0);
+
+        let r21_state = core_rs::create_state(&core_rs::types::CreateStateOptions {
+            seed: Some(1),
+            stage: Some("sunderlandpoison"),
+            cell: Some(c21),
+            ..Default::default()
+        });
+        assert!(
+            r21_state
+                .enemies
+                .iter()
+                .any(|e| e.kind == "kurogaruChampion" && e.champion.is_some()),
+            "room (2,1) must spawn green-named champion 诅咒之暗咒猫妖"
+        );
+
+        // 4. Boss room (2,0): pick a deterministic seed that rolls 归泉之铃 (guiquanBell)
+        let bell_seed = (1..=64u32)
+            .find(|&seed| {
+                reward_rs::create(Some(seed), Some("sunderlandpoison"))
+                    .is_some_and(|rw| rw.item_id == "guiquanBell")
+            })
+            .expect("a seed in 1..=64 must roll guiquanBell for sunderlandpoison");
+
+        s.restart_run("sunderlandpoison", bell_seed);
+        // Jump session into Boss room (2,0) with Penril
+        s.state = core_rs::create_state(&core_rs::types::CreateStateOptions {
+            seed: Some(bell_seed),
+            stage: Some("sunderlandpoison"),
+            cell: Some(c20),
+            ..Default::default()
+        });
+        s.state.transition = 0.0;
+        s.state.intro_t = None;
+        let penril = s
+            .state
+            .enemies
+            .iter()
+            .find(|e| e.kind == "penrilBoss")
+            .expect("boss room (2,0) must spawn penrilBoss");
+        assert_eq!(penril.behavior, "boss");
+        assert_eq!(penril.level, 11);
+
+        // Defeat all enemies in boss room via real combat damage to trigger authentic boss death + clear
+        let gold_before = s.progress.gold;
+        let bell_before = s.progress.items.get("guiquanBell").copied().unwrap_or(0);
+        for i in 0..s.state.enemies.len() {
+            let lethal = s.state.enemies[i].max_hp + 999.0;
+            core_rs::combat::damage_enemy(
+                &mut s.state,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &core_rs::combat::DamageEnemyOptions::default(),
+            );
+        }
+        for _ in 0..360 {
+            s.tick(DT);
+            if s.state.victory && s.reward.is_some() {
+                break;
+            }
+        }
+        assert!(s.state.victory, "clearing boss room must trigger victory");
+        assert!(
+            !s.state.post_clear,
+            "sunderlandpoison clear must enter card flip before post_clear"
+        );
+
+        // 5. Full 4-card flip flow (cannot skip with Space/Enter)
+        let rw = s
+            .reward
+            .as_ref()
+            .expect("sunderlandpoison clear must create card-flip reward");
+        assert_eq!(rw.phase, RewardPhase::Stats);
+        assert_eq!(rw.item_id, "guiquanBell");
+        assert_eq!(rw.item, "归泉之铃");
+        assert!((700..=1600).contains(&rw.gold));
+        let reward_gold = rw.gold;
+
+        // Space fast-forwards Stats -> Chest, never skips into post_clear
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Chest);
+        assert!(!s.state.post_clear);
+
+        // Advance to face-up Cards, verify Space/Enter cannot skip, pick card 1
+        s.tick(TIME_CHEST + TIME_FLIP + 0.05);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+        assert!(s.reward.as_ref().unwrap().face_up);
+        s.on_key(SessionKey::Space, true);
+        s.on_key(SessionKey::Space, false);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Cards);
+
+        let effs = s.on_key(SessionKey::Digit2, true);
+        s.on_key(SessionKey::Digit2, false);
+        assert!(effs.contains(&SessionEffect::Save));
+        assert_eq!(s.reward.as_ref().unwrap().picked, Some(1));
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Reveal);
+        assert_eq!(s.progress.gold, gold_before + reward_gold);
+        assert_eq!(
+            s.progress.items.get("guiquanBell").copied().unwrap_or(0),
+            bell_before + 1
+        );
+
+        // Double-claiming does not grant a second time
+        assert!(reward_rs::take_prize(s.reward.as_mut().unwrap()).is_none());
+
+        // Complete Reveal + Fade -> Done -> enters post_clear with Continue? menu
+        s.tick(TIME_REVEAL + TIME_FADE + 0.1);
+        assert_eq!(s.reward.as_ref().unwrap().phase, RewardPhase::Done);
+        assert!(s.state.post_clear);
+
+        // 6. 归泉之铃 cannot be equipped by Slayer, and CAN be sold at NPC shop
+        assert!(matches!(
+            progress_rs::try_equip(&mut s.progress, "guiquanBell", "swordman", 12),
+            Err(progress_rs::EquipError::WrongJob(_))
+        ));
+        let gold_before_sell = s.progress.gold;
+        let sold = progress_rs::sell_item(&mut s.progress, "guiquanBell")
+            .expect("guiquanBell must be sellable");
+        assert!(sold > 0);
+        assert_eq!(s.progress.gold, gold_before_sell + sold);
+
+        // 7. Continue? menu -> Retry ("再次挑战") & ReturnTown ("返回城镇") cleanly reset all statuses & cooldowns
+        seed_active_combat_cooldowns_and_gauges(&mut s);
+        let _ = s.on_mouse_down(650.0, 75.0); // ContinueAction::Retry
+        assert_eq!(s.mode, ScreenMode::Playing);
+        assert_eq!(s.state.stage_id, "sunderlandpoison");
+        assert!(!s.state.post_clear);
+        assert_all_cooldowns_and_combat_gauges_cleared(&s, "sunderlandpoison Continue Retry");
+
+        seed_active_combat_cooldowns_and_gauges(&mut s);
+        s.state.victory = true;
+        s.state.post_clear = true;
+        let _ = s.on_mouse_down(650.0, 145.0); // ContinueAction::ReturnTown
+        assert_eq!(s.mode, ScreenMode::Town);
+        assert_all_cooldowns_and_combat_gauges_cleared(&s, "sunderlandpoison Continue ReturnTown");
+    }
+
+    #[test]
+    fn test_sunderlandpoison_end_to_end_offscreen_render_frames() {
+        use reward_rs::RewardPhase;
+
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let sprites = render_rs::SpriteStore::load_from_root(&root);
+        let mut fonts = render_rs::canvas::GlyphCache::new(None);
+        let mut pm = tiny_skia::Pixmap::new(render_rs::RENDER_WIDTH, render_rs::RENDER_HEIGHT)
+            .expect("offscreen pixmap");
+
+        let mut s = GameSession::default_headless();
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "mirkwood", 1);
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "mirkwooddeep", 1);
+        progress_rs::record_stage_difficulty_clear(&mut s.progress, "sunderland", 1);
+
+        let non_black_pixels = |buf: &tiny_skia::Pixmap| -> usize {
+            buf.data()
+                .chunks_exact(4)
+                .filter(|px| px[0] > 4 || px[1] > 4 || px[2] > 4)
+                .count()
+        };
+
+        let render_session_frame =
+            |session: &GameSession,
+             pm: &mut tiny_skia::Pixmap,
+             fonts: &mut render_rs::canvas::GlyphCache| {
+                let mut c = render_rs::Canvas::new(pm, fonts);
+                let scene = match session.mode {
+                    ScreenMode::Region => render_rs::SceneContent::Region {
+                        selected_stage: &session.region_selected,
+                        difficulty: core_rs::types::StageDifficulty::Normal,
+                        max_unlocked_difficulty: progress_rs::max_unlocked_difficulty(
+                            &session.progress,
+                            &session.region_selected,
+                        ),
+                        test_mode: session.test_mode,
+                        abyss: false,
+                    },
+                    _ => render_rs::SceneContent::Dungeon {
+                        state: &session.state,
+                        paused: session.paused,
+                        show_help: session.show_help,
+                        reward: session.reward.as_ref(),
+                    },
+                };
+                let frame = render_rs::SceneFrame {
+                    scene,
+                    progress: &session.progress,
+                    records: &session.records,
+                    loadout: &session.loadout,
+                    map_mode: session.map_mode,
+                    region_selected: &session.region_selected,
+                    overlay: render_rs::ModalOverlay {
+                        progress_panel: session.progress_panel,
+                        bag_tab: session.bag_tab,
+                        mail_selected: session.mail_selected,
+                        confirm_repair_all: session.confirm_repair_all,
+                        loadout_open: session.loadout_open,
+                        loadout_slot: session.loadout_slot,
+                        town_map_open: session.town_map_open,
+                        system_menu: render_rs::SystemMenuState {
+                            bgm_enabled: session.bgm_enabled,
+                            sfx_enabled: session.sfx_enabled,
+                        },
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_rs::render_frame(&mut c, &sprites, &frame);
+            };
+
+        // 1. Region Select with sunderlandpoison selected
+        s.mode = ScreenMode::Region;
+        s.region_selected = "sunderlandpoison".to_string();
+        render_session_frame(&s, &mut pm, &mut fonts);
+        assert!(non_black_pixels(&pm) > 50_000);
+
+        // 2. In-dungeon room with poison + curse active
+        s.restart_run("sunderlandpoison", 7);
+        s.state.transition = 0.0;
+        s.state.intro_t = None;
+        s.state.player.poison_timer = 4.0;
+        s.state.player.curse_timer = 4.0;
+        render_session_frame(&s, &mut pm, &mut fonts);
+        let dungeon_frame = pm.data().to_vec();
+        assert!(non_black_pixels(&pm) > 50_000);
+
+        // 3. Reward card reveal showing 归泉之铃
+        s.state.victory = true;
+        s.state.post_clear = false;
+        let mut rw = reward_rs::create(Some(1), Some("sunderlandpoison")).expect("reward");
+        rw.item_id = "guiquanBell".to_string();
+        rw.item = "归泉之铃".to_string();
+        rw.gold = 786;
+        rw.phase = RewardPhase::Reveal;
+        rw.picked = Some(1);
+        rw.face_up = true;
+        rw.t = 1.0;
+        rw.elapsed = 18.0;
+        s.reward = Some(rw);
+        render_session_frame(&s, &mut pm, &mut fonts);
+        assert!(non_black_pixels(&pm) > 50_000);
+        assert_ne!(
+            pm.data(),
+            dungeon_frame.as_slice(),
+            "reward reveal frame must differ from active dungeon frame"
+        );
+
+        // 4. Post-clear play with Continue? menu
+        s.state.post_clear = true;
+        s.reward.as_mut().unwrap().phase = RewardPhase::Done;
+        render_session_frame(&s, &mut pm, &mut fonts);
+        assert!(non_black_pixels(&pm) > 50_000);
     }
 }

@@ -39,6 +39,8 @@ SOURCES.append(('kinolBoss','ImagePacks2_70','sprite_monster.NPK','sprite/monste
 SOURCES.append(('tauVanguard','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',18,None))
 SOURCES.append(('frostGoblin','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',8,None))
 SOURCES.append(('sirogaru','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',12,None))
+# Sunderland Poison boss (毒猫王 Penril f14).
+SOURCES.append(('penrilBoss','ImagePacks2_70','sprite_monster.NPK','sprite/monster/monsterface.img',14,None))
 
 def frames(client):
  for name,folder,pack,entry,index,crop in SOURCES:

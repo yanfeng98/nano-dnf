@@ -292,7 +292,18 @@ mod win_audio {
                     "enemyDie" => (
                         if is_tau {
                             Some("assets/sfx/tau_die.ogg")
-                        } else if matches!(ev.enemy_type.as_deref(), Some("cat" | "lugaruBoss")) {
+                        } else if matches!(
+                            ev.enemy_type.as_deref(),
+                            Some(
+                                "cat"
+                                    | "lugaruBoss"
+                                    | "penrilBoss"
+                                    | "sirogaru"
+                                    | "kurogaru"
+                                    | "kurogaruChampion"
+                                    | "lugaru"
+                            )
+                        ) {
                             Some("assets/sfx/bloodgaru_slayer.ogg")
                         } else {
                             Some("assets/sfx/gbn_die_01.ogg")

@@ -47,8 +47,8 @@ pub fn monster_gib_row(enemy_type: &str) -> u32 {
         "goblinBlue" | "frostGoblin" | "frostGoblinChampion" => 2,
         "elite" | "throwerElite" | "deepElite" | "kinolBoss" => 3,
         "caster" | "burningThrower" => 4,
-        "cat" | "sirogaru" => 5,
-        "lugaruBoss" | "deepBoss" => 6,
+        "cat" | "sirogaru" | "lugaru" => 5,
+        "lugaruBoss" | "deepBoss" | "kurogaru" | "kurogaruChampion" | "penrilBoss" => 6,
         "brute" | "boss" | "tauVanguard" => 7,
         _ => 0,
     }
@@ -78,8 +78,13 @@ pub fn gib_bounce_state(t: f64, h0: f64, vx: f64, vy: f64, gravity: f64) -> (f64
     }
 }
 
+#[inline]
+fn is_set03_stage(stage_id: &str) -> bool {
+    matches!(stage_id, "sunderland" | "sunderlandpoison")
+}
+
 fn scene_sheet_key(state: &State) -> &'static str {
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         "sunderlandScene"
     } else if state.stage_id == "mirkwooddeep" {
         "forestDeep"
@@ -89,7 +94,7 @@ fn scene_sheet_key(state: &State) -> &'static str {
 }
 
 fn scene_piece_rect(state: &State, piece: &str) -> Option<[u32; 4]> {
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         if let Some(r) = rect_at(&["SUNDERLAND_SCENE", "pieces", piece]) {
             return Some(r);
         }
@@ -198,7 +203,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 );
             }
         }
-        if state.stage_id == "sunderland" {
+        if is_set03_stage(&state.stage_id) {
             // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
             // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
             const TILE_PATTERNS: [[&str; 6]; 4] = [
@@ -275,7 +280,7 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 }
 
 pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
-    if state.stage_id == "mirkwooddeep" || state.stage_id == "sunderland" {
+    if state.stage_id == "mirkwooddeep" || is_set03_stage(&state.stage_id) {
         return;
     }
     let Some(sheet) = sprites.get("weather") else {
@@ -335,7 +340,7 @@ pub fn draw_rain_splashes(c: &mut Canvas<'_>, state: &State, sprites: &SpriteSto
 
 pub fn draw_rain(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, overlay_open: bool) {
     if state.stage_id == "mirkwooddeep"
-        || state.stage_id == "sunderland"
+        || is_set03_stage(&state.stage_id)
         || state.room.is_none()
         || state.intro_t.is_some()
     {
@@ -538,11 +543,11 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             });
             target == Some(d.boss) || state.cell == d.boss
         });
-        let variant = match (state.stage_id.as_str(), is_boss_door) {
-            ("sunderland", true) => "set03_boss",
-            ("sunderland", false) => "set03_normal",
-            (_, true) => "set02_boss",
-            (_, false) => "set02_normal",
+        let variant = match (is_set03_stage(&state.stage_id), is_boss_door) {
+            (true, true) => "set03_boss",
+            (true, false) => "set03_normal",
+            (false, true) => "set02_boss",
+            (false, false) => "set02_normal",
         };
 
         if let (Some(sh), Some(dir_table)) = (
@@ -696,6 +701,83 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 }
 
+const POISON_SWAMP_LARGE_RECTS: [[u32; 4]; 8] = [
+    [0, 0, 279, 71],
+    [279, 0, 279, 71],
+    [558, 0, 279, 71],
+    [0, 71, 279, 71],
+    [279, 71, 279, 71],
+    [558, 71, 279, 71],
+    [0, 142, 279, 71],
+    [279, 142, 279, 71],
+];
+
+const POISON_SWAMP_MEDIUM_RECTS: [[u32; 4]; 8] = [
+    [558, 142, 197, 50],
+    [755, 142, 197, 50],
+    [0, 213, 197, 50],
+    [197, 213, 197, 50],
+    [394, 213, 197, 50],
+    [591, 213, 197, 50],
+    [788, 213, 197, 50],
+    [0, 263, 197, 50],
+];
+
+const POISON_SWAMP_SMALL_RECTS: [[u32; 4]; 8] = [
+    [197, 263, 136, 37],
+    [333, 263, 136, 37],
+    [469, 263, 136, 37],
+    [605, 263, 136, 37],
+    [741, 263, 136, 37],
+    [877, 263, 136, 37],
+    [0, 313, 136, 37],
+    [136, 313, 136, 37],
+];
+
+const POISON_GRASS_RECTS: [[u32; 4]; 8] = [
+    [272, 313, 30, 18],
+    [302, 313, 45, 20],
+    [347, 313, 62, 22],
+    [409, 313, 46, 32],
+    [455, 313, 20, 21],
+    [475, 313, 45, 37],
+    [520, 313, 62, 40],
+    [582, 313, 46, 34],
+];
+
+const POISON_SPOUT_BIG_RECTS: [[u32; 4]; 7] = [
+    [628, 313, 20, 24],
+    [648, 313, 25, 33],
+    [673, 313, 26, 31],
+    [699, 313, 24, 30],
+    [723, 313, 18, 24],
+    [741, 313, 23, 22],
+    [764, 313, 21, 11],
+];
+
+const POISON_SPOUT_SMALL_RECTS: [[u32; 4]; 7] = [
+    [785, 313, 17, 18],
+    [802, 313, 19, 24],
+    [821, 313, 20, 23],
+    [841, 313, 18, 22],
+    [859, 313, 15, 18],
+    [874, 313, 19, 18],
+    [893, 313, 17, 5],
+];
+
+const POISON_VFX_RECTS: [[u32; 4]; 10] = [
+    [0, 0, 8, 8],    // poison1_0
+    [8, 0, 5, 5],    // poison1_1
+    [13, 0, 8, 9],   // poison1_2
+    [21, 0, 8, 8],   // poison1_3
+    [29, 0, 37, 17], // poison1_4 (wide puff)
+    [66, 0, 30, 14], // poison1_5 (wide puff)
+    [96, 0, 8, 8],   // poison2_0
+    [104, 0, 5, 5],  // poison2_1
+    [109, 0, 8, 9],  // poison2_2
+    [117, 0, 8, 8],  // poison2_3
+];
+
 fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteStore) {
     if prop.gone {
         return;
@@ -704,7 +786,89 @@ fn draw_prop(c: &mut Canvas<'_>, state: &State, prop: &Prop, sprites: &SpriteSto
     let y = floor_y(prop.z);
     let sheet_key = scene_sheet_key(state);
 
-    if (prop.piece == "pillar" && state.stage_id != "sunderland")
+    // Native `.NPK` poison swamps (`poisonswamp1/2/3.img`) & pink poison grass (`poisongrass.img`)
+    if matches!(
+        prop.piece.as_str(),
+        "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall" | "poisonGrass"
+    ) {
+        if let Some(sh) = sprites.get("poisonTraps") {
+            let sc = prop.scale.unwrap_or([0.7132, 0.7132]);
+            let phase = (prop.x.abs() as usize / 17).wrapping_add(prop.z.abs() as usize / 13);
+            if prop.piece == "poisonGrass" {
+                let [sx, sy, sw, sh_h] = POISON_GRASS_RECTS[phase % POISON_GRASS_RECTS.len()];
+                let w = sw as f32 * sc[0] as f32;
+                let h = sh_h as f32 * sc[1] as f32;
+                c.draw_image(
+                    sh,
+                    sx,
+                    sy,
+                    sw,
+                    sh_h,
+                    x - w * 0.5,
+                    y - h,
+                    w,
+                    h,
+                    false,
+                    1.0,
+                    0.0,
+                );
+                return;
+            }
+            let rects = match prop.piece.as_str() {
+                "poisonSwampLarge" => &POISON_SWAMP_LARGE_RECTS,
+                "poisonSwampMedium" => &POISON_SWAMP_MEDIUM_RECTS,
+                _ => &POISON_SWAMP_SMALL_RECTS,
+            };
+            let fi = (((state.time * 6.5) as usize) + phase) % rects.len();
+            let [sx, sy, sw, sh_h] = rects[fi];
+            let w = sw as f32 * sc[0] as f32;
+            let h = sh_h as f32 * sc[1] as f32;
+            c.draw_image(
+                sh,
+                sx,
+                sy,
+                sw,
+                sh_h,
+                x - w * 0.5,
+                y - h * 0.62,
+                w,
+                h,
+                false,
+                0.96,
+                0.0,
+            );
+            // Bubbling native poison spout accent on Large/Medium swamps
+            if prop.piece != "poisonSwampSmall" {
+                let spout_rects = if prop.piece == "poisonSwampLarge" {
+                    &POISON_SPOUT_BIG_RECTS
+                } else {
+                    &POISON_SPOUT_SMALL_RECTS
+                };
+                let sfi = (((state.time * 7.0) as usize) + phase * 3) % spout_rects.len();
+                let [bsx, bsy, bsw, bsh] = spout_rects[sfi];
+                let bw = bsw as f32 * sc[0] as f32;
+                let bh = bsh as f32 * sc[1] as f32;
+                let bx = x + (((phase % 5) as f32 - 2.0) * w * 0.12);
+                c.draw_image(
+                    sh,
+                    bsx,
+                    bsy,
+                    bsw,
+                    bsh,
+                    bx - bw * 0.5,
+                    y - bh - h * 0.12,
+                    bw,
+                    bh,
+                    false,
+                    0.88,
+                    0.0,
+                );
+            }
+            return;
+        }
+    }
+
+    if (prop.piece == "pillar" && !is_set03_stage(&state.stage_id))
         || prop.piece == "pillarPale"
         || prop.piece == "pillarDecor"
         || prop.piece == "pillarDamagedDecor"
@@ -1266,6 +1430,19 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
         );
 
+        // Purple-green poison tint overlay when player has active `poison` status
+        if p.poison_timer > 0.0 {
+            let pulse = ((state.time * 5.0).sin() * 0.5 + 0.5) as f32;
+            let tint_rgb = [
+                (126.0 + pulse * 30.0) as u8,
+                (196.0 - pulse * 52.0) as u8,
+                (132.0 + pulse * 84.0) as u8,
+            ];
+            c.draw_image_tinted(
+                sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 0.38, tint_rgb,
+            );
+        }
+
         // BloodRage front cream crescent arc over the swing
         if p.on_ground
             && p.skill_timer <= 0.0
@@ -1420,6 +1597,63 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         );
     }
 
+    if p.poison_timer > 0.0 {
+        if let Some(pv) = sprites.get("poisonVfx") {
+            // Animated native `poison1.img` / `poison2.img` bubbles rising over the player
+            for b in 0..5usize {
+                let cycle = (state.time * 1.35 + b as f64 * 0.23).fract() as f32;
+                let rect_idx = match b {
+                    0 => 4 + (((state.time * 5.0) as usize) % 2), // wide poison puff
+                    1 => (((state.time * 8.0) as usize) + b) % 4,
+                    2 => 6 + ((((state.time * 8.0) as usize) + b) % 4),
+                    3 => (((state.time * 7.0) as usize) + b + 1) % 4,
+                    _ => 6 + ((((state.time * 7.0) as usize) + b + 2) % 4),
+                };
+                let [sx, sy, sw, sh] = POISON_VFX_RECTS[rect_idx];
+                let scale = if rect_idx == 4 || rect_idx == 5 {
+                    0.95
+                } else {
+                    1.35
+                };
+                let bw = sw as f32 * scale;
+                let bh = sh as f32 * scale;
+                let bx = px
+                    + ((b as f32 - 2.0) * 11.0)
+                    + ((state.time * 3.8 + b as f64 * 1.7).sin() as f32) * 4.5;
+                let by = py - 18.0 - cycle * 58.0;
+                let alpha = (1.0 - (cycle - 0.65).max(0.0) / 0.35).clamp(0.25, 0.94);
+                c.draw_image(
+                    pv,
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    bx - bw * 0.5,
+                    by - bh * 0.5,
+                    bw,
+                    bh,
+                    false,
+                    alpha,
+                    0.0,
+                );
+            }
+        }
+        let tag_y = if p.freeze_timer > 0.0 {
+            py - 128.0
+        } else {
+            py - 112.0
+        };
+        c.fill_text(
+            "中毒",
+            px,
+            tag_y,
+            12.0,
+            Rgba::new(196, 245, 138, 255),
+            TextAlign::Center,
+            Some(Rgba::new(38, 12, 52, 240)),
+        );
+    }
+
     if p.stun_timer > 0.0 {
         if let Some(cv) = sprites.get("combatVfx") {
             let fi = ((state.time * 8.0) as usize) % 4;
@@ -1454,27 +1688,115 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     }
 
     if p.curse_timer > 0.0 {
-        if let Some(cv) = sprites.get("combatVfx") {
-            if let Some([sx, sy, sw, sh]) = combat_vfx_rect("curse", 0) {
-                let pulse = (0.58 + 0.25 * (state.time * 6.0).sin()) as f32;
-                let dw = sw as f32 * 0.65;
-                let dh = sh as f32 * 0.65;
-                c.draw_image_additive(
-                    cv,
-                    sx,
-                    sy,
-                    sw,
-                    sh,
-                    px - dw * 0.5,
-                    py - dh * 0.62,
-                    dw,
-                    dh,
+        let bob = ((state.time * 5.0).sin() * 2.5) as f32;
+        if let Some(cv) = sprites.get("curseVfx") {
+            let sw = cv.width();
+            let sh = cv.height();
+            let dw = (sw as f32 * 2.4).max(20.0);
+            let dh = (sh as f32 * 2.4).max(22.0);
+            let alpha = (0.82 + 0.16 * (state.time * 6.0).sin()) as f32;
+            c.draw_image(
+                cv,
+                0,
+                0,
+                sw,
+                sh,
+                px - dw * 0.5,
+                py - 134.0 + bob,
+                dw,
+                dh,
+                false,
+                alpha,
+                0.0,
+            );
+        }
+        c.fill_text(
+            "诅咒",
+            px,
+            py - 104.0 + bob * 0.5,
+            11.0,
+            Rgba::new(196, 132, 255, 255),
+            TextAlign::Center,
+            Some(Rgba::new(18, 8, 28, 240)),
+        );
+    }
+
+    if p.grabbed_timer > 0.0 {
+        let pulse = (0.72 + 0.28 * (state.time * 18.0).sin()) as f32;
+        if let Some(pv) = sprites.get("poisonVfx") {
+            let puff_idx = 4 + (((state.time * 12.0) as usize) % 2);
+            let [sx, sy, sw, sh] = POISON_VFX_RECTS[puff_idx];
+            let scale = 1.25 + 0.18 * pulse;
+            let dw = sw as f32 * scale;
+            let dh = sh as f32 * scale;
+            c.draw_image(
+                pv,
+                sx,
+                sy,
+                sw,
+                sh,
+                px - dw * 0.5,
+                py - 34.0 - dh * 0.5,
+                dw,
+                dh,
+                false,
+                0.88 * pulse,
+                0.0,
+            );
+            for b in 0..4usize {
+                let angle = state.time * 7.5 + b as f64 * std::f64::consts::FRAC_PI_2;
+                let bx = px + (angle.cos() as f32) * 22.0;
+                let by = py - 34.0 + (angle.sin() as f32) * 16.0;
+                let ridx = (((state.time * 10.0) as usize) + b) % 4;
+                let [bsx, bsy, bsw, bsh] = POISON_VFX_RECTS[ridx];
+                let bdw = bsw as f32 * 1.45;
+                let bdh = bsh as f32 * 1.45;
+                c.draw_image(
+                    pv,
+                    bsx,
+                    bsy,
+                    bsw,
+                    bsh,
+                    bx - bdw * 0.5,
+                    by - bdh * 0.5,
+                    bdw,
+                    bdh,
                     false,
-                    pulse,
+                    0.92,
                     0.0,
                 );
             }
         }
+        if let Some(cv) = sprites.get("combatVfx") {
+            let fi = ((state.time * 10.0) as usize) % 4;
+            if let Some([esx, esy, esw, esh]) = combat_vfx_rect("exclamation", fi) {
+                let ew = esw as f32 * 0.72;
+                let eh = esh as f32 * 0.72;
+                c.draw_image(
+                    cv,
+                    esx,
+                    esy,
+                    esw,
+                    esh,
+                    px - ew * 0.5,
+                    py - 144.0 - eh * 0.5,
+                    ew,
+                    eh,
+                    false,
+                    0.95,
+                    0.0,
+                );
+            }
+        }
+        c.fill_text(
+            "扑咬定身！连按挣脱",
+            px,
+            py - 126.0,
+            12.0,
+            Rgba::new(255, 136, 220, 255),
+            TextAlign::Center,
+            Some(Rgba::new(24, 4, 28, 245)),
+        );
     }
 }
 
@@ -1850,14 +2172,18 @@ fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
         "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
-        "cat" | "lugaruBoss" | "sirogaru" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
+        "cat" | "lugaruBoss" | "penrilBoss" | "sirogaru" | "kurogaru" | "kurogaruChampion"
+        | "lugaru" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
     if enemy.dead || enemy.knockdown > 0.0 {
         return down[1];
     }
     if enemy.attack_timer > 0.0 {
-        let range = if enemy.attack_kind == "sweep" {
+        let range = if matches!(
+            enemy.attack_kind.as_str(),
+            "sweep" | "penril_jump1" | "penril_jump2" | "penril_try_bite"
+        ) {
             sweep
         } else {
             attack
@@ -1879,6 +2205,8 @@ pub fn champion_affix(enemy: &Enemy) -> Option<&'static str> {
     let champ = enemy.champion.as_deref()?;
     if champ == "fire" || champ == "champfire" {
         Some("火焰爆炸")
+    } else if champ == "curse" {
+        Some("诅咒")
     } else {
         Some("无法浮空")
     }
@@ -2027,9 +2355,12 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
         "frostGoblin" | "frostGoblinChampion" => sprites
             .get("sunderlandMonsters")
             .map(|sh| (sh, 2u32, 76.0f32)),
-        "sirogaru" => sprites
-            .get("sunderlandMonsters")
-            .map(|sh| (sh, 3u32, 74.0f32)),
+        "sirogaru" => sprites.get("lugaruMonsters").map(|sh| (sh, 0u32, 74.0f32)),
+        "kurogaru" | "kurogaruChampion" => {
+            sprites.get("lugaruMonsters").map(|sh| (sh, 1u32, 74.0f32))
+        }
+        "lugaru" => sprites.get("lugaruMonsters").map(|sh| (sh, 2u32, 74.0f32)),
+        "penrilBoss" => sprites.get("lugaruMonsters").map(|sh| (sh, 3u32, 74.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -2226,12 +2557,17 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
                 TextAlign::Center,
                 Some(Rgba::new(16, 10, 24, 235)),
             );
+            let name_col = if enemy.kind == "kurogaruChampion" {
+                Rgba::new(118, 255, 134, 255)
+            } else {
+                Rgba::new(169, 117, 229, 255)
+            };
             c.fill_text(
                 &enemy.label,
                 ex,
                 name_y,
                 10.0,
-                Rgba::new(169, 117, 229, 255),
+                name_col,
                 TextAlign::Center,
                 Some(Rgba::new(24, 4, 32, 235)),
             );
@@ -2239,7 +2575,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
     }
 }
 
-const DECAL_PIECES: [&str; 12] = [
+const DECAL_PIECES: [&str; 16] = [
     "grassFlower",
     "sprout",
     "flower",
@@ -2252,6 +2588,10 @@ const DECAL_PIECES: [&str; 12] = [
     "swampLarge",
     "swampMedium",
     "swampSmall",
+    "poisonSwampLarge",
+    "poisonSwampMedium",
+    "poisonSwampSmall",
+    "poisonGrass",
 ];
 
 pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
@@ -3136,7 +3476,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 pub fn draw_foreground(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     // 00005-雷鸣废墟.mp4: Set 03 subtle upper ground mist (`fog.img` `[close]` `[upper]`)
     // and bottom-edge foreground bushes (`granflorisbush03`).
-    if state.stage_id == "sunderland" {
+    if is_set03_stage(&state.stage_id) {
         let rw = room_width(state) as f32;
         if let (Some(sh), Some([fx, fy, fw, fh])) = (
             sprites.get("sunderlandScene"),
@@ -3933,14 +4273,38 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         }
         "telegraph" => {
             let r = effect.radius.max(24.0) as f32;
+            let is_bite = effect.text == "BITE";
+            let stroke_col = if is_bite {
+                Rgba::new(224, 58, 196, 255).with_alpha(0.85)
+            } else {
+                Rgba::new(255, 72, 72, 255).with_alpha(0.65)
+            };
             c.stroke_ellipse(
                 effect.x as f32,
                 floor_y(effect.z),
                 r,
                 r * DEPTH_SCALE as f32,
-                Rgba::new(255, 72, 72, 255).with_alpha(0.65),
-                2.0,
+                stroke_col,
+                if is_bite { 2.8 } else { 2.0 },
             );
+            if is_bite {
+                c.fill_ellipse(
+                    effect.x as f32,
+                    floor_y(effect.z),
+                    r * 0.72,
+                    r * 0.72 * DEPTH_SCALE as f32,
+                    Rgba::new(186, 36, 162, 62),
+                );
+                c.fill_text(
+                    "扑咬预警",
+                    effect.x as f32,
+                    floor_y(effect.z) - 82.0,
+                    11.5,
+                    Rgba::new(255, 160, 236, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(24, 4, 28, 240)),
+                );
+            }
         }
         "heal" => {
             let x = effect.x as f32;
@@ -4131,7 +4495,7 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
             let t = (effect.max_life - effect.life).max(0.0);
             let is_tau_boss = effect.enemy_type == "boss";
             let chunk_prefix = match effect.enemy_type.as_str() {
-                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" => "boss",
+                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" | "penrilBoss" => "boss",
                 "brute" | "tauVanguard" => "brute",
                 "caster" | "burningThrower" => "caster",
                 "coward" => "coward",
@@ -4286,6 +4650,41 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                             rot,
                         );
                     }
+                }
+            }
+            // Rising glowing soul orb for boss deaths (native `shootingstarglow.img` from statusVfx)
+            if is_boss {
+                const ORB_FRAMES: [[u32; 4]; 3] =
+                    [[119, 212, 104, 93], [223, 212, 98, 93], [321, 212, 97, 90]];
+                let orb_progress = (t / effect.max_life.max(0.01)).clamp(0.0, 1.0) as f32;
+                let orb_x = effect.x as f32 + ((t * 5.0).sin() as f32) * 5.0;
+                let orb_y = base_y - (body as f32) - orb_progress * 88.0;
+                let orb_alpha = (1.0 - orb_progress * 0.65).clamp(0.2, 0.95);
+                if let Some(sv) = sprites.get("statusVfx") {
+                    let [gx, gy, gw, gh] = ORB_FRAMES[((t * 10.0) as usize) % ORB_FRAMES.len()];
+                    let gsc = 0.85 + orb_progress * 0.25;
+                    c.draw_image_additive(
+                        sv,
+                        gx,
+                        gy,
+                        gw,
+                        gh,
+                        orb_x - gw as f32 * gsc * 0.5,
+                        orb_y - gh as f32 * gsc * 0.5,
+                        gw as f32 * gsc,
+                        gh as f32 * gsc,
+                        false,
+                        orb_alpha,
+                        0.0,
+                    );
+                } else {
+                    c.fill_ellipse(
+                        orb_x,
+                        orb_y,
+                        18.0,
+                        18.0,
+                        Rgba::new(150, 224, 255, (210.0 * orb_alpha) as u8),
+                    );
                 }
             }
         }
