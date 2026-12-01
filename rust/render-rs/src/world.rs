@@ -48,7 +48,7 @@ pub fn monster_gib_row(enemy_type: &str) -> u32 {
         "elite" | "throwerElite" | "deepElite" | "kinolBoss" => 3,
         "caster" | "burningThrower" => 4,
         "cat" | "sirogaru" | "lugaru" => 5,
-        "lugaruBoss" | "deepBoss" | "kurogaru" | "kurogaruChampion" => 6,
+        "lugaruBoss" | "deepBoss" | "kurogaru" | "kurogaruChampion" | "penrilBoss" => 6,
         "brute" | "boss" | "tauVanguard" => 7,
         _ => 0,
     }
@@ -1720,6 +1720,34 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             Some(Rgba::new(18, 8, 28, 240)),
         );
     }
+
+    if p.grabbed_timer > 0.0 {
+        let pulse = (0.7 + 0.3 * (state.time * 18.0).sin()) as f32;
+        c.stroke_ellipse(
+            px,
+            py - 34.0,
+            26.0 + pulse * 5.0,
+            34.0 + pulse * 4.0,
+            Rgba::new(212, 48, 178, (220.0 * pulse) as u8),
+            2.6,
+        );
+        c.fill_ellipse(
+            px,
+            py - 34.0,
+            22.0,
+            28.0,
+            Rgba::new(138, 22, 118, (82.0 * pulse) as u8),
+        );
+        c.fill_text(
+            "扑咬定身！连按挣脱",
+            px,
+            py - 126.0,
+            12.0,
+            Rgba::new(255, 136, 220, 255),
+            TextAlign::Center,
+            Some(Rgba::new(24, 4, 28, 245)),
+        );
+    }
 }
 
 pub fn player_overhead_label(p: &Player) -> String {
@@ -2094,16 +2122,18 @@ fn enemy_frame(state: &State, enemy: &Enemy) -> u32 {
     let (idle, walk, attack, sweep, down) = match enemy.kind.as_str() {
         "caster" | "burningThrower" => ([0u32, 0], [1, 6], [7, 11], [7, 11], [12, 16]),
         "brute" | "boss" | "tauVanguard" => ([0, 1], [20, 27], [2, 6], [2, 6], [9, 12]),
-        "cat" | "lugaruBoss" | "sirogaru" | "kurogaru" | "kurogaruChampion" | "lugaru" => {
-            ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19])
-        }
+        "cat" | "lugaruBoss" | "penrilBoss" | "sirogaru" | "kurogaru" | "kurogaruChampion"
+        | "lugaru" => ([0, 0], [20, 28], [1, 4], [8, 11], [16, 19]),
         _ => ([0, 0], [11, 16], [0, 4], [0, 4], [5, 9]),
     };
     if enemy.dead || enemy.knockdown > 0.0 {
         return down[1];
     }
     if enemy.attack_timer > 0.0 {
-        let range = if enemy.attack_kind == "sweep" {
+        let range = if matches!(
+            enemy.attack_kind.as_str(),
+            "sweep" | "penril_jump1" | "penril_jump2" | "penril_try_bite"
+        ) {
             sweep
         } else {
             attack
@@ -2280,6 +2310,7 @@ pub fn draw_enemy(c: &mut Canvas<'_>, state: &State, enemy: &Enemy, sprites: &Sp
             sprites.get("lugaruMonsters").map(|sh| (sh, 1u32, 74.0f32))
         }
         "lugaru" => sprites.get("lugaruMonsters").map(|sh| (sh, 2u32, 74.0f32)),
+        "penrilBoss" => sprites.get("lugaruMonsters").map(|sh| (sh, 3u32, 74.0f32)),
         _ => None,
     };
     let sheet_and_row = custom_sheet.or_else(|| {
@@ -4192,14 +4223,38 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
         }
         "telegraph" => {
             let r = effect.radius.max(24.0) as f32;
+            let is_bite = effect.text == "BITE";
+            let stroke_col = if is_bite {
+                Rgba::new(224, 58, 196, 255).with_alpha(0.85)
+            } else {
+                Rgba::new(255, 72, 72, 255).with_alpha(0.65)
+            };
             c.stroke_ellipse(
                 effect.x as f32,
                 floor_y(effect.z),
                 r,
                 r * DEPTH_SCALE as f32,
-                Rgba::new(255, 72, 72, 255).with_alpha(0.65),
-                2.0,
+                stroke_col,
+                if is_bite { 2.8 } else { 2.0 },
             );
+            if is_bite {
+                c.fill_ellipse(
+                    effect.x as f32,
+                    floor_y(effect.z),
+                    r * 0.72,
+                    r * 0.72 * DEPTH_SCALE as f32,
+                    Rgba::new(186, 36, 162, 62),
+                );
+                c.fill_text(
+                    "扑咬预警",
+                    effect.x as f32,
+                    floor_y(effect.z) - 82.0,
+                    11.5,
+                    Rgba::new(255, 160, 236, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(24, 4, 28, 240)),
+                );
+            }
         }
         "heal" => {
             let x = effect.x as f32;
@@ -4390,7 +4445,7 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
             let t = (effect.max_life - effect.life).max(0.0);
             let is_tau_boss = effect.enemy_type == "boss";
             let chunk_prefix = match effect.enemy_type.as_str() {
-                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" => "boss",
+                "boss" | "deepBoss" | "lugaruBoss" | "kinolBoss" | "penrilBoss" => "boss",
                 "brute" | "tauVanguard" => "brute",
                 "caster" | "burningThrower" => "caster",
                 "coward" => "coward",
@@ -4545,6 +4600,41 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                             rot,
                         );
                     }
+                }
+            }
+            // Rising glowing soul orb for boss deaths (native `shootingstarglow.img` from statusVfx)
+            if is_boss {
+                const ORB_FRAMES: [[u32; 4]; 3] =
+                    [[119, 212, 104, 93], [223, 212, 98, 93], [321, 212, 97, 90]];
+                let orb_progress = (t / effect.max_life.max(0.01)).clamp(0.0, 1.0) as f32;
+                let orb_x = effect.x as f32 + ((t * 5.0).sin() as f32) * 5.0;
+                let orb_y = base_y - (body as f32) - orb_progress * 88.0;
+                let orb_alpha = (1.0 - orb_progress * 0.65).clamp(0.2, 0.95);
+                if let Some(sv) = sprites.get("statusVfx") {
+                    let [gx, gy, gw, gh] = ORB_FRAMES[((t * 10.0) as usize) % ORB_FRAMES.len()];
+                    let gsc = 0.85 + orb_progress * 0.25;
+                    c.draw_image_additive(
+                        sv,
+                        gx,
+                        gy,
+                        gw,
+                        gh,
+                        orb_x - gw as f32 * gsc * 0.5,
+                        orb_y - gh as f32 * gsc * 0.5,
+                        gw as f32 * gsc,
+                        gh as f32 * gsc,
+                        false,
+                        orb_alpha,
+                        0.0,
+                    );
+                } else {
+                    c.fill_ellipse(
+                        orb_x,
+                        orb_y,
+                        18.0,
+                        18.0,
+                        Rgba::new(150, 224, 255, (210.0 * orb_alpha) as u8),
+                    );
                 }
             }
         }

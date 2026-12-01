@@ -135,6 +135,9 @@ pub struct Player {
     pub curse_timer: f64,
     pub poison_timer: f64,
     pub poison_tick_timer: f64,
+    pub grabbed_timer: f64,
+    pub grabber_id: Option<u32>,
+    pub grab_tick_timer: f64,
     pub dead: bool,
     pub name: Option<String>,
 }
@@ -152,6 +155,9 @@ impl Player {
         self.curse_timer = 0.0;
         self.poison_timer = 0.0;
         self.poison_tick_timer = 0.0;
+        self.grabbed_timer = 0.0;
+        self.grabber_id = None;
+        self.grab_tick_timer = 0.0;
         self.buffs.clear();
         for cd in self.skill_cooldowns.values_mut() {
             *cd = 0.0;
@@ -267,6 +273,10 @@ pub struct Enemy {
     pub spin_dir: i32,
     pub spin_cooldown: f64,
     pub lunge_cooldown: f64,
+    pub bite_cooldown: f64,
+    pub jump_cooldown: f64,
+    pub jump_dir: i32,
+    pub jump_speed: f64,
     pub phase: u32,
     pub phase2: Option<EnemyPhase2Spec>,
     pub knockdown: f64,

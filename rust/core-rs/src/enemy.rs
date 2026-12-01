@@ -136,6 +136,10 @@ pub fn create_enemy(
             .map(|s| s.cooldown * 0.4)
             .unwrap_or(0.0),
         lunge_cooldown: 0.0,
+        bite_cooldown: 1.4,
+        jump_cooldown: 0.8,
+        jump_dir: -1,
+        jump_speed: 0.0,
         phase: 1,
         phase2: spec.phase2.clone(),
         knockdown: 0.0,
@@ -1158,6 +1162,66 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
     };
 
     let behavior = state.enemies[enemy_idx].behavior.clone();
+    if state.enemies[enemy_idx].kind == "penrilBoss" {
+        let facing = state.enemies[enemy_idx].facing;
+        let ar = state.enemies[enemy_idx].attack_range;
+        if same_row
+            && state.enemies[enemy_idx].bite_cooldown <= 0.0
+            && state.enemies[enemy_idx].attack_cooldown <= 0.0
+            && gap <= 92.0
+            && state.player.grabbed_timer <= 0.0
+        {
+            state.enemies[enemy_idx].vx = 0.0;
+            state.enemies[enemy_idx].vz = 0.0;
+            begin_enemy_attack(state, enemy_idx, "penril_try_bite", 0.42, 0.62);
+            state.enemies[enemy_idx].super_armor = true;
+            let e_snap = state.enemies[enemy_idx].clone();
+            push_telegraph(state, &e_snap, "BITE", 96.0, 0.42, facing);
+            return;
+        }
+        if same_row
+            && state.enemies[enemy_idx].jump_cooldown <= 0.0
+            && state.enemies[enemy_idx].attack_cooldown <= 0.0
+            && (125.0..=245.0).contains(&gap)
+        {
+            state.enemies[enemy_idx].vx = 0.0;
+            state.enemies[enemy_idx].vz = 0.0;
+            state.enemies[enemy_idx].jump_dir = facing;
+            state.enemies[enemy_idx].jump_speed = 540.0;
+            begin_enemy_attack(state, enemy_idx, "penril_jump2", 0.28, 0.82);
+            state.enemies[enemy_idx].super_armor = true;
+            let e_snap = state.enemies[enemy_idx].clone();
+            push_telegraph(state, &e_snap, "JUMP2", 200.0, 0.28, facing);
+            return;
+        }
+        if same_row
+            && state.enemies[enemy_idx].jump_cooldown <= 0.0
+            && state.enemies[enemy_idx].attack_cooldown <= 0.0
+            && (42.0..125.0).contains(&gap)
+        {
+            state.enemies[enemy_idx].vx = 0.0;
+            state.enemies[enemy_idx].vz = 0.0;
+            state.enemies[enemy_idx].jump_dir = facing;
+            state.enemies[enemy_idx].jump_speed = 360.0;
+            begin_enemy_attack(state, enemy_idx, "penril_jump1", 0.24, 0.68);
+            state.enemies[enemy_idx].super_armor = true;
+            let e_snap = state.enemies[enemy_idx].clone();
+            push_telegraph(state, &e_snap, "JUMP1", 100.0, 0.24, facing);
+            return;
+        }
+        if gap > ar * 1.15 {
+            walk_towards(state, enemy_idx, spd);
+        } else {
+            state.enemies[enemy_idx].vx = 0.0;
+            if same_row && state.enemies[enemy_idx].attack_cooldown <= 0.0 {
+                let wu = state.enemies[enemy_idx].base_attack_windup;
+                let dur = state.enemies[enemy_idx].base_attack_duration;
+                begin_enemy_attack(state, enemy_idx, "penril_claw", wu, dur);
+            }
+        }
+        return;
+    }
+
     if behavior == "ranged" {
         state.enemies[enemy_idx].vz = 0.0;
         let ar = state.enemies[enemy_idx].attack_range;
@@ -1379,6 +1443,198 @@ fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
 fn advance_enemy_attack(state: &mut State, enemy_idx: usize, dt: f64) {
     let elapsed = state.enemies[enemy_idx].attack_duration - state.enemies[enemy_idx].attack_timer;
     let kind = state.enemies[enemy_idx].attack_kind.clone();
+
+    if kind == "penril_claw" {
+        if !state.enemies[enemy_idx].attack_hit_done
+            && elapsed >= state.enemies[enemy_idx].attack_windup
+        {
+            state.enemies[enemy_idx].attack_hit_done = true;
+            let e = &state.enemies[enemy_idx];
+            if in_reach_of(state.player.z, e.z, DEPTH_REACH_MELEE)
+                && body_gap(e.x, e.width, state.player.x, state.player.width)
+                    <= e.attack_range + 8.0
+            {
+                let dmg = e.damage;
+                let ex = e.x;
+                let dealt = damage_player(state, dmg, ex);
+                if dealt > 0 {
+                    crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                }
+            }
+            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+        }
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer == 0.0 {
+            state.enemies[enemy_idx].super_armor = false;
+        }
+        return;
+    }
+
+    if kind == "penril_jump1" || kind == "penril_jump2" {
+        let is_long = kind == "penril_jump2";
+        let windup = state.enemies[enemy_idx].attack_windup;
+        let active_end = windup + if is_long { 0.37 } else { 0.28 };
+        if elapsed >= windup && elapsed <= active_end {
+            if state.enemies[enemy_idx].on_ground && !state.enemies[enemy_idx].attack_recovered {
+                state.enemies[enemy_idx].vy = if is_long { -250.0 } else { -210.0 };
+                state.enemies[enemy_idx].on_ground = false;
+            }
+            let dir = state.enemies[enemy_idx].jump_dir;
+            let spd = state.enemies[enemy_idx].jump_speed;
+            state.enemies[enemy_idx].vx = f64::from(dir) * spd;
+            if !state.enemies[enemy_idx].attack_hit_done
+                && enemy_hits_player(&state.enemies[enemy_idx], &state.player)
+            {
+                state.enemies[enemy_idx].attack_hit_done = true;
+                let dmg = state.enemies[enemy_idx].damage * if is_long { 1.3 } else { 1.15 };
+                let ex = state.enemies[enemy_idx].x;
+                let dealt = damage_player(state, dmg, ex);
+                if dealt > 0 {
+                    state.player.hurt_timer = state.player.hurt_timer.max(0.45);
+                    state.player.vx = f64::from(dir) * (PLAYER_KNOCKBACK_X * 1.35);
+                    crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                }
+            }
+        } else if elapsed > active_end {
+            state.enemies[enemy_idx].vx *= 0.4;
+            if !state.enemies[enemy_idx].attack_recovered {
+                state.enemies[enemy_idx].attack_recovered = true;
+                state.enemies[enemy_idx].jump_cooldown =
+                    (if is_long { 3.2 } else { 2.6 }) * state.difficulty.cooldown_mult();
+                state.enemies[enemy_idx].attack_cooldown =
+                    state.enemies[enemy_idx].attack_cooldown_max;
+                state.enemies[enemy_idx].super_armor = false;
+            }
+        }
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer == 0.0 {
+            state.enemies[enemy_idx].super_armor = false;
+        }
+        return;
+    }
+
+    if kind == "penril_try_bite" {
+        let windup = state.enemies[enemy_idx].attack_windup;
+        let lunge_end = windup + 0.16;
+        if elapsed < windup {
+            state.enemies[enemy_idx].vx = 0.0;
+            state.enemies[enemy_idx].vz = 0.0;
+        } else if elapsed <= lunge_end {
+            let facing = state.enemies[enemy_idx].facing;
+            state.enemies[enemy_idx].vx = f64::from(facing) * 260.0;
+            let e = &state.enemies[enemy_idx];
+            let grounded_target = state.player.y >= ARENA_GROUND_Y - 18.0;
+            if !e.attack_hit_done
+                && state.player.grabbed_timer <= 0.0
+                && !state.player.dead
+                && state.player.invuln <= 0.0
+                && grounded_target
+                && in_reach_of(state.player.z, e.z, DEPTH_REACH_MELEE)
+                && body_gap(e.x, e.width, state.player.x, state.player.width) <= 34.0
+            {
+                let eid = e.id;
+                let ex = e.x;
+                let ez = e.z;
+                let init_dmg = (e.damage * 0.6).round().max(6.0);
+                state.enemies[enemy_idx].attack_kind = "penril_bite".to_string();
+                state.enemies[enemy_idx].attack_duration =
+                    crate::combat::PENRIL_BITE_DURATION_SEC + 0.08;
+                state.enemies[enemy_idx].attack_timer =
+                    crate::combat::PENRIL_BITE_DURATION_SEC + 0.08;
+                state.enemies[enemy_idx].attack_hit_done = true;
+                state.enemies[enemy_idx].super_armor = true;
+                state.enemies[enemy_idx].vx = 0.0;
+                state.enemies[enemy_idx].vz = 0.0;
+                state
+                    .effects
+                    .retain(|ef| ef.kind != "telegraph" || ef.enemy_id != eid);
+
+                let lw = room_left(state) + state.player.width * 0.5;
+                let rw = room_right(state) - state.player.width * 0.5;
+                state.player.grabbed_timer = crate::combat::PENRIL_BITE_DURATION_SEC;
+                state.player.grabber_id = Some(eid);
+                state.player.grab_tick_timer = crate::combat::PENRIL_BITE_TICK_INTERVAL_SEC;
+                state.player.x = (ex + f64::from(facing) * 34.0).clamp(lw, rw);
+                state.player.y = ARENA_GROUND_Y;
+                state.player.z = ez;
+                state.player.vx = 0.0;
+                state.player.vy = 0.0;
+                state.player.vz = 0.0;
+                state.player.on_ground = true;
+                state.player.attack_timer = 0.0;
+                state.player.skill_timer = 0.0;
+                state.player.skill_id = None;
+                state.skill_buffer = None;
+
+                crate::combat::apply_bite_tick_damage(state, init_dmg);
+                if !state.player.dead {
+                    crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                    crate::push_log(state, "被毒猫王扑咬定身！连按按键加速挣脱", "purple");
+                }
+                return;
+            }
+        } else {
+            state.enemies[enemy_idx].vx *= 0.4;
+        }
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer == 0.0 {
+            state.enemies[enemy_idx].super_armor = false;
+            state.enemies[enemy_idx].bite_cooldown = 3.8 * state.difficulty.cooldown_mult();
+            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+        }
+        return;
+    }
+
+    if kind == "penril_bite" {
+        state.enemies[enemy_idx].vx = 0.0;
+        state.enemies[enemy_idx].vz = 0.0;
+        let eid = state.enemies[enemy_idx].id;
+        if state.player.grabbed_timer <= 0.0
+            || state.player.grabber_id != Some(eid)
+            || state.player.dead
+        {
+            state.enemies[enemy_idx].attack_kind = "penril_release_bite".to_string();
+            state.enemies[enemy_idx].attack_duration = 0.22;
+            state.enemies[enemy_idx].attack_timer = 0.22;
+            state.enemies[enemy_idx].super_armor = false;
+            state.enemies[enemy_idx].bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
+            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+            return;
+        }
+        let ex = state.enemies[enemy_idx].x;
+        let ez = state.enemies[enemy_idx].z;
+        let facing = state.enemies[enemy_idx].facing;
+        let lw = room_left(state) + state.player.width * 0.5;
+        let rw = room_right(state) - state.player.width * 0.5;
+        state.player.x = (ex + f64::from(facing) * 34.0).clamp(lw, rw);
+        state.player.z = ez;
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer == 0.0 {
+            crate::combat::release_player_grab(state);
+            state.enemies[enemy_idx].attack_kind = "penril_release_bite".to_string();
+            state.enemies[enemy_idx].attack_duration = 0.22;
+            state.enemies[enemy_idx].attack_timer = 0.22;
+            state.enemies[enemy_idx].super_armor = false;
+            state.enemies[enemy_idx].bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
+            state.enemies[enemy_idx].attack_cooldown = state.enemies[enemy_idx].attack_cooldown_max;
+        }
+        return;
+    }
+
+    if kind == "penril_release_bite" {
+        state.enemies[enemy_idx].vx = 0.0;
+        state.enemies[enemy_idx].vz = 0.0;
+        state.enemies[enemy_idx].attack_timer =
+            (state.enemies[enemy_idx].attack_timer - dt).max(0.0);
+        if state.enemies[enemy_idx].attack_timer == 0.0 {
+            state.enemies[enemy_idx].super_armor = false;
+        }
+        return;
+    }
 
     if kind == "spin" {
         let Some(spin) = state.enemies[enemy_idx].spin_dash.clone() else {
@@ -1609,6 +1865,8 @@ pub fn update_enemies(state: &mut State, dt: f64, previous_player_position: Opti
         }
         state.enemies[e_idx].spin_cooldown = (state.enemies[e_idx].spin_cooldown - dt).max(0.0);
         state.enemies[e_idx].lunge_cooldown = (state.enemies[e_idx].lunge_cooldown - dt).max(0.0);
+        state.enemies[e_idx].bite_cooldown = (state.enemies[e_idx].bite_cooldown - dt).max(0.0);
+        state.enemies[e_idx].jump_cooldown = (state.enemies[e_idx].jump_cooldown - dt).max(0.0);
         state.enemies[e_idx].knockdown = (state.enemies[e_idx].knockdown - dt).max(0.0);
         state.enemies[e_idx].stun = (state.enemies[e_idx].stun - dt).max(0.0);
 
@@ -1988,6 +2246,8 @@ pub fn resolve_room(state: &mut State, input: &Input, could_steer: bool, dt: f64
                 state.enemies.clear();
             }
             state.effects.retain(|ef| ef.kind != "telegraph");
+            state.projectiles.clear();
+            crate::combat::release_player_grab(state);
         }
         return;
     }

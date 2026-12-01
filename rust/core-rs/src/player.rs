@@ -274,9 +274,64 @@ pub fn update_player(
         }
     }
 
+    if state.player.grabbed_timer > 0.0 {
+        let grabber_alive = state.player.grabber_id.is_some_and(|gid| {
+            state.enemies.iter().any(|e| {
+                e.id == gid && !e.dead && e.attack_timer > 0.0 && e.attack_kind == "penril_bite"
+            })
+        });
+        if !grabber_alive || crate::combat::run_cleared(state) {
+            crate::combat::release_player_grab(state);
+        } else {
+            let mash =
+                input.left || input.right || input.up || input.down || input.attack || input.jump;
+            let decay = if mash {
+                dt * crate::combat::PENRIL_BITE_MASH_SPEEDUP
+            } else {
+                dt
+            };
+            state.player.grabbed_timer = (state.player.grabbed_timer - decay).max(0.0);
+            state.player.vx = 0.0;
+            state.player.vz = 0.0;
+            state.player.vy = 0.0;
+            state.player.y = ARENA_GROUND_Y;
+            state.player.on_ground = true;
+            if state.player.grabbed_timer > 0.0 {
+                state.player.grab_tick_timer -= dt;
+                if state.player.grab_tick_timer <= 0.0 {
+                    state.player.grab_tick_timer += crate::combat::PENRIL_BITE_TICK_INTERVAL_SEC;
+                    crate::combat::apply_bite_tick_damage(
+                        state,
+                        crate::combat::PENRIL_BITE_TICK_DAMAGE,
+                    );
+                    if state.player.dead {
+                        return false;
+                    }
+                    crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                }
+            } else {
+                let gid = state.player.grabber_id;
+                crate::combat::release_player_grab(state);
+                state.player.invuln = state.player.invuln.max(0.45);
+                if let Some(gid) = gid {
+                    if let Some(grabber) = state.enemies.iter_mut().find(|e| e.id == gid) {
+                        grabber.attack_kind = "penril_release_bite".to_string();
+                        grabber.attack_duration = 0.22;
+                        grabber.attack_timer = 0.22;
+                        grabber.super_armor = false;
+                        grabber.bite_cooldown = 4.5 * state.difficulty.cooldown_mult();
+                        grabber.attack_cooldown = grabber.attack_cooldown_max;
+                    }
+                }
+            }
+        }
+    }
+
     let direction = i32::from(input.right) - i32::from(input.left);
     let was_hurt = state.player.hurt_timer > 0.0;
-    let was_frozen = state.player.freeze_timer > 0.0 || state.player.stun_timer > 0.0;
+    let was_frozen = state.player.freeze_timer > 0.0
+        || state.player.stun_timer > 0.0
+        || state.player.grabbed_timer > 0.0;
     let rooted =
         state.player.attack_timer > 0.0 || state.player.skill_timer > 0.0 || was_hurt || was_frozen;
 

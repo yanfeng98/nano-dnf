@@ -135,7 +135,7 @@ MOB_MAP: dict[str, tuple[str, int, int]] = {
     "Kurogaru": ("kurogaru", 9, 58),
     "TauAssaulter": ("tauVanguard", 10, 76),
     "TauBeast": ("tauVanguard", 10, 76),
-    "Penril": ("kinolBoss", 11, 520),
+    "Penril": ("penrilBoss", 11, 520),
 }
 
 ZERO_SCATTER = {

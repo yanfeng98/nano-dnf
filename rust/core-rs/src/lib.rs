@@ -287,6 +287,9 @@ pub fn create_player(x: f64) -> Player {
         curse_timer: 0.0,
         poison_timer: 0.0,
         poison_tick_timer: 0.0,
+        grabbed_timer: 0.0,
+        grabber_id: None,
+        grab_tick_timer: 0.0,
         dead: false,
         name: None,
     }
@@ -1288,7 +1291,7 @@ mod tests {
                 &crate::combat::DamageEnemyOptions::default(),
             );
         }
-        for _ in 0..240 {
+        for _ in 0..320 {
             step(&mut s_boss, &Input::default(), None);
             if s_boss.victory {
                 break;
@@ -2130,6 +2133,342 @@ mod tests {
         assert_eq!(
             s.player.curse_timer, 0.0,
             "player death must clear curse_timer to 0.0"
+        );
+    }
+
+    #[test]
+    fn sunderlandpoison_boss_room_spawns_penril_boss_guards_and_props() {
+        let s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(2), // (2,0) boss cell in 4x3 grid
+            ..Default::default()
+        });
+        assert_eq!(s.cell, s.dungeon.as_ref().expect("dungeon").boss);
+
+        let boss = s
+            .enemies
+            .iter()
+            .find(|e| e.kind == "penrilBoss")
+            .expect("Room 6 (2,0) must spawn penrilBoss");
+        assert_eq!(boss.label, "领主 - 毒猫王");
+        assert_eq!(boss.race, "野兽");
+        assert_eq!(boss.level, 11);
+        assert_eq!(boss.behavior, "boss");
+        assert!(boss.death_style.is_none());
+
+        assert!(
+            s.enemies.iter().any(|e| e.kind == "sirogaru"),
+            "Boss room must include sirogaru guards"
+        );
+        assert!(
+            s.enemies.iter().any(|e| e.kind == "frostGoblin"),
+            "Boss room must include frostGoblin guards"
+        );
+        assert!(
+            s.props.iter().any(|p| p.piece == "appleTree"),
+            "Boss room must include appleTree prop"
+        );
+        assert!(
+            s.props.iter().any(|p| p.piece == "poisonGrass"),
+            "Boss room must include poisonGrass decals"
+        );
+    }
+
+    #[test]
+    fn penril_boss_executes_melee_claw_and_short_and_long_leaps_with_poison() {
+        let make_arena = |gap_x: f64, bite_cd: f64, jump_cd: f64| -> State {
+            let mut s = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(20260915),
+                ..Default::default()
+            });
+            s.enemies.clear();
+            s.props.clear();
+            s.player.x = 260.0;
+            s.player.z = 220.0;
+            s.player.hp = 999.0;
+            s.player.max_hp = 999.0;
+            let mut penril =
+                enemy::create_enemy(&mut s, "penrilBoss", 260.0 + gap_x, 220.0, Some(11), None);
+            penril.x = 260.0 + gap_x;
+            penril.z = 220.0;
+            penril.facing = -1;
+            penril.attack_cooldown = 0.0;
+            penril.bite_cooldown = bite_cd;
+            penril.jump_cooldown = jump_cd;
+            s.enemies.push(penril);
+            s
+        };
+
+        // 1. Melee poison claw (`penril_claw`)
+        let mut s_claw = make_arena(70.0, 9.0, 9.0);
+        let mut saw_claw = false;
+        let hp0 = s_claw.player.hp;
+        for _ in 0..80 {
+            step(&mut s_claw, &Input::default(), Some(DT));
+            if s_claw.enemies[0].attack_kind == "penril_claw"
+                && s_claw.enemies[0].attack_timer > 0.0
+            {
+                saw_claw = true;
+            }
+            if s_claw.player.poison_timer > 0.0 {
+                break;
+            }
+        }
+        assert!(
+            saw_claw,
+            "penrilBoss must execute melee penril_claw at close range"
+        );
+        assert!(s_claw.player.hp < hp0, "penril_claw must deal damage");
+        assert!(
+            s_claw.player.poison_timer >= 5.5,
+            "penril_claw hit must inflict poison (got {})",
+            s_claw.player.poison_timer
+        );
+
+        // 2. Short leap dark poison strike (`penril_jump1`, ~100px)
+        let mut s_j1 = make_arena(140.0, 9.0, 0.0);
+        let start_x1 = s_j1.enemies[0].x;
+        let mut saw_j1 = false;
+        let mut airborne_j1 = false;
+        for _ in 0..80 {
+            step(&mut s_j1, &Input::default(), Some(DT));
+            if s_j1.enemies[0].attack_kind == "penril_jump1" {
+                saw_j1 = true;
+                if !s_j1.enemies[0].on_ground {
+                    airborne_j1 = true;
+                }
+            }
+        }
+        let travel1 = (start_x1 - s_j1.enemies[0].x).abs();
+        assert!(
+            saw_j1,
+            "penrilBoss must execute penril_jump1 at short-leap range"
+        );
+        assert!(airborne_j1, "penril_jump1 must leap airborne");
+        assert!(
+            travel1 >= 75.0,
+            "penril_jump1 should leap ~100px horizontally (got {travel1:.1})"
+        );
+        assert!(
+            s_j1.player.poison_timer > 0.0,
+            "penril_jump1 hit must inflict poison"
+        );
+
+        // 3. Long leap dark poison strike (`penril_jump2`, ~200px)
+        let mut s_j2 = make_arena(240.0, 9.0, 0.0);
+        let start_x2 = s_j2.enemies[0].x;
+        let mut saw_j2 = false;
+        let mut airborne_j2 = false;
+        for _ in 0..90 {
+            step(&mut s_j2, &Input::default(), Some(DT));
+            if s_j2.enemies[0].attack_kind == "penril_jump2" {
+                saw_j2 = true;
+                if !s_j2.enemies[0].on_ground {
+                    airborne_j2 = true;
+                }
+            }
+        }
+        let travel2 = (start_x2 - s_j2.enemies[0].x).abs();
+        assert!(
+            saw_j2,
+            "penrilBoss must execute penril_jump2 at long-leap range"
+        );
+        assert!(airborne_j2, "penril_jump2 must leap airborne");
+        assert!(
+            travel2 > travel1 + 40.0,
+            "penril_jump2 ({travel2:.1}) must leap significantly farther than penril_jump1 ({travel1:.1})"
+        );
+        assert!(
+            s_j2.player.poison_timer > 0.0,
+            "penril_jump2 hit must inflict poison"
+        );
+    }
+
+    #[test]
+    fn penril_bite_grab_telegraph_dodge_mash_escape_and_safety_cleanup() {
+        let setup_bite = || -> State {
+            let mut s = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(20260915),
+                ..Default::default()
+            });
+            s.enemies.clear();
+            s.props.clear();
+            s.player.x = 300.0;
+            s.player.z = 220.0;
+            s.player.hp = 999.0;
+            s.player.max_hp = 999.0;
+            let mut penril =
+                enemy::create_enemy(&mut s, "penrilBoss", 390.0, 220.0, Some(11), None);
+            penril.x = 390.0;
+            penril.z = 220.0;
+            penril.facing = -1;
+            penril.attack_cooldown = 0.0;
+            penril.bite_cooldown = 0.0;
+            penril.jump_cooldown = 9.0;
+            s.enemies.push(penril);
+            s
+        };
+
+        // 1. Telegraph + jump dodge avoids bite grab
+        let mut s_dodge = setup_bite();
+        let mut saw_telegraph = false;
+        for tick in 0..45 {
+            let mut inp = Input::default();
+            if tick == 20 {
+                inp.jump = true;
+            }
+            step(&mut s_dodge, &inp, Some(DT));
+            if s_dodge
+                .effects
+                .iter()
+                .any(|ef| ef.kind == "telegraph" && ef.text == "BITE")
+            {
+                saw_telegraph = true;
+            }
+        }
+        assert!(saw_telegraph, "penril_try_bite must emit BITE telegraph");
+        assert_eq!(
+            s_dodge.player.grabbed_timer, 0.0,
+            "jumping during windup must dodge Penril's bite grab"
+        );
+
+        // 2. Idle player gets grabbed, takes multi-hit dark damage + poison, and stays pinned ~1.2s
+        let mut s_idle = setup_bite();
+        let mut grabbed_ticks_idle = 0u32;
+        let mut hits_during_grab = 0u32;
+        let mut last_hp = s_idle.player.hp;
+        for _ in 0..140 {
+            step(&mut s_idle, &Input::default(), Some(DT));
+            if s_idle.player.grabbed_timer > 0.0 {
+                grabbed_ticks_idle += 1;
+                if s_idle.player.hp < last_hp {
+                    hits_during_grab += 1;
+                }
+            }
+            last_hp = s_idle.player.hp;
+        }
+        assert!(
+            grabbed_ticks_idle >= 60,
+            "idle player should stay pinned ~1.2s (~72 ticks, got {grabbed_ticks_idle})"
+        );
+        assert!(
+            hits_during_grab >= 2,
+            "bite grab must deal multi-hit damage during pin (got {hits_during_grab} ticks)"
+        );
+        assert!(
+            s_idle.player.poison_timer > 0.0,
+            "bite grab must inflict poison"
+        );
+
+        // 3. Mashing keys breaks free significantly faster than idle
+        let mut s_mash = setup_bite();
+        let mut grabbed_ticks_mash = 0u32;
+        for tick in 0..140 {
+            let mut inp = Input::default();
+            if s_mash.player.grabbed_timer > 0.0 {
+                if tick % 2 == 0 {
+                    inp.left = true;
+                } else {
+                    inp.attack = true;
+                }
+            }
+            step(&mut s_mash, &inp, Some(DT));
+            if s_mash.player.grabbed_timer > 0.0 {
+                grabbed_ticks_mash += 1;
+            }
+        }
+        assert!(
+            grabbed_ticks_mash > 0 && grabbed_ticks_mash * 2 < grabbed_ticks_idle,
+            "mashing keys must break free >2x faster (mash={grabbed_ticks_mash}, idle={grabbed_ticks_idle})"
+        );
+
+        // 4. Killing Penril mid-grab immediately releases player grab
+        let mut s_kill = setup_bite();
+        for _ in 0..45 {
+            step(&mut s_kill, &Input::default(), Some(DT));
+            if s_kill.player.grabbed_timer > 0.0 {
+                break;
+            }
+        }
+        assert!(s_kill.player.grabbed_timer > 0.0, "player must be grabbed");
+        let px = s_kill.player.x;
+        combat::damage_enemy(&mut s_kill, 0, 9999.0, 0.0, px, &Default::default());
+        assert_eq!(
+            s_kill.player.grabbed_timer, 0.0,
+            "killing Penril must immediately release player grab"
+        );
+        assert_eq!(s_kill.player.grabber_id, None);
+
+        // 5. Town return reset clears grab state
+        let mut s_reset = setup_bite();
+        s_reset.player.grabbed_timer = 1.0;
+        s_reset.player.grabber_id = Some(42);
+        s_reset.player.reset_for_town_return();
+        assert_eq!(s_reset.player.grabbed_timer, 0.0);
+        assert_eq!(s_reset.player.grabber_id, None);
+    }
+
+    #[test]
+    fn defeating_penril_triggers_silhouette_chunks_and_victory_flow() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(2), // (2,0) boss cell
+            ..Default::default()
+        });
+        assert_eq!(s.cell, s.dungeon.as_ref().expect("dungeon").boss);
+
+        let b_idx = s
+            .enemies
+            .iter()
+            .position(|e| e.kind == "penrilBoss")
+            .expect("penrilBoss in boss room");
+        let px = s.player.x;
+        combat::damage_enemy(&mut s, b_idx, 9999.0, 0.0, px, &Default::default());
+
+        assert!(
+            s.effects.iter().any(|ef| ef.kind == "bossrays"),
+            "killing penrilBoss must emit bossrays effect"
+        );
+
+        let mut saw_silhouette = false;
+        let mut saw_deathburst = false;
+        for _ in 0..320 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.enemies
+                .iter()
+                .any(|e| e.kind == "penrilBoss" && e.silhouette)
+            {
+                saw_silhouette = true;
+            }
+            if s.effects
+                .iter()
+                .any(|ef| ef.kind == "deathburst" && ef.enemy_type == "penrilBoss")
+            {
+                saw_deathburst = true;
+            }
+            if s.victory {
+                break;
+            }
+        }
+        assert!(
+            saw_silhouette,
+            "penrilBoss death must play white silhouette phase"
+        );
+        assert!(
+            saw_deathburst,
+            "penrilBoss death must emit deathburst chunks & soul orb"
+        );
+        assert!(
+            s.victory,
+            "defeating penrilBoss must complete boss defeat flow into victory"
+        );
+        assert!(
+            s.enemies.iter().all(|e| e.dead),
+            "remaining guards must be cleared when penrilBoss is defeated"
         );
     }
 }

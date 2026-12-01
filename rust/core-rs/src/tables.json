@@ -1263,6 +1263,25 @@
       "chargeSpeed": 315,
       "chargeFrom": 0.26,
       "chargeTo": 0.48
+    },
+    "penrilBoss": {
+      "label": "领主 - 毒猫王",
+      "race": "野兽",
+      "level": 11,
+      "behavior": "boss",
+      "barColor": "orange",
+      "evasion": 0.12,
+      "maxHp": 260,
+      "xp": 520,
+      "width": 84,
+      "height": 70,
+      "speed": 98,
+      "damage": 15,
+      "attackRange": 28,
+      "attackWindup": 0.24,
+      "attackDuration": 0.52,
+      "attackCooldown": 0.9,
+      "knockbackX": 230
     }
   },
   "STAGES": {
@@ -14351,7 +14370,7 @@
               "xp": 54
             },
             {
-              "type": "kinolBoss",
+              "type": "penrilBoss",
               "x": 214.7,
               "z": 241.5,
               "level": 11,
