@@ -232,15 +232,35 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 }
                 idx += 1;
             }
-            // Native client ground mist (`sprite/map/fog.img`, from `../CommonAnimation/fog.ani`).
+            // Native client ground mist (`sprite/map/fog.img`, from `../CommonAnimation/fog.ani`
+            // for `sunderland`, or `pfog.ani` tinted `RGBA(120, 0, 150, 255)` for `sunderlandpoison`).
             if let Some([fx, fy, fw, fh]) = scene_piece_rect(state, "fog") {
                 let dw = fw as f32 * tile_scale;
                 let dh = fh as f32 * tile_scale;
-                let drift = ((state.time * 14.0) as f32).rem_euclid(dw);
+                let is_poison = state.stage_id == "sunderlandpoison";
+                let speed = if is_poison { 16.0 * tile_scale } else { 14.0 };
+                let drift = ((state.time * speed as f64) as f32).rem_euclid(dw);
                 let fog_y = back_y - dh * 0.24;
                 let mut x = -drift;
                 while x < rw + dw {
-                    c.draw_image(sheet, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.42, 0.0);
+                    if is_poison {
+                        c.draw_image_modulated(
+                            sheet,
+                            fx,
+                            fy,
+                            fw,
+                            fh,
+                            x,
+                            fog_y,
+                            dw,
+                            dh,
+                            false,
+                            0.72,
+                            [120, 0, 150],
+                        );
+                    } else {
+                        c.draw_image(sheet, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.42, 0.0);
+                    }
                     x += dw;
                 }
             }
@@ -444,9 +464,56 @@ fn parse_gate_part(v: &serde_json::Value) -> Option<([f64; 4], [f64; 2])> {
 }
 
 pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
+    for dir in MINIMAP_DIRS {
+        draw_single_gate(c, state, sprites, dir);
+    }
+}
+
+/// Depth (`z`) at which a room gate sorts against world props and actors (ADR 0069).
+pub(crate) fn gate_depth_z(state: &State, sprites: &SpriteStore, dir: &str) -> Option<f64> {
+    let cell = current_cell(state)?;
+    if exit_mode(state, dir) == ExitMode::None {
+        return None;
+    }
+    let room_spec = core_rs::TABLES
+        .stages
+        .get(&state.stage_id)
+        .and_then(|s| s.rooms.get(cell.room));
+    if let Some(native) = room_spec
+        .and_then(|rs| rs.native_path_gates.as_ref())
+        .and_then(|m| m.get(dir))
+    {
+        let sprite_key = native.sprite.as_deref().unwrap_or("nativePathGate");
+        if sprites.get(sprite_key).is_some() {
+            return Some(native.z);
+        }
+    }
+    let bdepth = band_depth(state.band_back_y);
+    if sprites.get("granflorisGates").is_some() {
+        return Some(match dir {
+            "W" | "E" => bdepth * 0.42,
+            "N" => bdepth * 0.94,
+            _ => 2.0,
+        });
+    }
+    Some(match dir {
+        "W" | "E" => bdepth * 0.42,
+        "N" => ((ARENA_GROUND_Y - core_rs::dungeon::gate_art_rect(state, cell, "N").bottom)
+            / DEPTH_SCALE)
+            .max(0.0),
+        _ => 0.0,
+    })
+}
+
+fn draw_single_gate(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, dir: &str) {
     let Some(cell) = current_cell(state) else {
         return;
     };
+    let mode = exit_mode(state, dir);
+    if mode == ExitMode::None {
+        return;
+    }
+    let open = mode == ExitMode::Open;
     let sheet_key = scene_sheet_key(state);
     let sheet = sprites.get(sheet_key);
     let room_spec = core_rs::TABLES
@@ -454,126 +521,26 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         .get(&state.stage_id)
         .and_then(|s| s.rooms.get(cell.room));
 
-    for dir in MINIMAP_DIRS {
-        let mode = exit_mode(state, dir);
-        if mode == ExitMode::None {
-            continue;
-        }
-        let open = mode == ExitMode::Open;
-
-        if let Some(native) = room_spec
-            .and_then(|rs| rs.native_path_gates.as_ref())
-            .and_then(|m| m.get(dir))
-        {
-            let sprite_key = native.sprite.as_deref().unwrap_or("nativePathGate");
-            if let Some(sh) = sprites.get(sprite_key) {
-                if let Some(v) = native.parts.extra.get("under") {
-                    if let Some((r, o)) = parse_gate_part(v) {
-                        draw_native_gate_part(c, sh, native.x, native.z, r, o, 1.0);
-                    }
-                }
-                draw_native_gate_part(
-                    c,
-                    sh,
-                    native.x,
-                    native.z,
-                    native.parts.frame.rect,
-                    native.parts.frame.offset,
-                    1.0,
-                );
-                let opened_at = state.room.as_ref().and_then(|r| r.native_gate_opened_at);
-                let leaf_alpha = if !cell.cleared {
-                    1.0f32
-                } else if let Some(t0) = opened_at {
-                    (1.0 - (state.time - t0) / 0.5).clamp(0.0, 1.0) as f32
-                } else {
-                    0.0
-                };
-                if leaf_alpha > 0.0 {
-                    if let Some(v) = native.parts.extra.get("door") {
-                        if let Some((r, o)) = parse_gate_part(v) {
-                            draw_native_gate_part(c, sh, native.x, native.z, r, o, leaf_alpha);
-                        }
-                    }
-                }
-                if open && cell.cleared {
-                    if let Some(v) = native.parts.extra.get("light") {
-                        if let Some((r, o)) = parse_gate_part(v) {
-                            let pulse =
-                                (0.62 + 0.2 * (0.5 + 0.5 * (state.time * 3.2).sin())) as f32;
-                            let scale = NATIVE_SCALE as f32;
-                            let dx = native.x as f32 + o[0] as f32 * scale;
-                            let dy = floor_y(native.z) + o[1] as f32 * scale;
-                            c.draw_image_additive(
-                                sh,
-                                r[0] as u32,
-                                r[1] as u32,
-                                r[2] as u32,
-                                r[3] as u32,
-                                dx,
-                                dy,
-                                r[2] as f32 * scale,
-                                r[3] as f32 * scale,
-                                false,
-                                pulse,
-                                0.0,
-                            );
-                        }
-                    }
-                }
-                if let Some(v) = native.parts.extra.get("over") {
-                    if let Some((r, o)) = parse_gate_part(v) {
-                        draw_native_gate_part(c, sh, native.x, native.z, r, o, 1.0);
-                    }
-                }
-                continue;
-            }
-        }
-
-        let is_boss_door = state.dungeon.as_ref().is_some_and(|d| {
-            let (dc, dr): (i32, i32) = match dir {
-                "W" => (-1, 0),
-                "E" => (1, 0),
-                "N" => (0, -1),
-                "S" => (0, 1),
-                _ => (0, 0),
-            };
-            let target = d.cells.iter().position(|c| {
-                c.col as i32 == cell.col as i32 + dc && c.row as i32 == cell.row as i32 + dr
-            });
-            target == Some(d.boss) || state.cell == d.boss
-        });
-        let variant = match (is_set03_stage(&state.stage_id), is_boss_door) {
-            (true, true) => "set03_boss",
-            (true, false) => "set03_normal",
-            (false, true) => "set02_boss",
-            (false, false) => "set02_normal",
-        };
-
-        if let (Some(sh), Some(dir_table)) = (
-            sprites.get("granflorisGates"),
-            RENDER_TABLES
-                .get("GRANFLORIS_GATES")
-                .and_then(|g| g.get(variant))
-                .and_then(|v| v.get(dir)),
-        ) {
-            let bdepth = band_depth(state.band_back_y);
-            let (gx, gz) = match dir {
-                "W" => (36.0, bdepth * 0.42),
-                "E" => (room_width(state) - 10.0, bdepth * 0.42),
-                "N" => (core_rs::door_x(state, cell, "N"), bdepth * 0.94),
-                _ => (core_rs::door_x(state, cell, "S"), 2.0),
-            };
-            if let Some(v) = dir_table.get("under") {
+    if let Some(native) = room_spec
+        .and_then(|rs| rs.native_path_gates.as_ref())
+        .and_then(|m| m.get(dir))
+    {
+        let sprite_key = native.sprite.as_deref().unwrap_or("nativePathGate");
+        if let Some(sh) = sprites.get(sprite_key) {
+            if let Some(v) = native.parts.extra.get("under") {
                 if let Some((r, o)) = parse_gate_part(v) {
-                    draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+                    draw_native_gate_part(c, sh, native.x, native.z, r, o, 1.0);
                 }
             }
-            if let Some(v) = dir_table.get("frame") {
-                if let Some((r, o)) = parse_gate_part(v) {
-                    draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
-                }
-            }
+            draw_native_gate_part(
+                c,
+                sh,
+                native.x,
+                native.z,
+                native.parts.frame.rect,
+                native.parts.frame.offset,
+                1.0,
+            );
             let opened_at = state.room.as_ref().and_then(|r| r.native_gate_opened_at);
             let leaf_alpha = if !cell.cleared {
                 1.0f32
@@ -583,19 +550,19 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 0.0
             };
             if leaf_alpha > 0.0 {
-                if let Some(v) = dir_table.get("door") {
+                if let Some(v) = native.parts.extra.get("door") {
                     if let Some((r, o)) = parse_gate_part(v) {
-                        draw_native_gate_part(c, sh, gx, gz, r, o, leaf_alpha);
+                        draw_native_gate_part(c, sh, native.x, native.z, r, o, leaf_alpha);
                     }
                 }
             }
             if open && cell.cleared {
-                if let Some(v) = dir_table.get("light") {
+                if let Some(v) = native.parts.extra.get("light") {
                     if let Some((r, o)) = parse_gate_part(v) {
                         let pulse = (0.62 + 0.2 * (0.5 + 0.5 * (state.time * 3.2).sin())) as f32;
                         let scale = NATIVE_SCALE as f32;
-                        let dx = gx as f32 + o[0] as f32 * scale;
-                        let dy = floor_y(gz) + o[1] as f32 * scale;
+                        let dx = native.x as f32 + o[0] as f32 * scale;
+                        let dy = floor_y(native.z) + o[1] as f32 * scale;
                         c.draw_image_additive(
                             sh,
                             r[0] as u32,
@@ -613,91 +580,184 @@ pub fn draw_gates(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     }
                 }
             }
-            if let Some(v) = dir_table.get("over") {
+            if let Some(v) = native.parts.extra.get("over") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    draw_native_gate_part(c, sh, native.x, native.z, r, o, 1.0);
+                }
+            }
+            return;
+        }
+    }
+
+    let is_boss_door = state.dungeon.as_ref().is_some_and(|d| {
+        let (dc, dr): (i32, i32) = match dir {
+            "W" => (-1, 0),
+            "E" => (1, 0),
+            "N" => (0, -1),
+            "S" => (0, 1),
+            _ => (0, 0),
+        };
+        let target = d.cells.iter().position(|c| {
+            c.col as i32 == cell.col as i32 + dc && c.row as i32 == cell.row as i32 + dr
+        });
+        target == Some(d.boss) || state.cell == d.boss
+    });
+    let variant = match (is_set03_stage(&state.stage_id), is_boss_door) {
+        (true, true) => "set03_boss",
+        (true, false) => "set03_normal",
+        (false, true) => "set02_boss",
+        (false, false) => "set02_normal",
+    };
+
+    if let (Some(sh), Some(dir_table)) = (
+        sprites.get("granflorisGates"),
+        RENDER_TABLES
+            .get("GRANFLORIS_GATES")
+            .and_then(|g| g.get(variant))
+            .and_then(|v| v.get(dir)),
+    ) {
+        let bdepth = band_depth(state.band_back_y);
+        let (gx, gz) = match dir {
+            "W" => (36.0, bdepth * 0.42),
+            "E" => (room_width(state) - 10.0, bdepth * 0.42),
+            "N" => (core_rs::door_x(state, cell, "N"), bdepth * 0.94),
+            _ => (core_rs::door_x(state, cell, "S"), 2.0),
+        };
+        if dir != "N" || state.stage_id == "sunderlandpoison" {
+            if let Some(v) = dir_table.get("under") {
                 if let Some((r, o)) = parse_gate_part(v) {
                     draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
                 }
             }
-            continue;
         }
-
-        let (spot_x, spot_bottom) = match dir {
-            "E" => (room_width(state) as f32 - 34.0, ARENA_GROUND_Y as f32 + 4.0),
-            "W" => (34.0, ARENA_GROUND_Y as f32 + 4.0),
-            "S" => (
-                core_rs::door_x(state, cell, "S") as f32,
-                GATE_DOWN_BOTTOM as f32,
-            ),
-            _ => (
-                core_rs::door_x(state, cell, "N") as f32,
-                core_rs::dungeon::gate_art_rect(state, cell, "N").bottom as f32,
-            ),
+        if let Some(v) = dir_table.get("frame") {
+            if let Some((r, o)) = parse_gate_part(v) {
+                draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+            }
+        }
+        let opened_at = state.room.as_ref().and_then(|r| r.native_gate_opened_at);
+        let leaf_alpha = if !cell.cleared {
+            1.0f32
+        } else if let Some(t0) = opened_at {
+            (1.0 - (state.time - t0) / 0.5).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
         };
-
-        let (piece, door_piece) = match dir {
-            "N" => ("gateUp", "doorUp"),
-            "S" => ("gateDown", "doorDown"),
-            _ => ("gate", "door"),
-        };
-
-        if let Some(sh) = sheet {
-            if let Some([sx, sy, sw, sh_h]) = scene_piece_rect(state, piece) {
-                let sc = prop_scale(piece);
-                let gw = sw as f32 * sc[0] as f32;
-                let gh = sh_h as f32 * sc[1] as f32;
-                let mirror = dir == "W";
-                let gate_alpha = 1.0;
-                c.draw_image(
-                    sh,
-                    sx,
-                    sy,
-                    sw,
-                    sh_h,
-                    spot_x - gw * 0.5,
-                    spot_bottom - gh,
-                    gw,
-                    gh,
-                    mirror,
-                    gate_alpha,
-                    0.0,
-                );
-                if !open {
-                    if let Some([dsx, dsy, dsw, dsh]) = scene_piece_rect(state, door_piece) {
-                        let dw = dsw as f32 * sc[0] as f32;
-                        let dh = dsh as f32 * sc[1] as f32;
-                        c.draw_image(
-                            sh,
-                            dsx,
-                            dsy,
-                            dsw,
-                            dsh,
-                            spot_x - dw * 0.5,
-                            spot_bottom - dh,
-                            dw,
-                            dh,
-                            mirror,
-                            0.85,
-                            0.0,
-                        );
-                    }
+        if leaf_alpha > 0.0 {
+            if let Some(v) = dir_table.get("door") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    draw_native_gate_part(c, sh, gx, gz, r, o, leaf_alpha);
                 }
             }
-        } else {
-            let gw = 52.0f32;
-            let gh = 82.0f32;
-            c.fill_round_rect(
+        }
+        if open && cell.cleared {
+            if let Some(v) = dir_table.get("light") {
+                if let Some((r, o)) = parse_gate_part(v) {
+                    let pulse = (0.62 + 0.2 * (0.5 + 0.5 * (state.time * 3.2).sin())) as f32;
+                    let scale = NATIVE_SCALE as f32;
+                    let dx = gx as f32 + o[0] as f32 * scale;
+                    let dy = floor_y(gz) + o[1] as f32 * scale;
+                    c.draw_image_additive(
+                        sh,
+                        r[0] as u32,
+                        r[1] as u32,
+                        r[2] as u32,
+                        r[3] as u32,
+                        dx,
+                        dy,
+                        r[2] as f32 * scale,
+                        r[3] as f32 * scale,
+                        false,
+                        pulse,
+                        0.0,
+                    );
+                }
+            }
+        }
+        if let Some(v) = dir_table.get("over") {
+            if let Some((r, o)) = parse_gate_part(v) {
+                draw_native_gate_part(c, sh, gx, gz, r, o, 1.0);
+            }
+        }
+        return;
+    }
+
+    let (spot_x, spot_bottom) = match dir {
+        "E" => (room_width(state) as f32 - 34.0, ARENA_GROUND_Y as f32 + 4.0),
+        "W" => (34.0, ARENA_GROUND_Y as f32 + 4.0),
+        "S" => (
+            core_rs::door_x(state, cell, "S") as f32,
+            GATE_DOWN_BOTTOM as f32,
+        ),
+        _ => (
+            core_rs::door_x(state, cell, "N") as f32,
+            core_rs::dungeon::gate_art_rect(state, cell, "N").bottom as f32,
+        ),
+    };
+
+    let (piece, door_piece) = match dir {
+        "N" => ("gateUp", "doorUp"),
+        "S" => ("gateDown", "doorDown"),
+        _ => ("gate", "door"),
+    };
+
+    if let Some(sh) = sheet {
+        if let Some([sx, sy, sw, sh_h]) = scene_piece_rect(state, piece) {
+            let sc = prop_scale(piece);
+            let gw = sw as f32 * sc[0] as f32;
+            let gh = sh_h as f32 * sc[1] as f32;
+            let mirror = dir == "W";
+            let gate_alpha = 1.0;
+            c.draw_image(
+                sh,
+                sx,
+                sy,
+                sw,
+                sh_h,
                 spot_x - gw * 0.5,
                 spot_bottom - gh,
                 gw,
                 gh,
-                8.0,
-                if open {
-                    Rgba::new(40, 85, 65, 220)
-                } else {
-                    Rgba::new(42, 34, 48, 220)
-                },
+                mirror,
+                gate_alpha,
+                0.0,
             );
+            if !open {
+                if let Some([dsx, dsy, dsw, dsh]) = scene_piece_rect(state, door_piece) {
+                    let dw = dsw as f32 * sc[0] as f32;
+                    let dh = dsh as f32 * sc[1] as f32;
+                    c.draw_image(
+                        sh,
+                        dsx,
+                        dsy,
+                        dsw,
+                        dsh,
+                        spot_x - dw * 0.5,
+                        spot_bottom - dh,
+                        dw,
+                        dh,
+                        mirror,
+                        0.85,
+                        0.0,
+                    );
+                }
+            }
         }
+    } else {
+        let gw = 52.0f32;
+        let gh = 82.0f32;
+        c.fill_round_rect(
+            spot_x - gw * 0.5,
+            spot_bottom - gh,
+            gw,
+            gh,
+            8.0,
+            if open {
+                Rgba::new(40, 85, 65, 220)
+            } else {
+                Rgba::new(42, 34, 48, 220)
+            },
+        );
     }
 }
 
@@ -2607,6 +2667,16 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         idx: usize,
     }
     let mut items = Vec::new();
+    // ADR 0069: room gates participate in unified depth sorting with props & actors.
+    for (idx, dir) in MINIMAP_DIRS.iter().enumerate() {
+        if let Some(gz) = gate_depth_z(state, sprites, dir) {
+            items.push(WorldItem {
+                z: gz,
+                kind: 8,
+                idx,
+            });
+        }
+    }
     for (idx, p) in state.props.iter().enumerate() {
         if !p.gone && !DECAL_PIECES.contains(&p.piece.as_str()) {
             items.push(WorldItem {
@@ -2670,10 +2740,15 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
         });
     }
 
-    items.sort_by(|a, b| b.z.total_cmp(&a.z).then_with(|| a.kind.cmp(&b.kind)));
+    items.sort_by(|a, b| {
+        let tie = |k: u8| if k == 8 { 0 } else { k + 1 };
+        b.z.total_cmp(&a.z)
+            .then_with(|| tie(a.kind).cmp(&tie(b.kind)))
+    });
 
     for item in items {
         match item.kind {
+            8 => draw_single_gate(c, state, sprites, MINIMAP_DIRS[item.idx]),
             0 => draw_prop(c, state, &state.props[item.idx], sprites),
             1 => draw_enemy(c, state, &state.enemies[item.idx], sprites),
             2 => {
@@ -3475,6 +3550,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
 
 pub fn draw_foreground(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
     // 00005-雷鸣废墟.mp4: Set 03 subtle upper ground mist (`fog.img` `[close]` `[upper]`)
+    // 00006-猛毒雷鸣废墟.mp4: `pfog.ani` (`[close]`, 1.10x parallax, `RGBA(120, 0, 150, 255)`, 16 native px/s)
     // and bottom-edge foreground bushes (`granflorisbush03`).
     if is_set03_stage(&state.stage_id) {
         let rw = room_width(state) as f32;
@@ -3485,11 +3561,35 @@ pub fn draw_foreground(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore)
             let scale = NATIVE_SCALE as f32;
             let dw = fw as f32 * scale;
             let dh = fh as f32 * scale;
-            let drift = ((state.time * 22.0) as f32).rem_euclid(dw);
+            let is_poison = state.stage_id == "sunderlandpoison";
+            let speed = if is_poison { 16.0 * scale } else { 22.0 };
+            let parallax = if is_poison {
+                (state.camera_x as f32) * 0.10
+            } else {
+                0.0
+            };
+            let drift = ((state.time * speed as f64) as f32 + parallax).rem_euclid(dw);
             let fog_y = state.band_visual_back_y.unwrap_or(state.band_back_y) as f32 + 12.0;
             let mut x = -drift;
             while x < rw + dw {
-                c.draw_image(sh, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.22, 0.0);
+                if is_poison {
+                    c.draw_image_modulated(
+                        sh,
+                        fx,
+                        fy,
+                        fw,
+                        fh,
+                        x,
+                        fog_y,
+                        dw,
+                        dh,
+                        false,
+                        0.68,
+                        [120, 0, 150],
+                    );
+                } else {
+                    c.draw_image(sh, fx, fy, fw, fh, x, fog_y, dw, dh, false, 0.22, 0.0);
+                }
                 x += dw;
             }
         }

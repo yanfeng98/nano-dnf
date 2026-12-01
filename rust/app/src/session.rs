@@ -3889,18 +3889,18 @@ mod tests {
             Some(c20)
         );
 
-        // 3. Poison swamp slow + poison in room (3,0), and green-named champion + curse in room (2,1)
+        // 3. Poison swamp slow + poison in room (3,1), and green-named champion + curse in room (2,1)
         let mut r30_state = core_rs::create_state(&core_rs::types::CreateStateOptions {
             seed: Some(1),
             stage: Some("sunderlandpoison"),
-            cell: Some(c30),
+            cell: Some(c31),
             ..Default::default()
         });
         let swamp = r30_state
             .props
             .iter()
             .find(|p| p.piece.starts_with("poisonSwamp"))
-            .expect("room (3,0) must have a poisonSwamp hazard")
+            .expect("room (3,1) must have a poisonSwamp hazard")
             .clone();
         r30_state.player.x = swamp.x;
         r30_state.player.z = swamp.z;

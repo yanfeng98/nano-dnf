@@ -47,6 +47,7 @@ DIR_ANIS: dict[str, dict[str, str]] = {
         "over": "granflorisrighto1.ani",
     },
     "N": {
+        "under": "granflorisupu1.ani",
         "frame": "granflorisupgate.ani",
         "door": "granflorisupclosedoor.ani",
         "light": "granflorisuplight.ani",
@@ -68,7 +69,7 @@ VARIANTS: list[tuple[str, str, str, str]] = [
 
 
 def locate_npk(name: str) -> pathlib.Path:
-    for sub in ("ImagePacks2", "ImagePacks2_70"):
+    for sub in ("ImagePacks2_70", "ImagePacks2"):
         p = CLIENT / sub / name
         if p.exists():
             return p

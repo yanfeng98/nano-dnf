@@ -1712,7 +1712,7 @@ mod tests {
 
     #[test]
     fn test_poison_swamp_slows_and_poisons_player_only_and_never_blocks() {
-        // Load room 5 (毒猫领地, cell matching n808) in sunderlandpoison which has PVF poison swamps & poison grass
+        // Load room 6 (毒猫王巢穴, cell (2,0)) in sunderlandpoison which has recorded poisonSwampLarge & poisonGrass
         let s_init = create_state(&CreateStateOptions {
             stage: Some("sunderlandpoison"),
             difficulty: StageDifficulty::Normal,
@@ -1722,8 +1722,8 @@ mod tests {
         let swamp_cell = dun
             .cells
             .iter()
-            .position(|c| c.col == 3 && c.row == 0)
-            .expect("room (3,0)");
+            .position(|c| c.col == 2 && c.row == 0)
+            .expect("room (2,0)");
         let mut s = create_state(&CreateStateOptions {
             stage: Some("sunderlandpoison"),
             difficulty: StageDifficulty::Normal,
@@ -1741,10 +1741,10 @@ mod tests {
                 )
             })
             .cloned()
-            .expect("sunderlandpoison room (3,0) must have PVF poisonSwamp* prop");
+            .expect("sunderlandpoison room (2,0) must have poisonSwamp* prop");
         assert!(
             s.props.iter().any(|p| p.piece == "poisonGrass"),
-            "sunderlandpoison room (3,0) must have PVF poisonGrass decal"
+            "sunderlandpoison room (2,0) must have poisonGrass decal"
         );
 
         // Neither poisonSwamp* nor poisonGrass is ever a solid blocking prop

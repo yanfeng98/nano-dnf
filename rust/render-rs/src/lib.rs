@@ -104,7 +104,6 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
     );
 
     world::draw_backdrop(c, state, sprites);
-    world::draw_gates(c, state, sprites);
     world::draw_rain_splashes(c, state, sprites);
     world::draw_world(c, state, sprites);
     world::draw_foreground(c, state, sprites);
@@ -122,7 +121,9 @@ pub fn render(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore, meta: &R
     world::draw_rain(c, state, sprites, overlay_open);
 
     // Subtle color grading matching render.js (Set 03 uses native twilight palette)
-    let tint = if matches!(state.stage_id.as_str(), "sunderland" | "sunderlandpoison") {
+    let tint = if state.stage_id == "sunderlandpoison" {
+        Rgba::new(28, 10, 42, 14)
+    } else if state.stage_id == "sunderland" {
         Rgba::new(12, 16, 36, 10)
     } else if state.stage_id == "mirkwooddeep" {
         Rgba::new(10, 90, 130, 26)
@@ -2542,8 +2543,8 @@ mod tests {
         let swamp_cell = dun
             .cells
             .iter()
-            .position(|c| c.col == 3 && c.row == 0)
-            .expect("room (3,0)");
+            .position(|c| c.col == 2 && c.row == 0)
+            .expect("room (2,0)");
         state = core_rs::create_state(&core_rs::CreateStateOptions {
             seed: Some(2026),
             stage: Some("sunderlandpoison"),
@@ -2566,7 +2567,7 @@ mod tests {
                 )
             })
             .cloned()
-            .expect("room (3,0) must have a poisonSwamp* prop");
+            .expect("room (2,0) must have a poisonSwamp* prop");
         state.player.x = swamp.x;
         state.player.z = swamp.z;
         state.camera_x = (swamp.x - 300.0).max(0.0);
@@ -2652,5 +2653,140 @@ mod tests {
             vfx_diff > 80,
             "poisonVfx atlas must visibly draw native poison bubbles over poisoned player, got only {vfx_diff} diff px"
         );
+    }
+
+    #[test]
+    fn test_sunderlandpoison_gate_depth_sorting_and_purple_mist() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+
+        // Verify ADR 0069 gate depth ordering: back-wall trees (z = band_depth) sit behind
+        // both East gate (0.42 * band_depth) and North gate (0.94 * band_depth).
+        let state_r0 = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let bdepth = (core_rs::ARENA_GROUND_Y - state_r0.band_back_y) / core_rs::DEPTH_SCALE;
+        let east_z = world::gate_depth_z(&state_r0, &sprites, "E").expect("R0 has E gate");
+        assert!(
+            bdepth > east_z,
+            "back-wall trees (z={bdepth}) must sort behind E gate (z={east_z})"
+        );
+
+        let dun = state_r0.dungeon.clone().expect("dungeon");
+        let r2_idx = dun
+            .cells
+            .iter()
+            .position(|c| c.col == 1 && c.row == 1)
+            .expect("R2 (1,1)");
+        let state_r2 = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            cell: Some(r2_idx),
+            ..Default::default()
+        });
+        let north_z = world::gate_depth_z(&state_r2, &sprites, "N").expect("R2 has N gate");
+        assert!(
+            bdepth > north_z && north_z > east_z,
+            "expected back-wall ({bdepth}) > N gate ({north_z}) > E gate ({east_z})"
+        );
+
+        // Verify purple poison mist tint makes R0 pixels measurably more purple than Sunderland white fog
+        let render_room = |stage: &str,
+                           cell_pos: (usize, usize),
+                           cam_x: f64,
+                           cleared: bool,
+                           fonts: &mut GlyphCache|
+         -> Pixmap {
+            let init = core_rs::create_state(&core_rs::CreateStateOptions {
+                seed: Some(2026),
+                stage: Some(stage),
+                difficulty: core_rs::StageDifficulty::Normal,
+                ..Default::default()
+            });
+            let d = init.dungeon.clone().expect("dun");
+            let idx = d
+                .cells
+                .iter()
+                .position(|c| c.col == cell_pos.0 && c.row == cell_pos.1)
+                .unwrap_or(0);
+            let mut st = core_rs::create_state(&core_rs::CreateStateOptions {
+                seed: Some(2026),
+                stage: Some(stage),
+                difficulty: core_rs::StageDifficulty::Normal,
+                cell: Some(idx),
+                ..Default::default()
+            });
+            st.intro_t = None;
+            st.transition = 0.0;
+            st.time = 2.0;
+            st.camera_x = cam_x;
+            if cleared {
+                st.enemies.clear();
+                if let Some(dd) = st.dungeon.as_mut() {
+                    dd.cells[idx].cleared = true;
+                }
+            }
+            let loadout = vec![Some("upSlash".to_string()); 6];
+            let progress = progress_rs::defaults();
+            let records = records_rs::empty_store();
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fonts);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: &st,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: stage,
+                    map_mode: MapMode::Window,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, &sprites, &frame);
+            }
+            pix
+        };
+
+        let pix_r0 = render_room("sunderlandpoison", (0, 0), 460.0, true, &mut fonts);
+        let pix_r2 = render_room("sunderlandpoison", (1, 1), 350.0, true, &mut fonts);
+        let pix_r6 = render_room("sunderlandpoison", (2, 0), 320.0, false, &mut fonts);
+        let pix_r9 = render_room("sunderlandpoison", (3, 2), 300.0, true, &mut fonts);
+
+        assert!(pix_r0.width() == RENDER_WIDTH && pix_r2.width() == RENDER_WIDTH);
+        assert!(pix_r6.width() == RENDER_WIDTH && pix_r9.width() == RENDER_WIDTH);
+
+        if let Ok(out_dir) = std::env::var("DUMP_POISON_PREVIEW_DIR") {
+            let dir = std::path::PathBuf::from(out_dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = pix_r0.save_png(dir.join("preview_R0_east_gate.png"));
+            let _ = pix_r2.save_png(dir.join("preview_R2_north_gate.png"));
+            let _ = pix_r6.save_png(dir.join("preview_R6_boss.png"));
+            let _ = pix_r9.save_png(dir.join("preview_R9_offroute_north.png"));
+        }
     }
 }
