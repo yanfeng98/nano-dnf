@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
+use training::TrainingView;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
@@ -330,6 +331,13 @@ impl AppState {
                     test_mode: s.test_mode,
                     abyss: s.region_abyss,
                 },
+                ScreenMode::Training
+                    if s.training
+                        .as_ref()
+                        .is_some_and(|room| room.view == TrainingView::TwoD) =>
+                {
+                    SceneContent::Training2d { state: &s.state }
+                }
                 ScreenMode::Training => SceneContent::Training {
                     state: &s.state,
                     camera: s

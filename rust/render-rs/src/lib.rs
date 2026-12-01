@@ -204,6 +204,9 @@ pub enum SceneContent<'a> {
         state: &'a State,
         camera: training::TrainingCamera,
     },
+    Training2d {
+        state: &'a State,
+    },
     Dungeon {
         state: &'a State,
         paused: bool,
@@ -326,7 +329,11 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
                 .is_some_and(|(ax, ay)| training::hit_test_training_entry(ax, ay));
             training::draw_training_entry(c, training_hover);
         }
-        SceneContent::Training { state, camera } => training::draw_training(c, state, *camera),
+        SceneContent::Training { state, camera } => {
+            training::draw_training(c, state, *camera);
+            training::draw_view_hint(c, "3D  ·  Tab 切换 2D");
+        }
+        SceneContent::Training2d { state } => training::draw_side_view(c, state, sprites),
         SceneContent::Dungeon {
             state,
             paused,

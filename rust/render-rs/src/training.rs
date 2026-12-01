@@ -2,7 +2,11 @@
 
 mod figures;
 mod mesh;
+mod pickups;
 mod room;
+mod side_view;
+
+pub(crate) use side_view::draw_side_view;
 
 use crate::{Canvas, Rgba, TextAlign};
 use core_rs::constants::{ARENA_GROUND_Y, VIEW_LEFT, VIEW_WIDTH};
@@ -116,6 +120,7 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
                 raster.render(&hall.lantern, Pose::at(position, 0.0));
             }
         }
+        pickups::draw_ground_pickups(&mut raster, state);
         for enemy in &state.enemies {
             if enemy.gone || enemy.dead {
                 continue;
@@ -143,9 +148,16 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
 }
 
 fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
+    draw_status(canvas, state);
+    draw_controls(
+        canvas,
+        "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
+    );
+}
+
+fn draw_status(canvas: &mut Canvas<'_>, state: &State) {
     let left = VIEW_LEFT as f32;
     let right = (VIEW_LEFT + VIEW_WIDTH) as f32;
-    let middle = (left + right) * 0.5;
     let paper = Rgba::new(222, 235, 232, 255);
     let mint = Rgba::new(139, 226, 190, 255);
     let ember = Rgba::new(243, 173, 99, 255);
@@ -193,14 +205,45 @@ fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
         None,
     );
     health_bar(canvas, right - 177.0, 56.0, 144.0, enemy_hp, ember);
+}
 
-    canvas.fill_round_rect(middle - 303.0, 504.0, 606.0, 26.0, 6.0, panel);
+pub(crate) fn draw_view_hint(canvas: &mut Canvas<'_>, hint: &str) {
+    let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
+    canvas.fill_round_rect(
+        middle - 73.0,
+        19.0,
+        146.0,
+        27.0,
+        6.0,
+        Rgba::new(14, 28, 35, 231),
+    );
     canvas.fill_text(
-        "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
+        hint,
+        middle,
+        37.0,
+        13.0,
+        Rgba::new(222, 235, 232, 255),
+        TextAlign::Center,
+        None,
+    );
+}
+
+fn draw_controls(canvas: &mut Canvas<'_>, controls: &str) {
+    let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
+    canvas.fill_round_rect(
+        middle - 303.0,
+        504.0,
+        606.0,
+        26.0,
+        6.0,
+        Rgba::new(14, 28, 35, 231),
+    );
+    canvas.fill_text(
+        controls,
         middle,
         522.0,
         13.0,
-        paper,
+        Rgba::new(222, 235, 232, 255),
         TextAlign::Center,
         None,
     );

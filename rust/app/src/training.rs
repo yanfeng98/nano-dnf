@@ -5,7 +5,15 @@ use core_rs::types::{Input, State};
 use render_rs::training::TrainingCamera;
 use std::collections::HashSet;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrainingView {
+    #[default]
+    ThreeD,
+    TwoD,
+}
+
 pub struct TrainingRoom {
+    pub view: TrainingView,
     pub camera: TrainingCamera,
     pub previous_state: State,
     pub pending_jump: bool,
