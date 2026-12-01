@@ -128,7 +128,15 @@ fn draw_controls(canvas: &mut Canvas<'_>, focus: InspectionFocus) {
         TextAlign::Left,
         None,
     );
-    canvas.fill_text("战斗已暂停", 25.0, 60.0, 13.0, mint, TextAlign::Left, None);
+    canvas.fill_text(
+        "战斗已暂停",
+        view_left + 24.0,
+        60.0,
+        13.0,
+        mint,
+        TextAlign::Left,
+        None,
+    );
     canvas.fill_text(
         "I / Esc  继续战斗",
         right - 24.0,
