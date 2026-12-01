@@ -84,6 +84,20 @@ pub fn swing_duration(player: &Player) -> f64 {
     PLAYER_ATTACK_DURATION / attack_speed_of(player)
 }
 
+fn swing_reaches_in_3d(player: &Player, enemy: &Enemy, heading: f64) -> bool {
+    const SWING_HALF_WIDTH: f64 = 24.0;
+
+    // Measure the target against the forward swing in world x/depth coordinates.
+    let (sin, cos) = heading.sin_cos();
+    let dx = enemy.x - player.x;
+    let dz = enemy.z - player.z;
+    let forward = dx * sin + dz * cos;
+    let side = (dx * cos - dz * sin).abs();
+    let beyond_tip = (forward - PLAYER_ATTACK_REACH).max(0.0);
+    let beyond_side = (side - SWING_HALF_WIDTH).max(0.0);
+    forward > 0.0 && beyond_tip.hypot(beyond_side) < enemy.width / 2.0
+}
+
 pub fn channel_tick(state: &mut State, skill: &SkillSpec) {
     let Some(ref channel) = skill.channel else {
         return;
@@ -729,6 +743,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
+        state.player.attack_heading = ground_move.map(|_| state.player.heading);
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -752,6 +767,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
+        state.player.attack_heading = ground_move.map(|_| state.player.heading);
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -776,33 +792,41 @@ pub fn update_player(
                 PLAYER_ATTACK_HEIGHT_PAD,
                 None,
             );
-            swing_props(state, boxed, None, None, None);
+            let heading = state.player.attack_heading;
+            if heading.is_none() {
+                swing_props(state, boxed, None, None, None);
+            }
             let stage = state.player.combo_index;
             let base_dmg = ATTACK_STAGE_DAMAGES.get(stage).copied().unwrap_or(8.0);
             let damage = ((base_dmg + state.player.attack_bonus + state.player.equip_attack_bonus)
                 * buff_scale(&state.player, "attackPower")
                 + 0.5)
                 .floor();
-            let pz = state.player.z;
-            let px = state.player.x;
+            let player = &state.player;
+            let px = player.x;
             let enemy_count = state.enemies.len();
             for e_idx in 0..enemy_count {
-                if state.enemies[e_idx].dead {
+                let enemy = &state.enemies[e_idx];
+                if enemy.dead {
                     continue;
                 }
-                if !in_reach_of(state.enemies[e_idx].z, pz, DEPTH_REACH_MELEE) {
-                    continue;
-                }
-                let eb = body_box(
-                    state.enemies[e_idx].x,
-                    state.enemies[e_idx].y,
-                    state.enemies[e_idx].width,
-                    state.enemies[e_idx].height,
-                );
-                if boxes_overlap(boxed, eb) {
-                    let was_airborne = !state.enemies[e_idx].on_ground;
+                let body = body_box(enemy.x, enemy.y, enemy.width, enemy.height);
+                let hit = match heading {
+                    Some(heading) => {
+                        boxed.top < body.bottom
+                            && boxed.bottom > body.top
+                            && swing_reaches_in_3d(&state.player, enemy, heading)
+                    }
+                    None => {
+                        in_reach_of(enemy.z, state.player.z, DEPTH_REACH_MELEE)
+                            && boxes_overlap(boxed, body)
+                    }
+                };
+                if hit {
+                    let was_airborne = !enemy.on_ground;
                     let opts = DamageEnemyOptions {
                         juggle: true,
+                        knockback_heading: heading,
                         knockdown: if stage == 2 { 0.6 } else { 0.0 },
                         hit_stop: HIT_STOP_STAGE.get(stage).copied().unwrap_or(0.05),
                         ..Default::default()

@@ -42,7 +42,15 @@ pub(super) fn shadow(radius_x: f32, radius_z: f32) -> Mesh {
     mesh
 }
 
-pub(super) fn scout(stride: f32, airborne: bool, swing: f32) -> Mesh {
+pub(super) fn scout(stride: f32, airborne: bool, swing: Option<f32>) -> Mesh {
+    let attack_pose = swing.map(|progress| {
+        let sweep = ((progress - 0.24) / 0.42).clamp(0.0, 1.0);
+        let angle: f32 = 1.26 * (1.0 - 2.0 * sweep);
+        // Blend into the wind-up and back to the idle grip in recovery.
+        let weight = (progress / 0.17).min(1.0) * ((1.0 - progress) / 0.27).min(1.0);
+        let (sin, cos) = angle.sin_cos();
+        (sin, cos, weight)
+    });
     let mut mesh = Mesh::default();
     for sign in [-1.0, 1.0] {
         let foot_z = sign * stride * 0.31 + if airborne { sign * 0.13 } else { 0.0 };
@@ -163,12 +171,19 @@ pub(super) fn scout(stride: f32, airborne: bool, swing: f32) -> Mesh {
     scout_head(&mut mesh);
     for sign in [-1.0, 1.0] {
         let shoulder = v(sign * 0.34, 1.57, -0.013);
-        let elbow = v(sign * 0.455, 1.32, -sign * stride * 0.09);
-        let hand = v(
-            sign * (0.46 + if sign > 0.0 { swing * 0.21 } else { 0.0 }),
+        let mut elbow = v(sign * 0.455, 1.32, -sign * stride * 0.09);
+        let mut hand = v(
+            sign * 0.46,
             1.07 + if airborne { 0.17 } else { 0.0 },
-            0.067 - sign * stride * 0.19 + swing * if sign > 0.0 { 0.50 } else { 0.0 },
+            0.067 - sign * stride * 0.19,
         );
+        let blade_sweep = attack_pose.filter(|_| sign > 0.0);
+        if let Some((sin, cos, weight)) = blade_sweep {
+            let swing_hand = v(0.23 + sin * 0.56, 1.33 + sin * 0.26, 0.18 + cos * 0.55);
+            let swing_elbow = v(0.43 + sin * 0.22, 1.46 + sin * 0.13, 0.11 + cos * 0.26);
+            hand = hand * (1.0 - weight) + swing_hand * weight;
+            elbow = elbow * (1.0 - weight) + swing_elbow * weight;
+        }
         mesh.beam(shoulder, elbow, 0.205, 0.196, CLOTH);
         mesh.beam(
             elbow + v(0.0, 0.03, 0.0),
@@ -209,7 +224,7 @@ pub(super) fn scout(stride: f32, airborne: bool, swing: f32) -> Mesh {
                 STEEL,
             );
         } else {
-            scout_blade(&mut mesh, hand, swing, stride);
+            scout_blade(&mut mesh, hand, stride, blade_sweep);
         }
     }
     mesh
@@ -262,14 +277,15 @@ fn scout_head(mesh: &mut Mesh) {
     );
 }
 
-fn scout_blade(mesh: &mut Mesh, hand: Vec3, swing: f32, stride: f32) {
-    let direction = v(
-        0.34 + swing * 0.30,
-        -0.81 + swing * 0.70,
-        -0.34 + swing * 0.88 - stride * 0.12,
-    );
-    let breadth = v(0.88, 0.13, 0.18);
-    let ridge = v(0.02, 0.0, 0.055);
+fn scout_blade(mesh: &mut Mesh, hand: Vec3, stride: f32, sweep: Option<(f32, f32, f32)>) {
+    let mut direction = v(0.34, -0.81, -0.34 - stride * 0.12);
+    let mut breadth = v(0.88, 0.13, 0.18);
+    let mut ridge = v(0.02, 0.0, 0.055);
+    if let Some((sin, cos, weight)) = sweep {
+        direction = direction * (1.0 - weight) + v(sin, 0.07 + 0.43 * sin, cos) * weight;
+        breadth = breadth * (1.0 - weight) + v(cos * 0.88, 0.11, -sin * 0.88) * weight;
+        ridge = ridge * (1.0 - weight) + v(0.0, 0.055, 0.0) * weight;
+    }
     let guard = hand + direction * 0.16;
     mesh.beam(hand - direction * 0.11, guard, 0.066, 0.072, INK);
     mesh.beam(
@@ -308,7 +324,7 @@ fn scout_blade(mesh: &mut Mesh, hand: Vec3, swing: f32, stride: f32) {
 pub(super) fn guard(hit: bool) -> Mesh {
     let mut mesh = Mesh::default();
     let shell = if hit {
-        color(202, 153, 103)
+        light(248, 170, 106)
     } else {
         color(98, 116, 122)
     };
