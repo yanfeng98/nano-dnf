@@ -321,6 +321,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
             "mirkwood" => Some((3, 1776, 2098, 1760, 528, 88)),
             "mirkwooddeep" => Some((6, 1103, 7726, 4680, 1404, 234)),
             "sunderland" => Some((9, 2400, 12800, 6200, 1860, 310)),
+            "sunderlandpoison" => Some((11, 3200, 18500, 7400, 2220, 370)),
             _ => None,
         } {
             player.name = Some("阿努纳奇".to_string());
@@ -335,7 +336,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
                     player.skill_ranks.insert("upSlash".to_string(), 1);
                     player.skill_ranks.insert("normalWave".to_string(), 1);
                 }
-                "sunderland" => {
+                "sunderland" | "sunderlandpoison" => {
                     player.skill_ranks.insert("upSlash".to_string(), 3);
                     player.skill_ranks.insert("ghostSlash".to_string(), 2);
                     player.skill_ranks.insert("normalWave".to_string(), 1);

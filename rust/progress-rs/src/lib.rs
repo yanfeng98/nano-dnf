@@ -80,7 +80,7 @@ pub struct ItemSpec {
     pub note: &'static str,
 }
 
-pub const ITEMS: [ItemSpec; 17] = [
+pub const ITEMS: [ItemSpec; 21] = [
     ItemSpec {
         id: "hpPotion",
         name: "HP 药水",
@@ -403,6 +403,82 @@ pub const ITEMS: [ItemSpec; 17] = [
         jobs: &[],
         icon: None,
         note: "精英掉落戒指，HP+20 / 物攻+4",
+    },
+    ItemSpec {
+        id: "guiquanBell",
+        name: "归泉之铃",
+        category: ItemCategory::Equipment,
+        price: 3800,
+        hp: 0,
+        mp: 20,
+        phys_atk: 34,
+        mag_atk: 64,
+        phys_def: 0,
+        max_durability: 35,
+        weapon_kind: WeaponKind::None,
+        grade: "上级",
+        slot: Some("weapon"),
+        min_level: Some(10),
+        jobs: &["priest"],
+        icon: Some("rosaryIcon"),
+        note: "圣职者念珠，猛毒雷鸣废墟翻牌参考品",
+    },
+    ItemSpec {
+        id: "steelKatana",
+        name: "精钢太刀",
+        category: ItemCategory::Equipment,
+        price: 2200,
+        hp: 0,
+        mp: 0,
+        phys_atk: 68,
+        mag_atk: 54,
+        phys_def: 0,
+        max_durability: 35,
+        weapon_kind: WeaponKind::Katana,
+        grade: "上级",
+        slot: Some("weapon"),
+        min_level: Some(10),
+        jobs: &[],
+        icon: None,
+        note: "鬼剑士 Lv.10 太刀，攻速轻快、物魔双修",
+    },
+    ItemSpec {
+        id: "poisonScaleArmor",
+        name: "毒鳞轻甲上衣",
+        category: ItemCategory::Equipment,
+        price: 960,
+        hp: 40,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 112,
+        max_durability: 32,
+        weapon_kind: WeaponKind::None,
+        grade: "中级",
+        slot: Some("top"),
+        min_level: Some(8),
+        jobs: &[],
+        icon: None,
+        note: "猛毒雷鸣废墟轻甲上衣，物理防御力 +112 / HP +40",
+    },
+    ItemSpec {
+        id: "antidoteHerb",
+        name: "解毒草",
+        category: ItemCategory::Consumable,
+        price: 60,
+        hp: 65,
+        mp: 20,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "普通",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "猛毒雷鸣废墟草药，回复 65 HP / 20 MP",
     },
 ];
 
@@ -1413,6 +1489,10 @@ pub fn bag_item_id_for_loot_name(name: &str) -> &'static str {
         "复活币" | "命运硬币" => "resurrectCoin",
         "古老的法杖" => "ancientStaff",
         "古老的库尼族图腾" => "kunicTotem",
+        "归泉之铃" => "guiquanBell",
+        "精钢太刀" => "steelKatana",
+        "毒鳞轻甲上衣" => "poisonScaleArmor",
+        "解毒草" => "antidoteHerb",
         "粗布上衣" => "clothArmor",
         "锈蚀短剑" => "rustyBlade",
         "生锈的铁剑" => "starterBlade",
@@ -1866,5 +1946,61 @@ mod tests {
             "legacy save without mails field receives default welcome mail"
         );
         assert_eq!(migrated.mails[0].subject, "冒险家欢迎补给");
+    }
+
+    #[test]
+    fn test_sunderlandpoison_items_equip_restrictions_and_sellability() {
+        let mut p = defaults();
+
+        // 1. Reference item 归泉之铃 (guiquanBell): Priest weapon, cannot be equipped by Slayer, sellable
+        let bell = item_spec("guiquanBell").expect("guiquanBell must exist in ITEMS");
+        assert_eq!(bell.name, "归泉之铃");
+        assert_eq!(bell.category, ItemCategory::Equipment);
+        assert_eq!(bell.slot, Some("weapon"));
+        assert_eq!(bag_item_id_for_loot_name("归泉之铃"), "guiquanBell");
+
+        assert!(add_item(&mut p, "guiquanBell", 1));
+        assert!(!can_equip(&p, "guiquanBell", "swordman", 12));
+        assert!(matches!(
+            try_equip(&mut p, "guiquanBell", "berserker", 12),
+            Err(EquipError::WrongJob(_))
+        ));
+        assert!(can_equip(&p, "guiquanBell", "priest", 10));
+
+        let gold_before = p.gold;
+        let sold_gold = sell_item(&mut p, "guiquanBell").expect("guiquanBell must be sellable");
+        assert!(sold_gold > 0);
+        assert_eq!(p.gold, gold_before + sold_gold);
+        assert_eq!(p.items.get("guiquanBell").copied().unwrap_or(0), 0);
+
+        // 2. Lv.8-12 Slayer gear & consumable in sunderlandpoison pool
+        let katana = item_spec("steelKatana").expect("steelKatana must exist in ITEMS");
+        assert_eq!(katana.name, "精钢太刀");
+        assert_eq!(katana.weapon_kind, WeaponKind::Katana);
+        assert_eq!(katana.min_level, Some(10));
+        assert_eq!(bag_item_id_for_loot_name("精钢太刀"), "steelKatana");
+        assert!(add_item(&mut p, "steelKatana", 1));
+        assert!(matches!(
+            try_equip(&mut p, "steelKatana", "swordman", 8),
+            Err(EquipError::LevelTooLow(10))
+        ));
+        assert!(equip(&mut p, "steelKatana", "swordman", 10));
+
+        let armor = item_spec("poisonScaleArmor").expect("poisonScaleArmor must exist in ITEMS");
+        assert_eq!(armor.name, "毒鳞轻甲上衣");
+        assert_eq!(armor.slot, Some("top"));
+        assert_eq!(armor.min_level, Some(8));
+        assert_eq!(
+            bag_item_id_for_loot_name("毒鳞轻甲上衣"),
+            "poisonScaleArmor"
+        );
+        assert!(add_item(&mut p, "poisonScaleArmor", 1));
+        assert!(equip(&mut p, "poisonScaleArmor", "swordman", 8));
+
+        let herb = item_spec("antidoteHerb").expect("antidoteHerb must exist in ITEMS");
+        assert_eq!(herb.name, "解毒草");
+        assert_eq!(herb.category, ItemCategory::Consumable);
+        assert!(herb.hp > 0);
+        assert_eq!(bag_item_id_for_loot_name("解毒草"), "antidoteHerb");
     }
 }
