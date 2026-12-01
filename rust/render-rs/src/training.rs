@@ -97,7 +97,8 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
     } else {
         0.0
     };
-    let swing = (player.attack_timer as f32 * 8.0).sin().max(0.0);
+    let swing = (player.attack_timer > 0.0)
+        .then(|| (1.0 - player.attack_timer / player.attack_duration).clamp(0.0, 1.0) as f32);
     let scout = figures::scout(stride, !player.on_ground, swing);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
@@ -137,7 +138,7 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCam
             };
             raster.render(body, Pose::at(world(enemy.x, enemy.y, enemy.z), heading));
         }
-        let heading = player.heading as f32;
+        let heading = swing.and(player.attack_heading).unwrap_or(player.heading) as f32;
         raster.render(
             PLAYER_SHADOW.get_or_init(|| figures::shadow(0.45, 0.39)),
             Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
@@ -151,7 +152,7 @@ fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
     draw_status(canvas, state);
     draw_controls(
         canvas,
-        "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
+        "WASD 移动   ·   X 挥砍   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
     );
 }
 
