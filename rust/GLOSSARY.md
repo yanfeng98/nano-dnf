@@ -20,3 +20,4 @@
 | `music` / 音乐调度 | Procedural note scheduler + `TRACKS` / `trackFor` selector | `music` crate |
 | `render` / 渲染器 | Pure state-to-frame 2D renderer (sprites, HUD, town, dungeon, effects) | `render` crate |
 | `main` / 主壳 | Desktop window, input mapping, fixed-step 60Hz loop, audio, save I/O | `app` (`rust/app`) |
+| `curse` / 诅咒 | Dark Lugaru player debuff displaying the overhead purple-black curse sigil for 5s and reducing player outgoing attack damage by 15% (refreshes on re-application, clears on expiry/death/retry/return to town) | `Player::curse_timer`, `combat::try_curse_player` |

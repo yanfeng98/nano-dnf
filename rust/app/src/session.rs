@@ -3095,6 +3095,7 @@ mod tests {
             .buffs
             .insert("frenzy".to_string(), 15.0);
         session.state.player.freeze_timer = 2.0;
+        session.state.player.curse_timer = 4.5;
     }
 
     fn assert_all_cooldowns_and_combat_gauges_cleared(session: &GameSession, ctx: &str) {
@@ -3139,6 +3140,10 @@ mod tests {
         assert_eq!(
             session.state.player.freeze_timer, 0.0,
             "{ctx}: freeze_timer must reset to 0.0"
+        );
+        assert_eq!(
+            session.state.player.curse_timer, 0.0,
+            "{ctx}: curse_timer must reset to 0.0"
         );
     }
 

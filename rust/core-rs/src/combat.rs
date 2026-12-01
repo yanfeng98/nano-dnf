@@ -819,7 +819,12 @@ pub fn damage_enemy(
             return 0;
         }
     }
-    let applied = ((amount + 0.5).floor().max(0.0)) as u32;
+    let cursed_scale = if slayer_swing && state.player.curse_timer > 0.0 {
+        0.85
+    } else {
+        1.0
+    };
+    let applied = ((amount * cursed_scale + 0.5).floor().max(0.0)) as u32;
     state.enemies[enemy_idx].hp -= f64::from(applied);
 
     if slayer_swing && applied > 0 && opts.hit_stop > 0.0 {
@@ -1224,6 +1229,7 @@ pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
     if state.player.hp <= 0.0 {
         state.player.hp = 0.0;
         state.player.dead = true;
+        state.player.curse_timer = 0.0;
         state.defeat = true;
         crate::push_sound(state, "playerDie", state.player.x, state.player.z);
     }
@@ -1343,6 +1349,7 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
     if state.player.hp <= 0.0 {
         state.player.hp = 0.0;
         state.player.dead = true;
+        state.player.curse_timer = 0.0;
         state.defeat = true;
         crate::push_sound(state, "playerDie", state.player.x, state.player.z);
     }
@@ -1585,6 +1592,21 @@ fn hit_pillar(
                 }
             }
             state.props[p_idx].piece = "pillarDamagedDecor".to_string();
+        }
+    }
+}
+
+pub const CURSE_DURATION: f64 = 5.0;
+
+pub fn try_curse_player(state: &mut State, chance: f64) {
+    if state.player.dead || chance <= 0.0 {
+        return;
+    }
+    if crate::next_random(state) < chance {
+        let was_cursed = state.player.curse_timer > 0.0;
+        state.player.curse_timer = CURSE_DURATION;
+        if !was_cursed {
+            crate::push_log(state, "角色进入[诅咒]状态！攻击力降低15%", "purple");
         }
     }
 }

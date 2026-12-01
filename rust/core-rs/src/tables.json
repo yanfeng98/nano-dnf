@@ -1181,12 +1181,12 @@
       "hp": 148
     },
     "sirogaru": {
-      "label": "猫妖",
+      "label": "萤光猫妖",
       "race": "野兽",
       "level": 8,
       "behavior": "charger",
-      "maxHp": 30,
-      "xp": 46,
+      "maxHp": 44,
+      "xp": 54,
       "width": 72,
       "height": 58,
       "speed": 128,
@@ -1199,8 +1199,70 @@
       "chargeSpeed": 320,
       "chargeFrom": 0.26,
       "chargeTo": 0.48,
-      "name": "萤火猫妖",
+      "name": "萤光猫妖",
       "hp": 164
+    },
+    "kurogaru": {
+      "label": "暗咒猫妖",
+      "race": "野兽",
+      "level": 9,
+      "behavior": "charger",
+      "maxHp": 56,
+      "xp": 58,
+      "width": 72,
+      "height": 58,
+      "speed": 136,
+      "damage": 11,
+      "attackRange": 58,
+      "attackWindup": 0.24,
+      "attackDuration": 0.68,
+      "attackCooldown": 0.95,
+      "knockbackX": 145,
+      "chargeSpeed": 335,
+      "chargeFrom": 0.24,
+      "chargeTo": 0.48
+    },
+    "kurogaruChampion": {
+      "label": "诅咒之暗咒猫妖",
+      "race": "野兽",
+      "level": 9,
+      "behavior": "charger",
+      "champion": "curse",
+      "evasion": 0.1,
+      "maxHp": 118,
+      "xp": 105,
+      "width": 76,
+      "height": 62,
+      "speed": 142,
+      "damage": 13,
+      "attackRange": 62,
+      "attackWindup": 0.22,
+      "attackDuration": 0.66,
+      "attackCooldown": 0.88,
+      "knockbackX": 160,
+      "chargeSpeed": 350,
+      "chargeFrom": 0.22,
+      "chargeTo": 0.48
+    },
+    "lugaru": {
+      "label": "猫妖",
+      "race": "野兽",
+      "level": 8,
+      "behavior": "charger",
+      "maxHp": 46,
+      "xp": 52,
+      "width": 72,
+      "height": 58,
+      "speed": 126,
+      "damage": 10,
+      "attackRange": 55,
+      "attackWindup": 0.26,
+      "attackDuration": 0.7,
+      "attackCooldown": 1,
+      "knockbackX": 140,
+      "chargeSpeed": 315,
+      "chargeFrom": 0.26,
+      "chargeTo": 0.48
     }
   },
   "STAGES": {
@@ -11404,14 +11466,14 @@
               "xp": 48
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 332.4,
               "z": 314.4,
               "level": 9,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 193.3,
               "z": 286.2,
               "level": 9,
@@ -12019,11 +12081,11 @@
           },
           "enemies": [
             {
-              "type": "frostGoblinChampion",
+              "type": "frostGoblin",
               "x": 181.2,
               "z": 373.2,
               "level": 9,
-              "xp": 105
+              "xp": 54
             },
             {
               "type": "goblinBlue",
@@ -12033,11 +12095,11 @@
               "xp": 48
             },
             {
-              "type": "cat",
+              "type": "kurogaruChampion",
               "x": 333.8,
               "z": 314.4,
               "level": 9,
-              "xp": 58
+              "xp": 105
             },
             {
               "type": "throwerElite",
@@ -12612,7 +12674,7 @@
           },
           "enemies": [
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 335.2,
               "z": 441.5,
               "level": 9,
@@ -12626,7 +12688,7 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 210.4,
               "z": 297.9,
               "level": 9,
@@ -13597,7 +13659,7 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 222.5,
               "z": 312.1,
               "level": 9,
@@ -13611,14 +13673,14 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 410.8,
               "z": 95.6,
               "level": 9,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 579.8,
               "z": 86.2,
               "level": 9,
@@ -14270,14 +14332,14 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 311.0,
               "z": 462.6,
               "level": 9,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 457.9,
               "z": 363.8,
               "level": 9,
@@ -14312,18 +14374,18 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 863.0,
               "z": 72.1,
               "level": 9,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "lugaru",
               "x": 783.1,
               "z": 60.3,
-              "level": 9,
-              "xp": 54
+              "level": 8,
+              "xp": 52
             }
           ],
           "props": [
@@ -15333,7 +15395,7 @@
           },
           "enemies": [
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 196.1,
               "z": 441.5,
               "level": 9,
@@ -15375,11 +15437,11 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "lugaru",
               "x": 398.7,
               "z": 234.4,
-              "level": 9,
-              "xp": 54
+              "level": 8,
+              "xp": 52
             },
             {
               "type": "goblinBlue",
@@ -15800,14 +15862,14 @@
           },
           "enemies": [
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 815.9,
               "z": 403.8,
               "level": 9,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 486.4,
               "z": 392.1,
               "level": 9,
@@ -15828,18 +15890,18 @@
               "xp": 76
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 305.3,
               "z": 175.6,
               "level": 1,
               "xp": 58
             },
             {
-              "type": "cat",
+              "type": "lugaru",
               "x": 510.7,
               "z": 145.0,
-              "level": 9,
-              "xp": 54
+              "level": 8,
+              "xp": 52
             },
             {
               "type": "sirogaru",
@@ -16818,7 +16880,7 @@
           },
           "enemies": [
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 710.4,
               "z": 323.8,
               "level": 9,
@@ -16846,11 +16908,11 @@
               "xp": 76
             },
             {
-              "type": "cat",
+              "type": "lugaru",
               "x": 491.4,
               "z": 177.9,
-              "level": 9,
-              "xp": 54
+              "level": 8,
+              "xp": 52
             },
             {
               "type": "sirogaru",
@@ -16860,7 +16922,7 @@
               "xp": 54
             },
             {
-              "type": "cat",
+              "type": "kurogaru",
               "x": 763.1,
               "z": 163.8,
               "level": 9,
