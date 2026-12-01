@@ -231,6 +231,15 @@ pub fn update_player(
         return false;
     }
     let was_on_ground = state.player.on_ground;
+    let ground_move = input.ground_move.map(|[x, z]| {
+        let length = x.hypot(z).max(1.0);
+        [x / length, z / length]
+    });
+    let movement_held = input.left
+        || input.right
+        || input.up
+        || input.down
+        || ground_move.is_some_and(|[x, z]| x != 0.0 || z != 0.0);
     if input.attack
         && state.player.attack_timer > 0.0
         && state.player.skill_timer <= 0.0
@@ -245,14 +254,12 @@ pub fn update_player(
     }
 
     if state.player.freeze_timer > 0.0 {
-        let mash =
-            input.left || input.right || input.up || input.down || input.attack || input.jump;
+        let mash = movement_held || input.attack || input.jump;
         let decay = if mash { dt * 2.5 } else { dt };
         state.player.freeze_timer = (state.player.freeze_timer - decay).max(0.0);
     }
     if state.player.stun_timer > 0.0 {
-        let mash =
-            input.left || input.right || input.up || input.down || input.attack || input.jump;
+        let mash = movement_held || input.attack || input.jump;
         let decay = if mash { dt * 2.2 } else { dt };
         state.player.stun_timer = (state.player.stun_timer - decay).max(0.0);
     }
@@ -374,8 +381,19 @@ pub fn update_player(
             1.0
         };
         let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult;
-        state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
-        state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
+        if let Some([x, z]) = ground_move {
+            state.player.vx = x * PHYSICS_MOVE_SPEED * move_scale;
+            state.player.vz = z * PHYSICS_MOVE_SPEED * move_scale;
+            if x != 0.0 || z != 0.0 {
+                state.player.heading = x.atan2(z);
+                if x.abs() > 1e-6 {
+                    state.player.facing = if x > 0.0 { 1 } else { -1 };
+                }
+            }
+        } else {
+            state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
+            state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
+        }
     }
 
     if (input.jump || state.player.jump_buffer > 0.0) && state.player.on_ground && !rooted {

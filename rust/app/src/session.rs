@@ -6,11 +6,13 @@
 //! headless tests cross the exact same seam.
 
 use crate::audio::{ambient_for_scene, AmbientMode};
+use crate::training::TrainingRoom;
 use attract_rs::{create as create_attract, step_session as step_attract, AttractSession};
 use core_rs::constants::*;
 use core_rs::town::{
     step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent,
 };
+use core_rs::training::create_training_state;
 use core_rs::types::{
     CreateStateOptions, EquipmentLoadout, Input, RunEvent, SoundEvent, StageDifficulty, State,
 };
@@ -41,6 +43,7 @@ pub enum ScreenMode {
     Region,
     Town,
     Playing,
+    Training,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,10 +64,12 @@ pub enum SessionKey {
     F2,
     F3,
     F4,
+    F5,
     KeyA,
     KeyB,
     KeyC,
     KeyD,
+    KeyE,
     KeyF,
     KeyG,
     KeyH,
@@ -74,9 +79,11 @@ pub enum SessionKey {
     KeyM,
     KeyN,
     KeyP,
+    KeyQ,
     KeyS,
     KeyU,
     KeyV,
+    KeyW,
     KeyX,
     KeyZ,
     Digit1,
@@ -112,6 +119,7 @@ pub fn is_fullscreen_toggle(key: SessionKey, held_keys: &HashSet<SessionKey>) ->
 pub struct GameSession {
     pub mode: ScreenMode,
     pub state: State,
+    pub training: Option<TrainingRoom>,
     pub attract: AttractSession,
     pub records: RecordStore,
     pub progress: ProgressProfile,
@@ -168,6 +176,7 @@ impl GameSession {
         let mut session = Self {
             mode: ScreenMode::Title,
             state,
+            training: None,
             attract,
             records,
             progress,
@@ -224,6 +233,9 @@ impl GameSession {
     pub fn on_focus_lost(&mut self) {
         self.held_keys.clear();
         self.drag_payload = None;
+        if let Some(training) = &mut self.training {
+            training.pending_jump = false;
+        }
     }
 
     pub fn set_music_hint(&mut self, enabled: bool) {
@@ -246,6 +258,9 @@ impl GameSession {
     /// Handle left mouse button press in `render_rs` view coordinates `(ax, ay)`.
     pub fn on_mouse_down(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
+        if self.mode == ScreenMode::Training {
+            return effects;
+        }
         self.drag_payload = None;
         self.drag_origin = (ax, ay);
 
@@ -259,7 +274,9 @@ impl GameSession {
                 hit_test_hud_bottom_button(f64::from(ax), f64::from(ay))
                     .filter(|btn| !self.paused || *btn == HudBottomButton::SystemMenu)
             }
-            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region => None,
+            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region | ScreenMode::Training => {
+                None
+            }
         };
         if let Some(btn) = bottom_hud_btn {
             self.handle_hud_bottom_button(btn, &mut effects);
@@ -377,7 +394,12 @@ impl GameSession {
             }
         }
         match self.mode {
+            ScreenMode::Training => {}
             ScreenMode::Title => {
+                if render_rs::training::hit_test_training_entry(ax, ay) {
+                    self.enter_training();
+                    return effects;
+                }
                 if render_rs::hit_test_title_test_mode(ax, ay) {
                     self.test_mode = !self.test_mode;
                     return effects;
@@ -637,6 +659,11 @@ impl GameSession {
         let mut effects = Vec::new();
         if pressed {
             let newly_pressed = self.held_keys.insert(key);
+            if newly_pressed && key == SessionKey::Space {
+                if let Some(training) = &mut self.training {
+                    training.pending_jump = true;
+                }
+            }
             if newly_pressed && self.mode == ScreenMode::Playing {
                 match key {
                     SessionKey::ArrowLeft => {
@@ -668,6 +695,9 @@ impl GameSession {
         }
 
         match self.mode {
+            ScreenMode::Title if key == SessionKey::F5 => self.enter_training(),
+            ScreenMode::Training if key == SessionKey::Escape => self.leave_training(),
+            ScreenMode::Training => {}
             ScreenMode::Title => {
                 self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
@@ -839,6 +869,19 @@ impl GameSession {
             }
             ScreenMode::Region => {
                 effects.push(SessionEffect::SyncTrack(track_for(None, None, None, true)));
+            }
+            ScreenMode::Training => {
+                effects.push(SessionEffect::SyncTrack(TrackId::Room));
+                if let Some(training) = &mut self.training {
+                    training.update_camera(&self.held_keys, dt);
+                    let input = training.input(&self.held_keys);
+                    step_core(&mut self.state, &input, Some(dt));
+                    let sounds = drain_sounds(&mut self.state);
+                    if self.sfx_enabled && !sounds.is_empty() {
+                        effects.push(SessionEffect::PlaySounds(sounds));
+                    }
+                    drain_run_events(&mut self.state);
+                }
             }
             ScreenMode::Town => {
                 effects.push(SessionEffect::SyncBgmFile(self.town.zone.bgm_path()));
@@ -1107,6 +1150,25 @@ impl GameSession {
         self.recorded_finish = false;
         self.wear_tracker.reset();
         self.mode = ScreenMode::Playing;
+    }
+
+    fn enter_training(&mut self) {
+        let previous_state = std::mem::replace(&mut self.state, create_training_state());
+        self.training = Some(TrainingRoom {
+            camera: Default::default(),
+            previous_state,
+            pending_jump: false,
+        });
+        self.mode = ScreenMode::Training;
+        self.held_keys.clear();
+    }
+
+    fn leave_training(&mut self) {
+        if let Some(training) = self.training.take() {
+            self.state = training.previous_state;
+            self.mode = ScreenMode::Title;
+            self.held_keys.clear();
+        }
     }
 
     fn restore_player_on_town_return(&mut self) {
@@ -1741,6 +1803,106 @@ mod tests {
         held.clear();
         held.insert(SessionKey::AltRight);
         assert!(is_fullscreen_toggle(SessionKey::Enter, &held));
+    }
+
+    #[test]
+    fn training_title_button_opens_a_room_with_one_enemy_and_escape_returns_to_title() {
+        let mut session = GameSession::default_headless();
+        session.on_mouse_down(740.0, 520.0);
+        assert_eq!(session.state.room.as_ref().unwrap().name, "灰灯训练房");
+        assert_eq!(session.state.enemies.len(), 1);
+        assert!(session.state.dungeon.is_none());
+        assert!(session.state.player.on_ground);
+
+        session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Title);
+
+        session.on_key(SessionKey::Enter, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+    }
+
+    #[test]
+    fn training_ground_movement_can_circle_from_front_to_behind_enemy() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let enemy_x = session.state.enemies[0].x;
+        let enemy_z = session.state.enemies[0].z;
+        assert!(session.state.player.x < enemy_x);
+        assert!(session.state.player.z < enemy_z);
+
+        for (key, ticks) in [
+            (SessionKey::KeyD, 90),
+            (SessionKey::KeyW, 123),
+            (SessionKey::KeyA, 55),
+        ] {
+            session.on_key(key, true);
+            for _ in 0..ticks {
+                session.tick(DT);
+            }
+            session.on_key(key, false);
+        }
+        assert!(session.state.player.x > enemy_x);
+        assert!(session.state.player.z > enemy_z);
+        assert_eq!(session.state.enemies[0].x, enemy_x);
+        assert_eq!(session.state.enemies[0].z, enemy_z);
+    }
+
+    #[test]
+    fn training_jump_survives_a_quick_key_tap_and_lands_on_the_same_ground_band() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let landing_spot = (session.state.player.x, session.state.player.z);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..12 {
+            session.tick(DT);
+        }
+        assert!(!session.state.player.on_ground);
+        assert!(session.state.player.y < ARENA_GROUND_Y - 50.0);
+        for _ in 0..60 {
+            session.tick(DT);
+        }
+        assert!(session.state.player.on_ground);
+        assert_eq!(session.state.player.y, ARENA_GROUND_Y);
+        assert_eq!(
+            (session.state.player.x, session.state.player.z),
+            landing_spot
+        );
+    }
+
+    #[test]
+    fn training_camera_orbits_and_zooms_without_moving_the_player() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let origin = (session.state.player.x, session.state.player.z);
+        let initial = session.training.as_ref().unwrap().camera;
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+        ] {
+            session.on_key(key, true);
+        }
+        session.tick(DT);
+        let first = session.training.as_ref().unwrap().camera;
+        for _ in 0..25 {
+            session.tick(DT);
+        }
+        let later = session.training.as_ref().unwrap().camera;
+        assert!(initial.yaw < first.yaw && first.yaw < later.yaw);
+        assert!(initial.pitch < first.pitch && first.pitch < later.pitch);
+        assert!(initial.distance > first.distance && first.distance > later.distance);
+        assert_eq!((session.state.player.x, session.state.player.z), origin);
+
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+        ] {
+            session.on_key(key, false);
+        }
+        session.tick(DT);
+        assert_eq!(session.training.as_ref().unwrap().camera, later);
     }
 
     #[test]

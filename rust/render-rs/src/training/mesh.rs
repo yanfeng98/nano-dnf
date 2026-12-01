@@ -1,0 +1,418 @@
+//! The training view shares the desktop pixmap with the 2D renderer.
+
+use std::ops::{Add, Mul, Sub};
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Vec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+pub(super) const fn v(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3 { x, y, z }
+}
+
+impl Vec3 {
+    fn dot(self, rhs: Self) -> f32 {
+        self.x * rhs.x + self.y * rhs.y + self.z * rhs.z
+    }
+
+    fn cross(self, rhs: Self) -> Self {
+        v(
+            self.y * rhs.z - self.z * rhs.y,
+            self.z * rhs.x - self.x * rhs.z,
+            self.x * rhs.y - self.y * rhs.x,
+        )
+    }
+
+    fn normalized(self) -> Self {
+        self * self.dot(self).sqrt().max(f32::EPSILON).recip()
+    }
+}
+
+impl Add for Vec3 {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self {
+        v(self.x + rhs.x, self.y + rhs.y, self.z + rhs.z)
+    }
+}
+
+impl Sub for Vec3 {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self {
+        v(self.x - rhs.x, self.y - rhs.y, self.z - rhs.z)
+    }
+}
+
+impl Mul<f32> for Vec3 {
+    type Output = Self;
+
+    fn mul(self, rhs: f32) -> Self {
+        v(self.x * rhs, self.y * rhs, self.z * rhs)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Material {
+    rgb: [u8; 3],
+    glow: f32,
+}
+
+pub(super) const fn color(r: u8, g: u8, b: u8) -> Material {
+    Material {
+        rgb: [r, g, b],
+        glow: 0.0,
+    }
+}
+
+pub(super) const fn light(r: u8, g: u8, b: u8) -> Material {
+    Material {
+        rgb: [r, g, b],
+        glow: 0.85,
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Triangle([Vec3; 3], Material);
+
+#[derive(Default)]
+pub(super) struct Mesh(Vec<Triangle>);
+
+impl Mesh {
+    pub fn triangle(&mut self, a: Vec3, b: Vec3, c: Vec3, material: Material) {
+        self.0.push(Triangle([a, b, c], material));
+    }
+
+    pub fn quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3, material: Material) {
+        self.triangle(a, b, c, material);
+        self.triangle(a, c, d, material);
+    }
+
+    pub fn cuboid(&mut self, center: Vec3, size: Vec3, material: Material) {
+        let p = center - size * 0.5;
+        let q = center + size * 0.5;
+        let a = v(p.x, p.y, p.z);
+        let b = v(q.x, p.y, p.z);
+        let c = v(q.x, p.y, q.z);
+        let d = v(p.x, p.y, q.z);
+        let e = v(p.x, q.y, p.z);
+        let f = v(q.x, q.y, p.z);
+        let g = v(q.x, q.y, q.z);
+        let h = v(p.x, q.y, q.z);
+        for [a, b, c, d] in [
+            [a, b, c, d],
+            [e, h, g, f],
+            [a, e, f, b],
+            [b, f, g, c],
+            [c, g, h, d],
+            [d, h, e, a],
+        ] {
+            self.quad(a, b, c, d, material);
+        }
+    }
+
+    /// Stacks elliptical sections with separate radius in x and z. Varying the
+    /// centers tapers or bends a piece without losing its three-dimensional profile.
+    pub fn loft(&mut self, sections: &[(Vec3, f32, f32)], sides: usize, material: Material) {
+        let point = |(center, radius_x, radius_z): (Vec3, f32, f32), index: usize| {
+            let angle = (index as f32 + 0.5) * std::f32::consts::TAU / sides as f32;
+            let (sin, cos) = angle.sin_cos();
+            center + v(cos * radius_x, 0.0, sin * radius_z)
+        };
+        for pair in sections.windows(2) {
+            for i in 0..sides {
+                self.quad(
+                    point(pair[0], i),
+                    point(pair[1], i),
+                    point(pair[1], i + 1),
+                    point(pair[0], i + 1),
+                    material,
+                );
+            }
+        }
+        for section in [sections[0], sections[sections.len() - 1]] {
+            for i in 0..sides {
+                self.triangle(
+                    section.0,
+                    point(section, i),
+                    point(section, i + 1),
+                    material,
+                );
+            }
+        }
+    }
+
+    /// A rectangular detail extruded along its own axis, for strips and armor trims.
+    pub fn beam(&mut self, start: Vec3, end: Vec3, width: f32, thickness: f32, material: Material) {
+        let axis = (end - start).normalized();
+        let helper = if axis.y.abs() > 0.9 {
+            v(0.0, 0.0, 1.0)
+        } else {
+            v(0.0, 1.0, 0.0)
+        };
+        let side = axis.cross(helper).normalized() * (width / 2.0);
+        let face = side.cross(axis).normalized() * (thickness / 2.0);
+        let ends = |p| {
+            [
+                p + side + face,
+                p - side + face,
+                p - side - face,
+                p + side - face,
+            ]
+        };
+        let [a, b, c, d] = ends(start);
+        let [e, f, g, h] = ends(end);
+        for [a, b, c, d] in [
+            [a, b, c, d],
+            [e, h, g, f],
+            [a, e, f, b],
+            [b, f, g, c],
+            [c, g, h, d],
+            [d, h, e, a],
+        ] {
+            self.quad(a, b, c, d, material);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Pose {
+    position: Vec3,
+    sin: f32,
+    cos: f32,
+}
+
+impl Pose {
+    pub fn at(position: Vec3, yaw: f32) -> Self {
+        let (sin, cos) = yaw.sin_cos();
+        Self { position, sin, cos }
+    }
+
+    fn world(self, point: Vec3) -> Vec3 {
+        self.position
+            + v(
+                point.x * self.cos + point.z * self.sin,
+                point.y,
+                point.z * self.cos - point.x * self.sin,
+            )
+    }
+}
+
+pub(super) struct View {
+    eye: Vec3,
+    forward: Vec3,
+    right: Vec3,
+    up: Vec3,
+}
+
+impl View {
+    pub fn orbit(target: Vec3, yaw: f32, pitch: f32, distance: f32) -> Self {
+        let (sin_yaw, cos_yaw) = yaw.sin_cos();
+        let (sin_pitch, cos_pitch) = pitch.sin_cos();
+        let forward = v(sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch);
+        let right = v(cos_yaw, 0.0, -sin_yaw);
+        let up = forward.cross(right);
+        Self {
+            eye: target - forward * distance,
+            forward,
+            right,
+            up,
+        }
+    }
+
+    pub fn distance(&self, point: Vec3) -> f32 {
+        (point - self.eye).dot(self.forward)
+    }
+
+    fn local(&self, point: Vec3) -> Vec3 {
+        let relative = point - self.eye;
+        v(
+            relative.dot(self.right),
+            relative.dot(self.up),
+            relative.dot(self.forward),
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Pixel {
+    x: f32,
+    y: f32,
+    inv_z: f32,
+}
+
+const NEAR_PLANE: f32 = 0.16;
+const FOG: [u8; 3] = [31, 48, 56];
+
+pub(super) struct Rasterizer<'a> {
+    pixels: &'a mut [u8],
+    depth: &'a mut [f32],
+    width: usize,
+    height: usize,
+    view: View,
+}
+
+impl<'a> Rasterizer<'a> {
+    pub fn new(pixmap: &'a mut tiny_skia::Pixmap, depth: &'a mut [f32], view: View) -> Self {
+        let width = pixmap.width() as usize;
+        let height = pixmap.height() as usize;
+        let pixels = pixmap.data_mut();
+        depth.fill(0.0);
+        for (y, row) in pixels.chunks_exact_mut(width * 4).enumerate() {
+            let t = y as f32 / height as f32;
+            let rgba = [
+                (13.0 + 23.0 * t) as u8,
+                (24.0 + 31.0 * t) as u8,
+                (34.0 + 31.0 * t) as u8,
+                255,
+            ];
+            for pixel in row.chunks_exact_mut(4) {
+                pixel.copy_from_slice(&rgba);
+            }
+        }
+        Self {
+            pixels,
+            depth,
+            width,
+            height,
+            view,
+        }
+    }
+
+    pub fn distance(&self, point: Vec3) -> f32 {
+        self.view.distance(point)
+    }
+
+    pub fn render(&mut self, mesh: &Mesh, pose: Pose) {
+        for &Triangle(local, material) in &mesh.0 {
+            let [a, b, c] = local.map(|point| pose.world(point));
+            let mut normal = (b - a).cross(c - a).normalized();
+            if normal.dot(self.view.eye - a) < 0.0 {
+                normal = normal * -1.0;
+            }
+            let forward = [a, b, c].map(|point| self.view.local(point));
+            if forward.iter().all(|point| point.z < NEAR_PLANE) {
+                continue;
+            }
+
+            let distance = forward.iter().map(|point| point.z).sum::<f32>() / 3.0;
+            let diffuse = normal.dot(v(-0.34, 0.81, -0.48)).max(0.0);
+            let bounce = normal.dot(v(0.71, 0.35, 0.61)).max(0.0);
+            let intensity = (0.48 + 0.55 * diffuse + 0.21 * bounce).max(material.glow);
+            let fog = ((distance - 9.0) / 21.0).clamp(0.0, 0.78);
+            let rgb = std::array::from_fn(|i| {
+                let shade = (f32::from(material.rgb[i]) * intensity).min(255.0);
+                (shade + (f32::from(FOG[i]) - shade) * fog) as u8
+            });
+
+            let mut clipped = [Vec3::default(); 4];
+            let mut len = 0;
+            let mut previous = forward[2];
+            for point in forward {
+                if (point.z >= NEAR_PLANE) != (previous.z >= NEAR_PLANE) {
+                    let t = (NEAR_PLANE - previous.z) / (point.z - previous.z);
+                    let mut intersection = previous + (point - previous) * t;
+                    intersection.z = NEAR_PLANE;
+                    clipped[len] = intersection;
+                    len += 1;
+                }
+                if point.z >= NEAR_PLANE {
+                    clipped[len] = point;
+                    len += 1;
+                }
+                previous = point;
+            }
+
+            let a = self.project(clipped[0]);
+            for i in 2..len {
+                self.triangle(
+                    a,
+                    self.project(clipped[i - 1]),
+                    self.project(clipped[i]),
+                    rgb,
+                );
+            }
+        }
+    }
+
+    fn project(&self, point: Vec3) -> Pixel {
+        let inv_z = point.z.recip();
+        let scale = self.height as f32 * 0.94;
+        Pixel {
+            x: self.width as f32 * 0.5 + point.x * scale * inv_z,
+            y: self.height as f32 * 0.52 - point.y * scale * inv_z,
+            inv_z,
+        }
+    }
+
+    fn triangle(&mut self, mut a: Pixel, mut b: Pixel, c: Pixel, rgb: [u8; 3]) {
+        let mut area = edge(a, b, c.x, c.y);
+        if area.abs() < 0.001 {
+            return;
+        }
+        if area < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+            area = -area;
+        }
+        let x0 = a.x.min(b.x).min(c.x).floor().max(0.0) as usize;
+        let y0 = a.y.min(b.y).min(c.y).floor().max(0.0) as usize;
+        let x1 = (a.x.max(b.x).max(c.x).ceil() as usize).min(self.width);
+        let y1 = (a.y.max(b.y).max(c.y).ceil() as usize).min(self.height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let pairs = [(b, c), (c, a), (a, b)];
+        let dx = pairs.map(|(from, to)| from.y - to.y);
+        let dy = pairs.map(|(from, to)| to.x - from.x);
+        let inverse_area = area.recip();
+        let weights = [
+            a.inv_z * inverse_area,
+            b.inv_z * inverse_area,
+            c.inv_z * inverse_area,
+        ];
+        let depth_step = dot(dx, weights);
+        let slopes = dx.map(f32::recip);
+        let mut row = pairs.map(|(from, to)| edge(from, to, x0 as f32 + 0.5, y0 as f32 + 0.5));
+        let rgba = [rgb[0], rgb[1], rgb[2], 255];
+        for y in y0..y1 {
+            // The triangle's three half-planes bound one horizontal span.
+            let mut first = 0;
+            let mut last = (x1 - x0) as i32 - 1;
+            for i in 0..3 {
+                let boundary = -(row[i] + 0.001) * slopes[i];
+                if dx[i] > 0.0 {
+                    first = first.max(boundary.ceil() as i32);
+                } else if dx[i] < 0.0 {
+                    last = last.min(boundary.floor() as i32);
+                } else if row[i] < -0.001 {
+                    last = -1;
+                }
+            }
+            if first <= last {
+                let stride = y * self.width + x0;
+                let mut inv_z = dot(row, weights) + depth_step * first as f32;
+                for index in stride + first as usize..=stride + last as usize {
+                    if inv_z > self.depth[index] {
+                        self.depth[index] = inv_z;
+                        self.pixels[4 * index..4 * index + 4].copy_from_slice(&rgba);
+                    }
+                    inv_z += depth_step;
+                }
+            }
+            for i in 0..3 {
+                row[i] += dy[i];
+            }
+        }
+    }
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn edge(from: Pixel, to: Pixel, x: f32, y: f32) -> f32 {
+    (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x)
+}

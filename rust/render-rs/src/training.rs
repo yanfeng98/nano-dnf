@@ -1,0 +1,212 @@
+//! Rendering and camera state for the original 3D training room.
+
+mod figures;
+mod mesh;
+mod room;
+
+use crate::{Canvas, Rgba, TextAlign};
+use core_rs::constants::{ARENA_GROUND_Y, VIEW_LEFT, VIEW_WIDTH};
+use std::cell::RefCell;
+use std::sync::OnceLock;
+
+use mesh::{v, Mesh, Pose, Rasterizer, Vec3, View};
+
+const WORLD_SCALE: f32 = 1.0 / 75.0;
+
+thread_local! {
+    static DEPTH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+}
+use core_rs::types::State;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TrainingCamera {
+    pub yaw: f64,
+    pub pitch: f64,
+    pub distance: f64,
+}
+
+impl Default for TrainingCamera {
+    fn default() -> Self {
+        Self {
+            yaw: 0.58,
+            pitch: 0.54,
+            distance: 6.0,
+        }
+    }
+}
+
+impl TrainingCamera {
+    pub fn orbit(&mut self, yaw: f64, pitch: f64, distance: f64) {
+        self.yaw = (self.yaw + yaw).rem_euclid(std::f64::consts::TAU);
+        self.pitch = (self.pitch + pitch).clamp(0.14, 1.21);
+        self.distance = (self.distance + distance).clamp(2.65, 10.5);
+    }
+}
+
+const ENTRY_RECT: (f32, f32, f32, f32) = (642.0, 503.0, 171.0, 30.0);
+
+pub fn hit_test_training_entry(x: f32, y: f32) -> bool {
+    let (left, top, width, height) = ENTRY_RECT;
+    (left..left + width).contains(&x) && (top..top + height).contains(&y)
+}
+
+pub fn draw_training_entry(canvas: &mut Canvas<'_>, hovered: bool) {
+    let (x, y, w, h) = ENTRY_RECT;
+    let edge = if hovered {
+        Rgba::new(184, 245, 223, 255)
+    } else {
+        Rgba::new(92, 162, 146, 255)
+    };
+    canvas.fill_round_rect(x, y, w, h, 4.0, Rgba::new(17, 35, 38, 247));
+    canvas.stroke_round_rect(x, y, w, h, 4.0, edge, 1.0);
+    canvas.fill_text(
+        "3D 训练房   F5",
+        x + w / 2.0,
+        y + 20.0,
+        14.0,
+        edge,
+        TextAlign::Center,
+        None,
+    );
+}
+
+fn world(x: f64, y: f64, z: f64) -> Vec3 {
+    v(
+        x as f32 * WORLD_SCALE,
+        (ARENA_GROUND_Y - y) as f32 * WORLD_SCALE,
+        z as f32 * WORLD_SCALE,
+    )
+}
+
+pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, camera: TrainingCamera) {
+    let player = &state.player;
+    let player_position = world(player.x, player.y, player.z);
+    let target = player_position + v(0.0, 1.10, 0.0);
+    let view = View::orbit(
+        target,
+        camera.yaw as f32,
+        camera.pitch as f32,
+        camera.distance as f32,
+    );
+    let stride = if player.on_ground && player.vx.hypot(player.vz) > 1.0 {
+        (state.time as f32 * 12.0).sin()
+    } else {
+        0.0
+    };
+    let swing = (player.attack_timer as f32 * 8.0).sin().max(0.0);
+    let scout = figures::scout(stride, !player.on_ground, swing);
+    static GUARD: OnceLock<Mesh> = OnceLock::new();
+    static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
+    static PLAYER_SHADOW: OnceLock<Mesh> = OnceLock::new();
+    static ENEMY_SHADOW: OnceLock<Mesh> = OnceLock::new();
+
+    DEPTH.with_borrow_mut(|depth| {
+        depth.resize(
+            canvas.pixmap.width() as usize * canvas.pixmap.height() as usize,
+            0.0,
+        );
+        let mut raster = Rasterizer::new(canvas.pixmap, depth, view);
+        let hall = room::hall();
+        raster.render(&hall.floor, Pose::at(v(0.0, 0.0, 0.0), 0.0));
+        // The bases remain visible when the foreground pillars are omitted,
+        // keeping the free camera from hiding the player behind architecture.
+        let target_depth = raster.distance(target);
+        for position in hall.lantern_positions {
+            if raster.distance(position) > target_depth + 0.30 {
+                raster.render(&hall.lantern, Pose::at(position, 0.0));
+            }
+        }
+        for enemy in &state.enemies {
+            if enemy.gone || enemy.dead {
+                continue;
+            }
+            let heading = enemy.facing as f32 * std::f32::consts::FRAC_PI_2;
+            raster.render(
+                ENEMY_SHADOW.get_or_init(|| figures::shadow(0.60, 0.49)),
+                Pose::at(world(enemy.x, ARENA_GROUND_Y, enemy.z), heading),
+            );
+            let body = if enemy.hit_flash_timer > 0.0 {
+                GUARD_HIT.get_or_init(|| figures::guard(true))
+            } else {
+                GUARD.get_or_init(|| figures::guard(false))
+            };
+            raster.render(body, Pose::at(world(enemy.x, enemy.y, enemy.z), heading));
+        }
+        let heading = player.heading as f32;
+        raster.render(
+            PLAYER_SHADOW.get_or_init(|| figures::shadow(0.45, 0.39)),
+            Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
+        );
+        raster.render(&scout, Pose::at(player_position, heading));
+    });
+    draw_hud(canvas, state);
+}
+
+fn draw_hud(canvas: &mut Canvas<'_>, state: &State) {
+    let left = VIEW_LEFT as f32;
+    let right = (VIEW_LEFT + VIEW_WIDTH) as f32;
+    let middle = (left + right) * 0.5;
+    let paper = Rgba::new(222, 235, 232, 255);
+    let mint = Rgba::new(139, 226, 190, 255);
+    let ember = Rgba::new(243, 173, 99, 255);
+    let border = Rgba::new(109, 160, 153, 170);
+    let panel = Rgba::new(14, 28, 35, 231);
+
+    canvas.fill_round_rect(left + 20.0, 19.0, 196.0, 82.0, 7.0, panel);
+    canvas.stroke_round_rect(left + 20.0, 19.0, 196.0, 82.0, 7.0, border, 0.8);
+    canvas.fill_text(
+        "灰灯训练房",
+        left + 33.0,
+        47.0,
+        23.0,
+        paper,
+        TextAlign::Left,
+        None,
+    );
+    canvas.fill_text(
+        "巡灯人",
+        left + 33.0,
+        72.0,
+        13.0,
+        mint,
+        TextAlign::Left,
+        None,
+    );
+    let player_hp = (state.player.hp / state.player.max_hp).clamp(0.0, 1.0) as f32;
+    health_bar(canvas, left + 33.0, 83.0, 170.0, player_hp, mint);
+    canvas.fill_round_rect(right - 190.0, 19.0, 170.0, 59.0, 7.0, panel);
+    canvas.stroke_round_rect(right - 190.0, 19.0, 170.0, 59.0, 7.0, border, 0.8);
+    let enemy = state.enemies.iter().find(|enemy| !enemy.dead);
+    let (name, enemy_hp) = enemy.map_or(("训练完成", 0.0), |enemy| {
+        (
+            enemy.label.as_str(),
+            (enemy.hp / enemy.max_hp).clamp(0.0, 1.0) as f32,
+        )
+    });
+    canvas.fill_text(
+        name,
+        right - 177.0,
+        43.0,
+        14.0,
+        ember,
+        TextAlign::Left,
+        None,
+    );
+    health_bar(canvas, right - 177.0, 56.0, 144.0, enemy_hp, ember);
+
+    canvas.fill_round_rect(middle - 303.0, 504.0, 606.0, 26.0, 6.0, panel);
+    canvas.fill_text(
+        "WASD 移动   ·   空格 跳跃   ·   方向键 环绕   ·   Q / E 缩放   ·   Esc 返回",
+        middle,
+        522.0,
+        13.0,
+        paper,
+        TextAlign::Center,
+        None,
+    );
+}
+
+fn health_bar(canvas: &mut Canvas<'_>, x: f32, y: f32, width: f32, ratio: f32, tone: Rgba) {
+    canvas.fill_rect(x, y, width, 5.0, Rgba::new(66, 84, 88, 255));
+    canvas.fill_rect(x, y, width * ratio, 5.0, tone);
+}

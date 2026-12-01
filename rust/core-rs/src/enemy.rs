@@ -903,6 +903,12 @@ fn spin_hits_player(enemy: &Enemy, player: &Player, radius: f64) -> bool {
 }
 
 fn choose_enemy_action(state: &mut State, enemy_idx: usize) {
+    if state.enemies[enemy_idx].behavior == "training" {
+        // The training enemy holds its facing so the player can practice reaching its back.
+        state.enemies[enemy_idx].vx = 0.0;
+        state.enemies[enemy_idx].vz = 0.0;
+        return;
+    }
     let delta = state.player.x - state.enemies[enemy_idx].x;
     let gap = body_gap(
         state.enemies[enemy_idx].x,

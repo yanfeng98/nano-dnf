@@ -8,6 +8,7 @@ pub mod player;
 pub mod pvf_truth;
 pub mod tables;
 pub mod town;
+pub mod training;
 pub mod types;
 
 pub use constants::*;
@@ -227,6 +228,7 @@ pub fn create_player(x: f64) -> Player {
         walk_depth: PLAYER_WALK_DEPTH,
         height: PLAYER_HEIGHT,
         facing: 1,
+        heading: std::f64::consts::FRAC_PI_2,
         on_ground: true,
         hp: PLAYER_MAX_HP,
         max_hp: PLAYER_MAX_HP,
@@ -357,16 +359,26 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         }
     }
 
-    let mut state = State {
+    let mut state = fresh_state(seed, stage_id, options.difficulty, player);
+    state.dungeon = dungeon;
+    state.cell = cell;
+    state.reference_profile = reference_profile;
+    begin_room(&mut state, None);
+    state.transition = TRANSITION_DUR;
+    state
+}
+
+fn fresh_state(seed: u32, stage_id: String, difficulty: StageDifficulty, player: Player) -> State {
+    State {
         seed,
         stage_id,
-        difficulty: options.difficulty,
+        difficulty,
         rng_state: seed,
         time: 0.0,
         hit_stop: 0.0,
         skill_buffer: None,
-        dungeon,
-        cell,
+        dungeon: None,
+        cell: 0,
         entry_door: None,
         room: None,
         band_back_y: BAND_DEFAULT_BACK_Y,
@@ -410,12 +422,9 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
         victory_delay: None,
         defeat: false,
         xp_gauge_flash_until: 0.0,
-        reference_profile,
+        reference_profile: None,
         clear_experience: false,
-    };
-    begin_room(&mut state, None);
-    state.transition = TRANSITION_DUR;
-    state
+    }
 }
 
 /// Trigger a purely visual camera screen-shake impulse without modifying

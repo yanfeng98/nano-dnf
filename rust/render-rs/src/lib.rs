@@ -8,6 +8,7 @@ pub mod region_select;
 pub mod results;
 pub mod sprites;
 pub mod tables;
+pub mod training;
 pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
@@ -199,6 +200,10 @@ pub enum SceneContent<'a> {
         test_mode: bool,
         abyss: bool,
     },
+    Training {
+        state: &'a State,
+        camera: training::TrainingCamera,
+    },
     Dungeon {
         state: &'a State,
         paused: bool,
@@ -316,7 +321,12 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
                 .hover_view
                 .is_some_and(|(ax, ay)| hud::hit_test_title_test_mode(ax, ay));
             hud::draw_title_test_mode_toggle(c, *test_mode, test_hover);
+            let training_hover = ov
+                .hover_view
+                .is_some_and(|(ax, ay)| training::hit_test_training_entry(ax, ay));
+            training::draw_training_entry(c, training_hover);
         }
+        SceneContent::Training { state, camera } => training::draw_training(c, state, *camera),
         SceneContent::Dungeon {
             state,
             paused,

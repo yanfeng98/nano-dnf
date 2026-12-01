@@ -20,7 +20,7 @@ pub struct FloorRect {
     pub z_max: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Input {
     pub left: bool,
     pub right: bool,
@@ -33,6 +33,8 @@ pub struct Input {
     pub tap_left: u8,
     /// Non-repeat key-down edge count captured between ticks for ArrowRight (prevents dropped fast taps).
     pub tap_right: u8,
+    /// 3D movement in world x/depth coordinates. None uses the classic directional buttons.
+    pub ground_move: Option<[f64; 2]>,
 }
 
 impl Input {
@@ -75,6 +77,8 @@ pub struct Player {
     pub walk_depth: f64,
     pub height: f64,
     pub facing: i32,
+    /// 3D facing in radians, clockwise from positive depth toward positive x.
+    pub heading: f64,
     pub on_ground: bool,
     pub hp: f64,
     pub max_hp: f64,
