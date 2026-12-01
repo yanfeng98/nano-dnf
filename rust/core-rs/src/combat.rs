@@ -820,7 +820,12 @@ pub fn damage_enemy(
             return 0;
         }
     }
-    let applied = ((amount + 0.5).floor().max(0.0)) as u32;
+    let cursed_scale = if slayer_swing && state.player.curse_timer > 0.0 {
+        0.85
+    } else {
+        1.0
+    };
+    let applied = ((amount * cursed_scale + 0.5).floor().max(0.0)) as u32;
     state.enemies[enemy_idx].hp -= f64::from(applied);
 
     if slayer_swing && applied > 0 && opts.hit_stop > 0.0 {
@@ -1005,6 +1010,9 @@ pub fn damage_enemy(
         state.enemies[enemy_idx].attack_timer = 0.0;
         state.enemies[enemy_idx].super_armor = false;
         let eid = state.enemies[enemy_idx].id;
+        if state.player.grabber_id == Some(eid) {
+            release_player_grab(state);
+        }
         state
             .effects
             .retain(|ef| ef.kind != "telegraph" || ef.enemy_id != eid);
@@ -1222,6 +1230,19 @@ pub fn run_cleared(state: &State) -> bool {
         && state.enemies.iter().any(|e| e.dead && is_boss_enemy(e))
 }
 
+pub(crate) fn kill_player(state: &mut State) {
+    state.player.hp = 0.0;
+    state.player.dead = true;
+    state.defeat = true;
+    state.player.curse_timer = 0.0;
+    state.player.poison_timer = 0.0;
+    state.player.poison_tick_timer = 0.0;
+    state.player.poison_swamp_check_timer = 0.0;
+    state.player.poison_swamp_attempts = 0;
+    release_player_grab(state);
+    crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+}
+
 pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
     if state.player.dead || run_cleared(state) {
         return 0.0;
@@ -1229,10 +1250,7 @@ pub fn spend_player_hp(state: &mut State, amount: f64) -> f64 {
     let spent = amount.max(0.0);
     state.player.hp -= spent;
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.defeat = true;
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     spent
 }
@@ -1348,10 +1366,7 @@ pub fn damage_player(state: &mut State, amount: f64, source_x: f64) -> u32 {
     }
 
     if state.player.hp <= 0.0 {
-        state.player.hp = 0.0;
-        state.player.dead = true;
-        state.defeat = true;
-        crate::push_sound(state, "playerDie", state.player.x, state.player.z);
+        kill_player(state);
     }
     applied
 }
@@ -1459,6 +1474,10 @@ pub fn resurrect_player(state: &mut State) -> bool {
     state.player.mp = state.player.max_mp;
     state.player.invuln = state.player.invuln.max(RESURRECT_INVULN_SEC);
     state.player.hurt_timer = 0.0;
+    state.player.poison_timer = 0.0;
+    state.player.poison_tick_timer = 0.0;
+    state.player.curse_timer = 0.0;
+    release_player_grab(state);
     state.player.vx = 0.0;
     state.player.vy = 0.0;
     state.player.vz = 0.0;
@@ -1596,6 +1615,115 @@ fn hit_pillar(
     }
 }
 
+pub const POISON_DURATION_SEC: f64 = 6.0;
+pub const POISON_TICK_INTERVAL_SEC: f64 = 0.8;
+pub const POISON_TICK_DAMAGE: f64 = 12.0;
+pub const POISON_SWAMP_SLOW_MULT: f64 = 0.62;
+pub const POISON_SWAMP_CHECK_INTERVAL_SEC: f64 = 0.35;
+pub const POISON_SWAMP_PROC_CHANCE: f64 = 0.65;
+pub const PENRIL_BITE_DURATION_SEC: f64 = 1.2;
+pub const PENRIL_BITE_TICK_INTERVAL_SEC: f64 = 0.30;
+pub const PENRIL_BITE_TICK_DAMAGE: f64 = 8.0;
+pub const PENRIL_BITE_MASH_SPEEDUP: f64 = 2.8;
+
+/// Release any active boss bite grab pinning the player.
+pub fn release_player_grab(state: &mut State) {
+    state.player.grabbed_timer = 0.0;
+    state.player.grabber_id = None;
+    state.player.grab_tick_timer = 0.0;
+}
+
+/// Deal one dark-attribute bite tick to a grabbed player (no knockback/invuln so multi-hit lands).
+pub fn apply_bite_tick_damage(state: &mut State, amount: f64) -> u32 {
+    if state.player.dead || run_cleared(state) {
+        return 0;
+    }
+    let def = state.player.equip_defense.max(0.0);
+    let mitigated = if def > 0.0 {
+        (amount * (100.0 / (100.0 + def))).max(1.0)
+    } else {
+        amount
+    };
+    let applied = mitigated.round().max(1.0) as u32;
+    state.player.hp = (state.player.hp - f64::from(applied)).max(0.0);
+    state.stats.damage_taken += applied;
+    state.stats.hits_taken += 1;
+    let px = state.player.x;
+    let py = state.player.y;
+    let pz = state.player.z;
+    let ph = state.player.height;
+    push_styled_damage_effect(
+        state,
+        px,
+        py - ph - 6.0,
+        pz,
+        i64::from(applied),
+        false,
+        true,
+    );
+    crate::push_sound(state, "playerHurt", px, pz);
+    crate::trigger_screen_shake(state, 2.5, 0.08);
+    if state.player.hp <= 0.0 {
+        kill_player(state);
+    }
+    applied
+}
+
+/// Apply or refresh the player's `poison` status for `duration` seconds.
+/// Reusable by both ground poison swamps and poison-inflicting monsters (e.g. Penril).
+pub fn apply_poison(state: &mut State, duration: f64) {
+    if state.player.dead || duration <= 0.0 || run_cleared(state) {
+        return;
+    }
+    let was_poisoned = state.player.poison_timer > 0.0;
+    state.player.poison_timer = state.player.poison_timer.max(duration);
+    if !was_poisoned {
+        state.player.poison_tick_timer = POISON_TICK_INTERVAL_SEC;
+        crate::push_log(state, "角色进入[中毒]状态！持续受到毒素伤害", "gold");
+    }
+}
+
+/// Deal one periodic poison tick to the player without knockback/invuln; can kill the player.
+pub fn apply_poison_tick_damage(state: &mut State, amount: f64) -> u32 {
+    if state.player.dead || run_cleared(state) {
+        return 0;
+    }
+    let applied = amount.round().max(1.0) as u32;
+    state.player.hp = (state.player.hp - f64::from(applied)).max(0.0);
+    state.stats.damage_taken += applied;
+    let px = state.player.x;
+    let py = state.player.y;
+    let pz = state.player.z;
+    let ph = state.player.height;
+    push_styled_damage_effect(
+        state,
+        px,
+        py - ph - 6.0,
+        pz,
+        i64::from(applied),
+        false,
+        true,
+    );
+    if state.player.hp <= 0.0 {
+        kill_player(state);
+    }
+    applied
+}
+
+pub const CURSE_DURATION: f64 = 5.0;
+
+pub fn try_curse_player(state: &mut State, chance: f64) {
+    if state.player.dead || chance <= 0.0 {
+        return;
+    }
+    if crate::next_random(state) < chance {
+        let was_cursed = state.player.curse_timer > 0.0;
+        state.player.curse_timer = CURSE_DURATION;
+        if !was_cursed {
+            crate::push_log(state, "角色进入[诅咒]状态！攻击力降低15%", "purple");
+        }
+    }
+}
 pub fn try_freeze_player(state: &mut State) {
     if state.player.dead || state.player.freeze_timer > 0.0 {
         return;

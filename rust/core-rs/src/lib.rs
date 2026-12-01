@@ -288,6 +288,13 @@ pub fn create_player(x: f64) -> Player {
         freeze_timer: 0.0,
         stun_timer: 0.0,
         curse_timer: 0.0,
+        poison_timer: 0.0,
+        poison_tick_timer: 0.0,
+        poison_swamp_check_timer: 0.0,
+        poison_swamp_attempts: 0,
+        grabbed_timer: 0.0,
+        grabber_id: None,
+        grab_tick_timer: 0.0,
         dead: false,
         name: None,
     }
@@ -319,6 +326,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
             "mirkwood" => Some((3, 1776, 2098, 1760, 528, 88)),
             "mirkwooddeep" => Some((6, 1103, 7726, 4680, 1404, 234)),
             "sunderland" => Some((9, 2400, 12800, 6200, 1860, 310)),
+            "sunderlandpoison" => Some((11, 3200, 18500, 7400, 2220, 370)),
             _ => None,
         } {
             player.name = Some("阿努纳奇".to_string());
@@ -333,7 +341,7 @@ pub fn create_state(options: &CreateStateOptions<'_>) -> State {
                     player.skill_ranks.insert("upSlash".to_string(), 1);
                     player.skill_ranks.insert("normalWave".to_string(), 1);
                 }
-                "sunderland" => {
+                "sunderland" | "sunderlandpoison" => {
                     player.skill_ranks.insert("upSlash".to_string(), 3);
                     player.skill_ranks.insert("ghostSlash".to_string(), 2);
                     player.skill_ranks.insert("normalWave".to_string(), 1);
@@ -1182,6 +1190,133 @@ mod tests {
     }
 
     #[test]
+    fn test_sunderlandpoison_4x3_spiral_layout_and_boss_clear() {
+        let state = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let dun = state
+            .dungeon
+            .as_ref()
+            .expect("sunderlandpoison must build a 4x3 dungeon");
+        assert_eq!(dun.cols, 4);
+        assert_eq!(dun.rows, 3);
+        assert_eq!(
+            dun.cells.len(),
+            10,
+            "sunderlandpoison must have 10 rooms (4x3 with (0,1) and (0,2) empty)"
+        );
+
+        let cell_at =
+            |col: usize, row: usize| dun.cells.iter().position(|c| c.col == col && c.row == row);
+        assert!(cell_at(0, 1).is_none(), "(0,1) must be empty");
+        assert!(cell_at(0, 2).is_none(), "(0,2) must be empty");
+
+        let entry_idx = cell_at(0, 0).expect("(0,0) entry");
+        let boss_idx = cell_at(2, 0).expect("(2,0) boss");
+        assert_eq!(dun.entry, entry_idx);
+        assert_eq!(dun.boss, boss_idx);
+
+        // Verify main spiral exits & that (1,0) does NOT connect East to (2,0) Boss
+        let c00 = &dun.cells[entry_idx];
+        assert_eq!(crate::dungeon::door_neighbour(dun, c00, "E"), cell_at(1, 0));
+
+        let c10 = &dun.cells[cell_at(1, 0).expect("(1,0)")];
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, c10, "W"),
+            Some(entry_idx)
+        );
+        assert_eq!(crate::dungeon::door_neighbour(dun, c10, "S"), cell_at(1, 1));
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, c10, "E"),
+            None,
+            "(1,0) must NOT connect East to (2,0) Boss"
+        );
+
+        let cboss = &dun.cells[boss_idx];
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, cboss, "E"),
+            cell_at(3, 0)
+        );
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "W"), None);
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "N"), None);
+        assert_eq!(crate::dungeon::door_neighbour(dun, cboss, "S"), None);
+
+        // Verify off-route row-2 rooms exist and connect
+        let c12 = cell_at(1, 2).expect("(1,2)");
+        let c22 = cell_at(2, 2).expect("(2,2)");
+        let c32 = cell_at(3, 2).expect("(3,2)");
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c12], "E"),
+            Some(c22)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c22], "E"),
+            Some(c32)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c12], "N"),
+            cell_at(1, 1)
+        );
+        assert_eq!(
+            crate::dungeon::door_neighbour(dun, &dun.cells[c32], "N"),
+            cell_at(3, 1)
+        );
+
+        // Every room spawns enemies and PVF-sourced props
+        for (idx, cell) in dun.cells.iter().enumerate() {
+            let rs = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                difficulty: StageDifficulty::Normal,
+                cell: Some(idx),
+                ..Default::default()
+            });
+            assert!(
+                !rs.enemies.is_empty(),
+                "sunderlandpoison room ({},{}) must spawn enemies",
+                cell.col,
+                cell.row
+            );
+            assert!(
+                !rs.props.is_empty(),
+                "sunderlandpoison room ({},{}) must have PVF props",
+                cell.col,
+                cell.row
+            );
+        }
+
+        // Clearing boss room (2,0) triggers victory
+        let mut s_boss = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(boss_idx),
+            ..Default::default()
+        });
+        for i in 0..s_boss.enemies.len() {
+            let lethal = s_boss.enemies[i].max_hp + 999.0;
+            crate::combat::damage_enemy(
+                &mut s_boss,
+                i,
+                lethal,
+                0.0,
+                0.0,
+                &crate::combat::DamageEnemyOptions::default(),
+            );
+        }
+        for _ in 0..320 {
+            step(&mut s_boss, &Input::default(), None);
+            if s_boss.victory {
+                break;
+            }
+        }
+        assert!(
+            s_boss.victory,
+            "clearing sunderlandpoison boss room (2,0) must trigger victory"
+        );
+    }
+
+    #[test]
     fn test_backstep_cancels_attack_and_supports_down_jump() {
         let mut s = create_state(&CreateStateOptions::default());
         s.enemies.clear();
@@ -1583,5 +1718,827 @@ mod tests {
             s.player.dashing,
             "tap-1 buffered during attack recovery must allow tap-2 to dash"
         );
+    }
+
+    #[test]
+    fn test_poison_swamp_slows_and_poisons_player_only_and_never_blocks() {
+        // Load room 5 (毒猫领地, cell matching n808) in sunderlandpoison which has PVF poison swamps & poison grass
+        let s_init = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let dun = s_init.dungeon.clone().expect("sunderlandpoison dungeon");
+        let swamp_cell = dun
+            .cells
+            .iter()
+            .position(|c| c.col == 3 && c.row == 0)
+            .expect("room (3,0)");
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            cell: Some(swamp_cell),
+            ..Default::default()
+        });
+
+        let swamp = s
+            .props
+            .iter()
+            .find(|p| {
+                matches!(
+                    p.piece.as_str(),
+                    "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall"
+                )
+            })
+            .cloned()
+            .expect("sunderlandpoison room (3,0) must have PVF poisonSwamp* prop");
+        assert!(
+            s.props.iter().any(|p| p.piece == "poisonGrass"),
+            "sunderlandpoison room (3,0) must have PVF poisonGrass decal"
+        );
+
+        // Neither poisonSwamp* nor poisonGrass is ever a solid blocking prop
+        assert!(
+            crate::dungeon::prop_box(&swamp.piece, swamp.scale).is_none(),
+            "poison swamp must never block walking"
+        );
+        assert!(
+            crate::dungeon::prop_box("poisonGrass", Some([0.7132, 0.7132])).is_none(),
+            "poisonGrass must never block walking"
+        );
+
+        // Measure normal walking speed on dry ground (no enemies)
+        s.enemies.clear();
+        let dry_x = 120.0;
+        let dry_z = 40.0;
+        s.props.retain(|p| {
+            !matches!(
+                p.piece.as_str(),
+                "poisonSwampLarge" | "poisonSwampMedium" | "poisonSwampSmall"
+            )
+        });
+        s.player.x = dry_x;
+        s.player.z = dry_z;
+        let walk_right = Input {
+            right: true,
+            ..Default::default()
+        };
+        step(&mut s, &walk_right, Some(DT));
+        let dry_vx = s.player.vx;
+        assert!(dry_vx > 100.0, "player should walk normally on dry ground");
+        assert_eq!(s.player.poison_timer, 0.0);
+
+        // Now place the poison swamp directly under the player and walk through it
+        let mut placed_swamp = swamp.clone();
+        placed_swamp.x = 300.0;
+        placed_swamp.z = 120.0;
+        s.props.push(placed_swamp);
+        s.player.x = 290.0;
+        s.player.z = 120.0;
+        s.player.on_ground = true;
+        step(&mut s, &walk_right, Some(DT));
+        let swamp_vx = s.player.vx;
+        assert!(
+            swamp_vx < dry_vx * 0.75 && swamp_vx > dry_vx * 0.45,
+            "poison swamp must noticeably slow player (~0.62x): dry_vx={dry_vx}, swamp_vx={swamp_vx}"
+        );
+        assert!(
+            s.player.x > 290.0,
+            "poison swamp must slow player without blocking movement"
+        );
+        // Stepping in for a single 1/60s frame is interval-gated (not an unconditional every-frame proc)
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "poison swamp must be interval-gated rather than proccing unconditionally on frame 1"
+        );
+        // Standing grounded in the swamp reliably inflicts ~6.0s poison within ~0.75s (<= 2 checks)
+        s.player.x = 300.0;
+        s.player.z = 120.0;
+        for _ in 0..45 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert!(
+            s.player.poison_timer >= 5.2,
+            "standing in poison swamp must reliably apply ~6.0s poison within 0.75s, got {}",
+            s.player.poison_timer
+        );
+
+        // Monsters standing inside the exact same poison swamp take zero damage and are unaffected
+        if let Some(ref mut room) = s.room {
+            room.cleared = false;
+        }
+        let enemy = crate::enemy::create_enemy(&mut s, "goblinBlue", 300.0, 120.0, None, None);
+        let initial_hp = enemy.hp;
+        s.enemies.push(enemy);
+        s.player.x = 520.0; // keep player away from both enemy and room doorways
+        s.player.z = 20.0;
+        for _ in 0..90 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.enemies[0].hp, initial_hp,
+            "monsters standing in poison swamp must take no poison damage"
+        );
+    }
+
+    #[test]
+    fn test_poison_status_ticks_refreshes_kills_and_resets_cleanly() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        s.enemies.clear();
+        s.props.clear();
+        s.player.x = 300.0;
+        s.player.z = 120.0;
+        s.player.hp = 500.0;
+        s.player.max_hp = 500.0;
+
+        // Apply 6.0s poison via the reusable helper
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!((s.player.poison_timer - 6.0).abs() < 1e-6);
+
+        // Step 0.5s: should not have ticked yet (tick interval is 0.8s)
+        for _ in 0..30 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(s.player.hp, 500.0, "poison must not tick before 0.8s");
+
+        // Step another 0.4s (total 0.9s): exactly 1 tick (~12 dmg)
+        for _ in 0..24 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        let hp_after_1 = s.player.hp;
+        assert!(
+            (486.0..=490.0).contains(&hp_after_1),
+            "expected 1 poison tick (10-14 dmg) after 0.9s, got hp={hp_after_1}"
+        );
+
+        // Refresh poison mid-duration (e.g. after ~2.0s elapsed) -> timer resets back to 6.0s
+        for _ in 0..66 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert!(s.player.poison_timer < 4.5 && s.player.poison_timer > 3.5);
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!(
+            (s.player.poison_timer - 6.0).abs() < 1e-6,
+            "re-applying poison must refresh duration to 6.0s"
+        );
+
+        // Let the refreshed 6.0s poison expire completely -> timer returns to 0.0 and stops damaging
+        for _ in 0..370 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(s.player.poison_timer, 0.0, "poison must expire after 6.0s");
+        let hp_after_expire = s.player.hp;
+        for _ in 0..60 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.player.hp, hp_after_expire,
+            "expired poison must deal no further damage"
+        );
+
+        // Poison CAN kill the player when HP reaches 0 and clears poison on death
+        s.player.hp = 10.0;
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        for _ in 0..60 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert!(s.player.dead, "poison tick reaching 0 HP must kill player");
+        assert!(s.defeat, "poison death must trigger normal defeat state");
+        assert_eq!(s.player.hp, 0.0);
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "poison_timer must clear cleanly on death"
+        );
+
+        // Resurrect also guarantees clean poison state
+        s.player.poison_timer = 3.0;
+        assert!(crate::combat::resurrect_player(&mut s));
+        assert_eq!(s.player.poison_timer, 0.0);
+        assert_eq!(s.player.poison_tick_timer, 0.0);
+
+        // Town return clears poison cleanly
+        crate::combat::apply_poison(&mut s, crate::combat::POISON_DURATION_SEC);
+        assert!(s.player.poison_timer > 0.0);
+        s.player.reset_for_town_return();
+        assert_eq!(s.player.poison_timer, 0.0);
+        assert_eq!(s.player.poison_tick_timer, 0.0);
+    }
+
+    #[test]
+    fn test_sunderlandpoison_lugaru_roster_and_room3_champion() {
+        // 1. Lugaru family definitions exist in ENEMY_TYPES with beast race & agile charger behavior
+        for (kind, expected_label, expect_champ) in [
+            ("sirogaru", "萤光猫妖", false),
+            ("kurogaru", "暗咒猫妖", false),
+            ("kurogaruChampion", "诅咒之暗咒猫妖", true),
+            ("lugaru", "猫妖", false),
+        ] {
+            let spec = TABLES
+                .enemy_types
+                .get(kind)
+                .unwrap_or_else(|| panic!("missing ENEMY_TYPES entry `{kind}`"));
+            assert_eq!(spec.label, expected_label, "{kind} label mismatch");
+            assert_eq!(spec.race, "野兽", "{kind} must be 野兽 race");
+            assert_eq!(
+                spec.behavior, "charger",
+                "{kind} must use agile Lugaru charger leap-claw behavior"
+            );
+            assert_eq!(
+                spec.champion.is_some(),
+                expect_champ,
+                "{kind} champion flag mismatch"
+            );
+        }
+
+        // 2. Room 3 ((2,1)) spawns green-named champion `kurogaruChampion` (Lv.9)
+        let s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        let stage = TABLES.stages.get("sunderlandpoison").expect("stage exists");
+        assert_eq!(stage.rooms.len(), 10);
+        // Main-route rooms 0..7 + off-route rooms 7..10 rosters
+        assert!(stage.rooms[0]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "goblinBlue"));
+        assert!(stage.rooms[0]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "throwerElite"));
+        assert!(stage.rooms[2].enemies.iter().any(|e| e.kind == "sirogaru"));
+        assert!(stage.rooms[3]
+            .enemies
+            .iter()
+            .any(|e| e.kind == "kurogaruChampion" && e.level == Some(9)));
+        assert!(stage.rooms[4].enemies.iter().any(|e| e.kind == "kurogaru"));
+        assert!(stage.rooms[5].enemies.iter().any(|e| e.kind == "kurogaru"));
+        assert!(stage.rooms[7].enemies.iter().any(|e| e.kind == "lugaru"));
+
+        // Enter room 3 cell (2,1) and verify live champion spawn
+        let cell_2_1 = s
+            .dungeon
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .position(|c| c.col == 2 && c.row == 1)
+            .expect("cell (2,1) exists");
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(cell_2_1),
+            ..Default::default()
+        });
+        let champ = s
+            .enemies
+            .iter()
+            .find(|e| e.kind == "kurogaruChampion")
+            .expect("Room 3 (2,1) must spawn kurogaruChampion");
+        assert_eq!(champ.label, "诅咒之暗咒猫妖");
+        assert_eq!(champ.level, 9);
+        assert!(champ.champion.is_some());
+
+        // 3. Agile Lugaru AI initiates leap-charge when aligned in range
+        s.intro_t = None;
+        let champ_idx = s
+            .enemies
+            .iter()
+            .position(|e| e.kind == "kurogaruChampion")
+            .unwrap();
+        s.enemies[champ_idx].x = s.player.x + 80.0;
+        s.enemies[champ_idx].z = s.player.z;
+        s.enemies[champ_idx].attack_cooldown = 0.0;
+        let mut saw_charge = false;
+        for _ in 0..45 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.enemies[champ_idx].attack_timer > 0.0
+                && s.enemies[champ_idx].attack_kind == "charge"
+            {
+                saw_charge = true;
+                break;
+            }
+        }
+        assert!(
+            saw_charge,
+            "kurogaruChampion must initiate agile leap-charge attack when aligned with player"
+        );
+    }
+
+    #[test]
+    fn test_curse_status_infliction_damage_penalty_refresh_expiry_and_death_reset() {
+        // 1. Outgoing attack damage is reduced by 15% while cursed and restores when curse expires
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        s.intro_t = None;
+        s.enemies.clear();
+        let px = s.player.x;
+        let pz = s.player.z;
+        let target = enemy::create_enemy(&mut s, "goblinBlue", 420.0, pz, Some(8), None);
+        s.enemies.push(target);
+        s.enemies[0].hp = 1000.0;
+        s.enemies[0].max_hp = 1000.0;
+        s.enemies[0].evasion = 0.0;
+
+        let normal_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(normal_dealt, 100, "uncursed attack deals full 100 damage");
+
+        s.player.curse_timer = 5.0;
+        let cursed_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            cursed_dealt, 85,
+            "cursed attack must deal 15% less damage (85 instead of 100)"
+        );
+
+        // Step 5.1s -> curse_timer expires to 0.0 and damage restores to 100
+        s.enemies[0].x = 900.0; // keep enemy away while timer decays
+        for _ in 0..310 {
+            step(&mut s, &Input::default(), Some(DT));
+        }
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "curse_timer must decay to 0.0 after 5.0s"
+        );
+        let recovered_dealt = combat::damage_enemy(
+            &mut s,
+            0,
+            100.0,
+            0.0,
+            px,
+            &combat::DamageEnemyOptions::default(),
+        );
+        assert_eq!(
+            recovered_dealt, 100,
+            "outgoing damage must recover to 100 after curse expires"
+        );
+
+        // 2. kurogaru & kurogaruChampion hits inflict 5.0s curse deterministically and refresh it
+        let mut inflicted_kurogaru = false;
+        let mut inflicted_champ = false;
+        for kind in ["kurogaru", "kurogaruChampion"] {
+            for seed in 1u32..40 {
+                let mut cs = create_state(&CreateStateOptions {
+                    stage: Some("sunderlandpoison"),
+                    seed: Some(seed),
+                    ..Default::default()
+                });
+                cs.intro_t = None;
+                cs.enemies.clear();
+                let cpx = cs.player.x;
+                let cpz = cs.player.z;
+                let mut e = enemy::create_enemy(&mut cs, kind, cpx + 18.0, cpz, Some(9), None);
+                e.attack_cooldown = 0.0;
+                e.facing = -1;
+                cs.enemies.push(e);
+                cs.player.hp = 999.0;
+                cs.player.max_hp = 999.0;
+                for _ in 0..50 {
+                    step(&mut cs, &Input::default(), Some(DT));
+                    if cs.player.curse_timer >= 4.9 {
+                        if kind == "kurogaru" {
+                            inflicted_kurogaru = true;
+                        } else {
+                            inflicted_champ = true;
+                        }
+                        break;
+                    }
+                }
+                if (kind == "kurogaru" && inflicted_kurogaru)
+                    || (kind == "kurogaruChampion" && inflicted_champ)
+                {
+                    break;
+                }
+            }
+        }
+        assert!(
+            inflicted_kurogaru,
+            "kurogaru hits must probabilistically inflict ~5.0s curse"
+        );
+        assert!(
+            inflicted_champ,
+            "kurogaruChampion hits must probabilistically inflict ~5.0s curse"
+        );
+
+        // 3. Re-application refreshes curse_timer to 5.0s and death clears it to 0.0
+        s.player.curse_timer = 1.2;
+        combat::try_curse_player(&mut s, 1.0);
+        assert!(
+            (s.player.curse_timer - 5.0).abs() < 1e-6,
+            "re-applying curse must refresh curse_timer to 5.0s (got {})",
+            s.player.curse_timer
+        );
+        s.player.hp = 5.0;
+        s.player.invuln = 0.0;
+        let death_src_x = s.player.x + 20.0;
+        combat::damage_player(&mut s, 50.0, death_src_x);
+        assert!(s.player.dead);
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "player death must clear curse_timer to 0.0"
+        );
+    }
+
+    #[test]
+    fn sunderlandpoison_boss_room_spawns_penril_boss_guards_and_props() {
+        let s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(2), // (2,0) boss cell in 4x3 grid
+            ..Default::default()
+        });
+        assert_eq!(s.cell, s.dungeon.as_ref().expect("dungeon").boss);
+
+        let boss = s
+            .enemies
+            .iter()
+            .find(|e| e.kind == "penrilBoss")
+            .expect("Room 6 (2,0) must spawn penrilBoss");
+        assert_eq!(boss.label, "领主 - 毒猫王");
+        assert_eq!(boss.race, "野兽");
+        assert_eq!(boss.level, 11);
+        assert_eq!(boss.behavior, "boss");
+        assert!(boss.death_style.is_none());
+
+        assert!(
+            s.enemies.iter().any(|e| e.kind == "sirogaru"),
+            "Boss room must include sirogaru guards"
+        );
+        assert!(
+            s.enemies.iter().any(|e| e.kind == "frostGoblin"),
+            "Boss room must include frostGoblin guards"
+        );
+        assert!(
+            s.props.iter().any(|p| p.piece == "appleTree"),
+            "Boss room must include appleTree prop"
+        );
+        assert!(
+            s.props.iter().any(|p| p.piece == "poisonGrass"),
+            "Boss room must include poisonGrass decals"
+        );
+    }
+
+    #[test]
+    fn penril_boss_executes_melee_claw_and_short_and_long_leaps_with_poison() {
+        let make_arena = |gap_x: f64, bite_cd: f64, jump_cd: f64| -> State {
+            let mut s = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(20260915),
+                ..Default::default()
+            });
+            s.enemies.clear();
+            s.props.clear();
+            s.player.x = 260.0;
+            s.player.z = 220.0;
+            s.player.hp = 999.0;
+            s.player.max_hp = 999.0;
+            let mut penril =
+                enemy::create_enemy(&mut s, "penrilBoss", 260.0 + gap_x, 220.0, Some(11), None);
+            penril.x = 260.0 + gap_x;
+            penril.z = 220.0;
+            penril.facing = -1;
+            penril.attack_cooldown = 0.0;
+            penril.bite_cooldown = bite_cd;
+            penril.jump_cooldown = jump_cd;
+            s.enemies.push(penril);
+            s
+        };
+
+        // 1. Melee poison claw (`penril_claw`)
+        let mut s_claw = make_arena(70.0, 9.0, 9.0);
+        let mut saw_claw = false;
+        let hp0 = s_claw.player.hp;
+        for _ in 0..80 {
+            step(&mut s_claw, &Input::default(), Some(DT));
+            if s_claw.enemies[0].attack_kind == "penril_claw"
+                && s_claw.enemies[0].attack_timer > 0.0
+            {
+                saw_claw = true;
+            }
+            if s_claw.player.poison_timer > 0.0 {
+                break;
+            }
+        }
+        assert!(
+            saw_claw,
+            "penrilBoss must execute melee penril_claw at close range"
+        );
+        assert!(s_claw.player.hp < hp0, "penril_claw must deal damage");
+        assert!(
+            s_claw.player.poison_timer >= 5.5,
+            "penril_claw hit must inflict poison (got {})",
+            s_claw.player.poison_timer
+        );
+
+        // 2. Short leap dark poison strike (`penril_jump1`, ~100px)
+        let mut s_j1 = make_arena(140.0, 9.0, 0.0);
+        let start_x1 = s_j1.enemies[0].x;
+        let mut saw_j1 = false;
+        let mut airborne_j1 = false;
+        for _ in 0..80 {
+            step(&mut s_j1, &Input::default(), Some(DT));
+            if s_j1.enemies[0].attack_kind == "penril_jump1" {
+                saw_j1 = true;
+                if !s_j1.enemies[0].on_ground {
+                    airborne_j1 = true;
+                }
+            }
+        }
+        let travel1 = (start_x1 - s_j1.enemies[0].x).abs();
+        assert!(
+            saw_j1,
+            "penrilBoss must execute penril_jump1 at short-leap range"
+        );
+        assert!(airborne_j1, "penril_jump1 must leap airborne");
+        assert!(
+            travel1 >= 75.0,
+            "penril_jump1 should leap ~100px horizontally (got {travel1:.1})"
+        );
+        assert!(
+            s_j1.player.poison_timer > 0.0,
+            "penril_jump1 hit must inflict poison"
+        );
+
+        // 3. Long leap dark poison strike (`penril_jump2`, ~200px)
+        let mut s_j2 = make_arena(240.0, 9.0, 0.0);
+        let start_x2 = s_j2.enemies[0].x;
+        let mut saw_j2 = false;
+        let mut airborne_j2 = false;
+        for _ in 0..90 {
+            step(&mut s_j2, &Input::default(), Some(DT));
+            if s_j2.enemies[0].attack_kind == "penril_jump2" {
+                saw_j2 = true;
+                if !s_j2.enemies[0].on_ground {
+                    airborne_j2 = true;
+                }
+            }
+        }
+        let travel2 = (start_x2 - s_j2.enemies[0].x).abs();
+        assert!(
+            saw_j2,
+            "penrilBoss must execute penril_jump2 at long-leap range"
+        );
+        assert!(airborne_j2, "penril_jump2 must leap airborne");
+        assert!(
+            travel2 > travel1 + 40.0,
+            "penril_jump2 ({travel2:.1}) must leap significantly farther than penril_jump1 ({travel1:.1})"
+        );
+        assert!(
+            s_j2.player.poison_timer > 0.0,
+            "penril_jump2 hit must inflict poison"
+        );
+    }
+
+    #[test]
+    fn penril_bite_grab_telegraph_dodge_mash_escape_and_safety_cleanup() {
+        let setup_bite = || -> State {
+            let mut s = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(20260915),
+                ..Default::default()
+            });
+            s.enemies.clear();
+            s.props.clear();
+            s.player.x = 300.0;
+            s.player.z = 220.0;
+            s.player.hp = 999.0;
+            s.player.max_hp = 999.0;
+            let mut penril =
+                enemy::create_enemy(&mut s, "penrilBoss", 390.0, 220.0, Some(11), None);
+            penril.x = 390.0;
+            penril.z = 220.0;
+            penril.facing = -1;
+            penril.attack_cooldown = 0.0;
+            penril.bite_cooldown = 0.0;
+            penril.jump_cooldown = 9.0;
+            s.enemies.push(penril);
+            s
+        };
+
+        // 1. Telegraph + jump dodge avoids bite grab
+        let mut s_dodge = setup_bite();
+        let mut saw_telegraph = false;
+        for tick in 0..45 {
+            let mut inp = Input::default();
+            if tick == 20 {
+                inp.jump = true;
+            }
+            step(&mut s_dodge, &inp, Some(DT));
+            if s_dodge
+                .effects
+                .iter()
+                .any(|ef| ef.kind == "telegraph" && ef.text == "BITE")
+            {
+                saw_telegraph = true;
+            }
+        }
+        assert!(saw_telegraph, "penril_try_bite must emit BITE telegraph");
+        assert_eq!(
+            s_dodge.player.grabbed_timer, 0.0,
+            "jumping during windup must dodge Penril's bite grab"
+        );
+
+        // 2. Idle player gets grabbed, takes multi-hit dark damage + poison, and stays pinned ~1.2s
+        let mut s_idle = setup_bite();
+        let mut grabbed_ticks_idle = 0u32;
+        let mut hits_during_grab = 0u32;
+        let mut last_hp = s_idle.player.hp;
+        for _ in 0..140 {
+            step(&mut s_idle, &Input::default(), Some(DT));
+            if s_idle.player.grabbed_timer > 0.0 {
+                grabbed_ticks_idle += 1;
+                if s_idle.player.hp < last_hp {
+                    hits_during_grab += 1;
+                }
+            }
+            last_hp = s_idle.player.hp;
+        }
+        assert!(
+            grabbed_ticks_idle >= 60,
+            "idle player should stay pinned ~1.2s (~72 ticks, got {grabbed_ticks_idle})"
+        );
+        assert!(
+            hits_during_grab >= 2,
+            "bite grab must deal multi-hit damage during pin (got {hits_during_grab} ticks)"
+        );
+        assert!(
+            s_idle.player.poison_timer > 0.0,
+            "bite grab must inflict poison"
+        );
+
+        // 3. Mashing keys breaks free significantly faster than idle
+        let mut s_mash = setup_bite();
+        let mut grabbed_ticks_mash = 0u32;
+        for tick in 0..140 {
+            let mut inp = Input::default();
+            if s_mash.player.grabbed_timer > 0.0 {
+                if tick % 2 == 0 {
+                    inp.left = true;
+                } else {
+                    inp.attack = true;
+                }
+            }
+            step(&mut s_mash, &inp, Some(DT));
+            if s_mash.player.grabbed_timer > 0.0 {
+                grabbed_ticks_mash += 1;
+            }
+        }
+        assert!(
+            grabbed_ticks_mash > 0 && grabbed_ticks_mash * 2 < grabbed_ticks_idle,
+            "mashing keys must break free >2x faster (mash={grabbed_ticks_mash}, idle={grabbed_ticks_idle})"
+        );
+
+        // 4. Killing Penril mid-grab immediately releases player grab
+        let mut s_kill = setup_bite();
+        for _ in 0..45 {
+            step(&mut s_kill, &Input::default(), Some(DT));
+            if s_kill.player.grabbed_timer > 0.0 {
+                break;
+            }
+        }
+        assert!(s_kill.player.grabbed_timer > 0.0, "player must be grabbed");
+        let px = s_kill.player.x;
+        combat::damage_enemy(&mut s_kill, 0, 9999.0, 0.0, px, &Default::default());
+        assert_eq!(
+            s_kill.player.grabbed_timer, 0.0,
+            "killing Penril must immediately release player grab"
+        );
+        assert_eq!(s_kill.player.grabber_id, None);
+
+        // 5. Town return reset clears grab state
+        let mut s_reset = setup_bite();
+        s_reset.player.grabbed_timer = 1.0;
+        s_reset.player.grabber_id = Some(42);
+        s_reset.player.reset_for_town_return();
+        assert_eq!(s_reset.player.grabbed_timer, 0.0);
+        assert_eq!(s_reset.player.grabber_id, None);
+    }
+
+    #[test]
+    fn defeating_penril_triggers_silhouette_chunks_and_victory_flow() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(2), // (2,0) boss cell
+            ..Default::default()
+        });
+        assert_eq!(s.cell, s.dungeon.as_ref().expect("dungeon").boss);
+
+        let b_idx = s
+            .enemies
+            .iter()
+            .position(|e| e.kind == "penrilBoss")
+            .expect("penrilBoss in boss room");
+        let px = s.player.x;
+        combat::damage_enemy(&mut s, b_idx, 9999.0, 0.0, px, &Default::default());
+
+        assert!(
+            s.effects.iter().any(|ef| ef.kind == "bossrays"),
+            "killing penrilBoss must emit bossrays effect"
+        );
+
+        let mut saw_silhouette = false;
+        let mut saw_deathburst = false;
+        for _ in 0..320 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.enemies
+                .iter()
+                .any(|e| e.kind == "penrilBoss" && e.silhouette)
+            {
+                saw_silhouette = true;
+            }
+            if s.effects
+                .iter()
+                .any(|ef| ef.kind == "deathburst" && ef.enemy_type == "penrilBoss")
+            {
+                saw_deathburst = true;
+            }
+            if s.victory {
+                break;
+            }
+        }
+        assert!(
+            saw_silhouette,
+            "penrilBoss death must play white silhouette phase"
+        );
+        assert!(
+            saw_deathburst,
+            "penrilBoss death must emit deathburst chunks & soul orb"
+        );
+        assert!(
+            s.victory,
+            "defeating penrilBoss must complete boss defeat flow into victory"
+        );
+        assert!(
+            s.enemies.iter().all(|e| e.dead),
+            "remaining guards must be cleared when penrilBoss is defeated"
+        );
+    }
+
+    #[test]
+    fn room_transition_clears_poison_curse_and_grab_statuses() {
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            difficulty: StageDifficulty::Normal,
+            ..Default::default()
+        });
+        s.player.poison_timer = 4.5;
+        s.player.poison_tick_timer = 0.4;
+        s.player.poison_swamp_check_timer = 0.25;
+        s.player.poison_swamp_attempts = 1;
+        s.player.curse_timer = 3.8;
+        s.player.grabbed_timer = 0.9;
+        s.player.grabber_id = Some(99);
+        s.player.grab_tick_timer = 0.15;
+
+        crate::dungeon::enter_cell(&mut s, "E");
+
+        assert_eq!(
+            s.player.poison_timer, 0.0,
+            "entering a new room must clear residual poison_timer"
+        );
+        assert_eq!(
+            s.player.poison_tick_timer, 0.0,
+            "entering a new room must clear residual poison_tick_timer"
+        );
+        assert_eq!(
+            s.player.poison_swamp_check_timer, 0.0,
+            "entering a new room must clear poison_swamp_check_timer"
+        );
+        assert_eq!(
+            s.player.poison_swamp_attempts, 0,
+            "entering a new room must clear poison_swamp_attempts"
+        );
+        assert_eq!(
+            s.player.curse_timer, 0.0,
+            "entering a new room must clear residual curse_timer"
+        );
+        assert_eq!(
+            s.player.grabbed_timer, 0.0,
+            "entering a new room must clear residual grabbed_timer"
+        );
+        assert_eq!(s.player.grabber_id, None);
+        assert_eq!(s.player.grab_tick_timer, 0.0);
     }
 }

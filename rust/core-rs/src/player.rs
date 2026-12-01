@@ -280,10 +280,75 @@ pub fn update_player(
     if state.player.curse_timer > 0.0 {
         state.player.curse_timer = (state.player.curse_timer - dt).max(0.0);
     }
+    if state.player.poison_timer > 0.0 {
+        state.player.poison_timer = (state.player.poison_timer - dt).max(0.0);
+        state.player.poison_tick_timer -= dt;
+        if state.player.poison_tick_timer <= 0.0 {
+            state.player.poison_tick_timer += crate::combat::POISON_TICK_INTERVAL_SEC;
+            crate::combat::apply_poison_tick_damage(state, crate::combat::POISON_TICK_DAMAGE);
+            if state.player.dead {
+                return false;
+            }
+        }
+        if state.player.poison_timer <= 0.0 {
+            state.player.poison_tick_timer = 0.0;
+        }
+    }
+
+    if state.player.grabbed_timer > 0.0 {
+        let grabber_alive = state.player.grabber_id.is_some_and(|gid| {
+            state.enemies.iter().any(|e| {
+                e.id == gid && !e.dead && e.attack_timer > 0.0 && e.attack_kind == "penril_bite"
+            })
+        });
+        if !grabber_alive || crate::combat::run_cleared(state) {
+            crate::combat::release_player_grab(state);
+        } else {
+            let mash =
+                input.left || input.right || input.up || input.down || input.attack || input.jump;
+            let decay = if mash {
+                dt * crate::combat::PENRIL_BITE_MASH_SPEEDUP
+            } else {
+                dt
+            };
+            state.player.grabbed_timer = (state.player.grabbed_timer - decay).max(0.0);
+            state.player.vx = 0.0;
+            state.player.vz = 0.0;
+            state.player.vy = 0.0;
+            state.player.y = ARENA_GROUND_Y;
+            state.player.on_ground = true;
+            if state.player.grabbed_timer > 0.0 {
+                state.player.grab_tick_timer -= dt;
+                if state.player.grab_tick_timer <= 0.0 {
+                    state.player.grab_tick_timer += crate::combat::PENRIL_BITE_TICK_INTERVAL_SEC;
+                    crate::combat::apply_bite_tick_damage(
+                        state,
+                        crate::combat::PENRIL_BITE_TICK_DAMAGE,
+                    );
+                    if state.player.dead {
+                        return false;
+                    }
+                    crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                }
+            } else {
+                let gid = state.player.grabber_id;
+                let cd_mult = state.difficulty.cooldown_mult();
+                crate::combat::release_player_grab(state);
+                state.player.invuln = state.player.invuln.max(0.45);
+                if let Some(gid) = gid {
+                    if let Some(grabber) = state.enemies.iter_mut().find(|e| e.id == gid) {
+                        crate::enemy::end_penril_bite(grabber, cd_mult);
+                    }
+                }
+            }
+        }
+    }
 
     let direction = i32::from(input.right) - i32::from(input.left);
     let was_hurt = state.player.hurt_timer > 0.0;
-    let was_frozen = state.player.freeze_timer > 0.0 || state.player.stun_timer > 0.0;
+    let was_frozen = state.player.freeze_timer > 0.0
+        || state.player.stun_timer > 0.0
+        || state.player.grabbed_timer > 0.0;
     let rooted =
         state.player.attack_timer > 0.0 || state.player.skill_timer > 0.0 || was_hurt || was_frozen;
 
@@ -382,6 +447,25 @@ pub fn update_player(
     let backstepping =
         state.player.skill_timer > 0.0 && state.player.skill_id.as_deref() == Some("backstep");
 
+    let in_poison_swamp = crate::dungeon::player_in_poison_swamp(state);
+    if in_poison_swamp {
+        state.player.poison_swamp_check_timer += dt;
+        if state.player.poison_swamp_check_timer >= crate::combat::POISON_SWAMP_CHECK_INTERVAL_SEC {
+            state.player.poison_swamp_check_timer -= crate::combat::POISON_SWAMP_CHECK_INTERVAL_SEC;
+            state.player.poison_swamp_attempts =
+                state.player.poison_swamp_attempts.saturating_add(1);
+            if state.player.poison_swamp_attempts >= 2
+                || crate::next_random(state) < crate::combat::POISON_SWAMP_PROC_CHANCE
+            {
+                crate::combat::apply_poison(state, crate::combat::POISON_DURATION_SEC);
+                state.player.poison_swamp_attempts = 0;
+            }
+        }
+    } else {
+        state.player.poison_swamp_check_timer = 0.0;
+        state.player.poison_swamp_attempts = 0;
+    }
+
     let depth_direction = i32::from(input.up) - i32::from(input.down);
     let carrying = rooted && !dashing && !leaping && !diving_down && !backstepping;
     if carrying {
@@ -389,12 +473,12 @@ pub fn update_player(
         state.player.vz *= 0.25;
     } else if !rooted {
         let dash_mult = if state.player.dashing { 1.55 } else { 1.0 };
-        let curse_mult = if state.player.curse_timer > 0.0 {
-            0.78
+        let swamp_mult = if in_poison_swamp {
+            crate::combat::POISON_SWAMP_SLOW_MULT
         } else {
             1.0
         };
-        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * curse_mult;
+        let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * swamp_mult;
         if let Some([x, z]) = ground_move {
             state.player.vx = x * PHYSICS_MOVE_SPEED * move_scale;
             state.player.vz = z * PHYSICS_MOVE_SPEED * move_scale;

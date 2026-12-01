@@ -209,7 +209,7 @@ pub fn track_for(
     if is_title {
         return TrackId::Title;
     }
-    let is_sunderland = stage_id == Some("sunderland");
+    let is_sunderland = matches!(stage_id, Some("sunderland" | "sunderlandpoison"));
     let Some(boss) = boss_cell else {
         return if is_sunderland {
             TrackId::Sunderland
@@ -299,6 +299,14 @@ mod tests {
         );
         assert_eq!(
             track_for(Some(5), Some(5), Some("sunderland"), false),
+            TrackId::SunderlandBoss
+        );
+        assert_eq!(
+            track_for(Some(0), Some(2), Some("sunderlandpoison"), false),
+            TrackId::Sunderland
+        );
+        assert_eq!(
+            track_for(Some(2), Some(2), Some("sunderlandpoison"), false),
             TrackId::SunderlandBoss
         );
         assert_eq!(

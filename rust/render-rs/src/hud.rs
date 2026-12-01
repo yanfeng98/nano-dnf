@@ -2097,6 +2097,8 @@ pub(crate) fn draw_item_icon(
         let weapon_idx = match item_id {
             "starterBlade" | "rustyBlade" => Some(1u32),
             "ironGreatsword" => Some(2u32),
+            "guiquanBell" => Some(3u32),
+            "steelKatana" => Some(4u32),
             _ => None,
         };
         if let Some(idx) = weapon_idx {
@@ -2143,10 +2145,10 @@ pub(crate) fn draw_item_icon(
         }
     }
     let rect = match item_id {
-        "hpPotion" => GUI_ICON_POTION0,
+        "hpPotion" | "antidoteHerb" => GUI_ICON_POTION0,
         "mpPotion" => GUI_ICON_POTION1,
         "material" => GUI_ICON_MAT0,
-        "clothArmor" => GUI_ICON_POTION2,
+        "clothArmor" | "poisonScaleArmor" => GUI_ICON_POTION2,
         "copperRing" => GUI_ICON_POTION3,
         _ => GUI_ICON_WEAPON0,
     };

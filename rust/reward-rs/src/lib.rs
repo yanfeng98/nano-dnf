@@ -87,6 +87,15 @@ const SUNDERLAND_POOL: [&str; 6] = [
     "ancientStaff",
 ];
 
+const SUNDERLANDPOISON_POOL: [&str; 6] = [
+    "guiquanBell",
+    "steelKatana",
+    "poisonScaleArmor",
+    "antidoteHerb",
+    "ironGreatsword",
+    "leatherNecklace",
+];
+
 const GENERAL_STAGE_POOL: [&str; 8] = [
     "leatherNecklace",
     "ironGreatsword",
@@ -112,12 +121,18 @@ fn reward_hash(seed: u32, stage: &str) -> u64 {
 }
 
 fn seeded_stage_reward(seed: u32, stage: &str) -> (&'static str, u32) {
+    let h = reward_hash(seed, stage);
+    if stage == "sunderlandpoison" {
+        let item_id = SUNDERLANDPOISON_POOL[(h as usize) % SUNDERLANDPOISON_POOL.len()];
+        // Reference video 00006 clears for ~786G; Lv.8-11 range 700..=1599G.
+        let gold = 700u32.saturating_add(((h >> 16) as u32) % 900);
+        return (item_id, gold);
+    }
     let pool: &[&str] = if stage == "sunderland" {
         &SUNDERLAND_POOL
     } else {
         &GENERAL_STAGE_POOL
     };
-    let h = reward_hash(seed, stage);
     let item_id = pool[(h as usize) % pool.len()];
     let [min_lv, max_lv] = core_rs::tables::TABLES
         .stages
@@ -401,5 +416,46 @@ mod tests {
         assert_eq!(r.phase, RewardPhase::Done);
         assert!(!fast_forward_stats(&mut r));
         assert_eq!(r.phase, RewardPhase::Done);
+    }
+
+    #[test]
+    fn test_sunderlandpoison_independent_reward_pool_contains_guiquan_bell_and_lv8_11_gold() {
+        let allowed = [
+            "guiquanBell",
+            "steelKatana",
+            "poisonScaleArmor",
+            "antidoteHerb",
+            "ironGreatsword",
+            "leatherNecklace",
+        ];
+        let mut seen = std::collections::HashSet::new();
+        let mut bell_seed = None;
+        for seed in 1..=64u32 {
+            let rw = create(Some(seed), Some("sunderlandpoison"))
+                .expect("sunderlandpoison must create reward");
+            assert!(
+                allowed.contains(&rw.item_id.as_str()),
+                "unexpected item {} in sunderlandpoison pool (seed={seed})",
+                rw.item_id
+            );
+            assert!(
+                (700..=1600).contains(&rw.gold),
+                "sunderlandpoison gold {} out of Lv.8-11 range 700..=1600 (seed={seed})",
+                rw.gold
+            );
+            if rw.item_id == "guiquanBell" {
+                assert_eq!(rw.item, "归泉之铃");
+                bell_seed.get_or_insert(seed);
+            }
+            seen.insert(rw.item_id);
+        }
+        assert!(
+            bell_seed.is_some(),
+            "sunderlandpoison reward pool must include reference item 归泉之铃 (guiquanBell)"
+        );
+        assert!(
+            seen.len() >= 4,
+            "sunderlandpoison reward pool should yield varied items across seeds, got {seen:?}"
+        );
     }
 }

@@ -6,9 +6,12 @@
 | `VIEW` / 世界窗口 | Centered 4:3 world window (`left: 120, width: 720`) inside 960x540 canvas | `core::VIEW`, `ViewWindow` |
 | `DEPTH` / 深度 | Z-axis / ground depth foreshortening (`scale`, `depthLift`) | `core::DEPTH` |
 | `CAMERA` / 镜头 | Camera zoom & deadzone (`zoom`, `deadzoneShare`, `figure`) | `core::CAMERA` |
-| `STAGES` / 副本 | Dungeon stages (`mirkwood` 幽暗密林, `mirkwooddeep` 幽暗密林深处) | `core::STAGES`, `StageDef` |
+| `STAGES` / 关卡 | Playable Gran Floris dungeon stages (`mirkwood` 幽暗密林 Lv.1~4, `mirkwooddeep` 幽暗密林深处 Lv.6~9, `sunderland` 雷鸣废墟 Lv.6~9, `sunderlandpoison` 猛毒雷鸣废墟 Lv.8~11). Unlock chain follows playable order (`sunderland` -> `sunderlandpoison`, skipping unimplemented `mirkwoodfrost`) | `core::STAGES`, `StageDef`, `progress_rs::PLAYABLE_STAGES` |
+| `dungeon` / 副本图 | Seeded room grid per stage (e.g. `sunderland` 5×3 11 rooms; `sunderlandpoison` 4×3 10-room spiral with entry `(0,0)`, boss `(2,0)`, main 7 rooms `(0,0)->(1,0)->(1,1)->(2,1)->(3,1)->(3,0)->(2,0)` + row-2 off-route rooms `(1,2),(2,2),(3,2)`) | `core::Dungeon`, `DungeonDef` |
 | `cell` / 格 | Grid cell index in a seeded dungeon map | `State::cell` (`usize`) |
 | `bossRoom` / Boss 房 | Room index vs `dungeon.boss` cell index | `Dungeon::boss` |
+| `poison swamp` / 毒潭 | Non-blocking purple ground hazard in `sunderlandpoison` that slows grounded players and inflicts `poison`; local dungeon monsters are immune | `poisonSwampLarge` / `poisonSwampMedium` / `poisonSwampSmall`, `dungeon::player_in_poison_swamp` |
+| `poison` / 中毒 | Player status ailment with purple-green tint and rising bubbles that deals periodic lethal damage for ~6s and refreshes on re-application | `Player::poison_timer`, `combat::apply_poison` |
 | `loadout` / 技能配置 | Quickbar 6 slots (`A,S,D,F,G,H`) + skill rank & cooldowns | `loadout` crate |
 | `records` / 战绩 | Per-stage & per-seed best clear time & run count | `records` crate |
 | `progress` / 进度与背包 | Persistent XP, level, gold, inventory, equipped weapon | `progress` crate |
@@ -19,3 +22,4 @@
 | `music` / 音乐调度 | Procedural note scheduler + `TRACKS` / `trackFor` selector | `music` crate |
 | `render` / 渲染器 | Pure state-to-frame 2D renderer (sprites, HUD, town, dungeon, effects) | `render` crate |
 | `main` / 主壳 | Desktop window, input mapping, fixed-step 60Hz loop, audio, save I/O | `app` (`rust/app`) |
+| `curse` / 诅咒 | Dark Lugaru player debuff displaying the overhead purple-black curse sigil for 5s and reducing player outgoing attack damage by 15% (refreshes on re-application, clears on expiry/death/retry/return to town) | `Player::curse_timer`, `combat::try_curse_player` |
