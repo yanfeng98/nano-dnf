@@ -7,9 +7,10 @@
 - **能用客户端 `.NPK` 原件就必须用原件**：凡涉及角色、NPC、场景布景、UI、状态/受击/死亡/技能特效及 `Music/` / `SoundPacks*` 音频，修改前先穷举本地客户端（`/mnt/c/dnf/地下城与勇士/ImagePacks2_70` 与 `ImagePacks2`）；只要存在对应原件，一律通过 `assets/import_dnf_*.py` 提取烘焙使用，以客户端原件取代手绘图形或占位资源。
 - **回退条件**：仅在穷举确认本地客户端确无对应 60/70 原件时，才按 `docs/adr/0074-1to1-dnf-fidelity-and-asset-fallback.md` 从参考录像精抠或 1:1 重建。
 
-## 修复完成自动合并与本地构建（收工习惯）
+## 独立 Worktree 开发、自动合并与本地构建（收工习惯）
 
-- **自动合并进 `main`**：凡在特性分支（如 `feat/*`、`fix/*`）上完成修复并通过全量校验（`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings` 与测试）后，无需再额外停下来询问，直接无冲突合并回本地 `main` 分支（并清理已合入的临时工单分支与 worktree）。
+- **一律在独立 `git worktree` 上开发**：凡开始任何功能开发、缺陷修复或资源改动，必须先从最新 `main` 创建新的独立 `git worktree` 与特性分支（如 `git worktree add ../nano-dnf-wt-<topic> -b fix/<topic>`），所有编辑、校验与提交均在该 worktree 内完成，不直接在主工作区 `main` 上修改代码。
+- **自动合并进 `main` 并删除 worktree**：在 worktree 特性分支上完成修复并通过全量校验（`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings` 与测试）后，无需再额外停下来询问，直接无冲突合并回本地 `main` 分支，并立即删除已合并的 worktree（`git worktree remove <path>`）与临时分支（`git branch -d <branch>`）。
 - **自动构建 Windows 可玩包**：合并进 `main` 后，立即执行 `cd rust && cargo zigbuild --release --target x86_64-pc-windows-gnu -p nano-dnf` 编译最新 `nano-dnf.exe`，并同步更新 `dist/nano-dnf-windows/`（含 `nano-dnf.exe`、`README.md` 与最新运行时 `assets/`），方便业主直接双击实玩验收。
 
 ## 打 tag 与自动发布

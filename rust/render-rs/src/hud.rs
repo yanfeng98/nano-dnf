@@ -1921,6 +1921,7 @@ fn draw_item_tooltip_card(
     y: f32,
     spec: &progress_rs::ItemSpec,
     durability: Option<(u32, u32)>,
+    player_level: u32,
 ) {
     let mut lines: Vec<(String, Rgba)> = Vec::new();
     let title_col = match spec.grade {
@@ -1942,11 +1943,35 @@ fn draw_item_tooltip_card(
     };
     lines.push((type_line, Rgba::new(205, 218, 238, 245)));
 
-    let lvl_str = match spec.min_level {
-        Some(lv) => format!("需要等级: Lv.{lv}"),
-        None => "需要等级: 无限制".to_string(),
+    let (lvl_str, lvl_col) = match spec.min_level {
+        Some(lv) if player_level < lv => (
+            format!("需要等级: Lv.{lv} (等级不足)"),
+            Rgba::new(255, 96, 96, 255),
+        ),
+        Some(lv) => (format!("需要等级: Lv.{lv}"), Rgba::new(196, 210, 228, 240)),
+        None => (
+            "需要等级: 无限制".to_string(),
+            Rgba::new(196, 210, 228, 240),
+        ),
     };
-    lines.push((lvl_str, Rgba::new(196, 210, 228, 240)));
+    lines.push((lvl_str, lvl_col));
+
+    if !spec.jobs.is_empty() {
+        let jobs_zh = progress_rs::format_jobs_zh(spec.jobs);
+        let can_job = spec.jobs.contains(&"berserker");
+        let (job_str, job_col) = if can_job {
+            (
+                format!("限制职业: {jobs_zh}"),
+                Rgba::new(196, 210, 228, 240),
+            )
+        } else {
+            (
+                format!("限制职业: {jobs_zh} (无法穿戴)"),
+                Rgba::new(255, 96, 96, 255),
+            )
+        };
+        lines.push((job_str, job_col));
+    }
 
     let mut stat_parts: Vec<String> = Vec::new();
     if spec.phys_atk > 0 {
@@ -2530,6 +2555,7 @@ fn draw_inventory_panel(
     hover_pos: Option<(f32, f32)>,
     side_by_side_with_shop: bool,
     offset: (f32, f32),
+    player_level: u32,
 ) {
     let is_hovered = |x: f32, y: f32, w: f32, h: f32| -> bool {
         hover_pos.is_some_and(|(hx, hy)| point_in_rect(hx, hy, x, y, w, h))
@@ -2674,6 +2700,26 @@ fn draw_inventory_panel(
         let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
         let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
         draw_item_icon(c, sprites, id, gx, gy + 1.0, 28.0);
+        if progress_rs::item_spec(id)
+            .is_some_and(|s| s.category == progress_rs::ItemCategory::Equipment)
+            && !progress_rs::can_equip(progress, id, "berserker", player_level)
+        {
+            c.fill_rect(
+                gx,
+                gy + 1.0,
+                GRID_CELL_W,
+                GRID_CELL_H,
+                Rgba::new(190, 28, 28, 95),
+            );
+            c.stroke_rect(
+                gx,
+                gy + 1.0,
+                GRID_CELL_W,
+                GRID_CELL_H,
+                Rgba::new(235, 70, 70, 210),
+                1.0,
+            );
+        }
         if cnt > 1 {
             c.fill_text(
                 &format!("{cnt}"),
@@ -2843,7 +2889,7 @@ fn draw_inventory_panel(
         } else {
             (ox - 206.0).max(core_rs::constants::VIEW_LEFT as f32 + 4.0)
         };
-        draw_item_tooltip_card(c, tip_x, oy + 36.0, spec, dur);
+        draw_item_tooltip_card(c, tip_x, oy + 36.0, spec, dur, player_level);
     }
 }
 
@@ -3211,6 +3257,35 @@ pub fn draw_progress_panel_with_offset(
     panel_offset: (f32, f32),
     hover_pos: Option<(f32, f32)>,
 ) {
+    draw_progress_panel_with_level(
+        c,
+        sprites,
+        panel,
+        progress,
+        bag_tab,
+        mail_selected,
+        confirm_repair_all,
+        system_menu,
+        panel_offset,
+        hover_pos,
+        1,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_progress_panel_with_level(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    mail_selected: usize,
+    confirm_repair_all: bool,
+    system_menu: SystemMenuState,
+    panel_offset: (f32, f32),
+    hover_pos: Option<(f32, f32)>,
+    player_level: u32,
+) {
     if panel == ProgressPanelKind::None {
         return;
     }
@@ -3228,6 +3303,7 @@ pub fn draw_progress_panel_with_offset(
                 hover_pos,
                 false,
                 panel_offset,
+                player_level,
             );
         }
         ProgressPanelKind::Equip => {
@@ -3572,7 +3648,16 @@ pub fn draw_progress_panel_with_offset(
             );
 
             // Right pane: full side-by-side opaque inventory window for drag-sell & equip/unequip
-            draw_inventory_panel(c, sprites, progress, bag_tab, hover_pos, true, (0.0, 0.0));
+            draw_inventory_panel(
+                c,
+                sprites,
+                progress,
+                bag_tab,
+                hover_pos,
+                true,
+                (0.0, 0.0),
+                player_level,
+            );
         }
         ProgressPanelKind::DanjiMenu => {
             let (ox, oy) = panel_origin(DANJI_MENU_W, DANJI_MENU_H);

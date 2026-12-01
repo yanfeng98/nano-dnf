@@ -611,6 +611,10 @@ pub fn defaults() -> ProgressProfile {
     for slot in EQUIP_SLOTS {
         equipment.insert(slot.to_string(), None);
     }
+    // Equip an entry-level Slayer short sword so new characters can immediately test weapon equip/unequip.
+    equipment.insert("weapon".to_string(), Some("rustyBlade".to_string()));
+    let mut durability = IndexMap::new();
+    durability.insert("weapon".to_string(), 28);
 
     let mut quests = IndexMap::new();
     for q in QUESTS {
@@ -643,7 +647,7 @@ pub fn defaults() -> ProgressProfile {
         quests,
         cleared: Vec::new(),
         stage_difficulties: IndexMap::new(),
-        durability: IndexMap::new(),
+        durability,
         mails,
     }
 }
@@ -825,31 +829,96 @@ pub fn use_item(profile: &mut ProgressProfile, id: &str) -> Option<UseItemEffect
     })
 }
 
-pub fn can_equip(profile: &ProgressProfile, id: &str, job: &str, level: u32) -> bool {
-    let Some(spec) = item_spec(id) else {
-        return false;
-    };
-    if spec.category != ItemCategory::Equipment || spec.slot.is_none() {
-        return false;
-    }
-    if profile.items.get(id).copied().unwrap_or(0) == 0 {
-        return false;
-    }
-    if !spec.jobs.is_empty() && !spec.jobs.contains(&job) {
-        return false;
-    }
-    spec.min_level.is_none_or(|min| level >= min)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EquipError {
+    UnknownItem,
+    NotEquipment,
+    NotInBag,
+    WrongJob(&'static [&'static str]),
+    LevelTooLow(u32),
 }
 
-pub fn equip(profile: &mut ProgressProfile, id: &str, job: &str, level: u32) -> bool {
-    if !can_equip(profile, id, job, level) {
-        return false;
+pub fn job_label_zh(job: &str) -> &'static str {
+    match job {
+        "berserker" | "swordman" | "slayer" => "鬼剑士",
+        "mage" | "at mage" | "creator mage" => "魔法师",
+        "priest" => "圣职者",
+        "fighter" => "格斗家",
+        "gunner" => "神枪手",
+        "thief" => "暗夜使者",
+        _ => "其他职业",
     }
+}
+
+pub fn format_jobs_zh(jobs: &[&str]) -> String {
+    let mut labels: Vec<&'static str> = Vec::new();
+    for &j in jobs {
+        let lbl = job_label_zh(j);
+        if !labels.contains(&lbl) {
+            labels.push(lbl);
+        }
+    }
+    labels.join("/")
+}
+
+pub fn format_equip_error(id: &str, err: &EquipError) -> String {
+    let name = item_spec(id).map(|s| s.name).unwrap_or(id);
+    match err {
+        EquipError::WrongJob(jobs) => format!(
+            "职业不符：鬼剑士无法穿戴 {name}（限{}）",
+            format_jobs_zh(jobs)
+        ),
+        EquipError::LevelTooLow(min_lv) => {
+            format!("等级不足：需要 Lv.{min_lv} 才能穿戴 {name}")
+        }
+        EquipError::NotEquipment => format!("{name} 不是可穿戴装备"),
+        EquipError::NotInBag => format!("背包中没有 {name}"),
+        EquipError::UnknownItem => format!("未知装备：{name}"),
+    }
+}
+
+pub fn check_equip(
+    profile: &ProgressProfile,
+    id: &str,
+    job: &str,
+    level: u32,
+) -> Result<(), EquipError> {
     let Some(spec) = item_spec(id) else {
-        return false;
+        return Err(EquipError::UnknownItem);
+    };
+    if spec.category != ItemCategory::Equipment || spec.slot.is_none() {
+        return Err(EquipError::NotEquipment);
+    }
+    if profile.items.get(id).copied().unwrap_or(0) == 0 {
+        return Err(EquipError::NotInBag);
+    }
+    if !spec.jobs.is_empty() && !spec.jobs.contains(&job) {
+        return Err(EquipError::WrongJob(spec.jobs));
+    }
+    if let Some(min) = spec.min_level {
+        if level < min {
+            return Err(EquipError::LevelTooLow(min));
+        }
+    }
+    Ok(())
+}
+
+pub fn can_equip(profile: &ProgressProfile, id: &str, job: &str, level: u32) -> bool {
+    check_equip(profile, id, job, level).is_ok()
+}
+
+pub fn try_equip(
+    profile: &mut ProgressProfile,
+    id: &str,
+    job: &str,
+    level: u32,
+) -> Result<(), EquipError> {
+    check_equip(profile, id, job, level)?;
+    let Some(spec) = item_spec(id) else {
+        return Err(EquipError::UnknownItem);
     };
     let Some(slot) = spec.slot else {
-        return false;
+        return Err(EquipError::NotEquipment);
     };
     let next_count = profile
         .items
@@ -872,7 +941,11 @@ pub fn equip(profile: &mut ProgressProfile, id: &str, job: &str, level: u32) -> 
     if let Some(old_id) = old {
         add_item(profile, &old_id, 1);
     }
-    true
+    Ok(())
+}
+
+pub fn equip(profile: &mut ProgressProfile, id: &str, job: &str, level: u32) -> bool {
+    try_equip(profile, id, job, level).is_ok()
 }
 
 pub fn unequip(profile: &mut ProgressProfile, slot: &str) -> bool {
@@ -1433,11 +1506,25 @@ mod tests {
     #[test]
     fn test_equip_swap_and_job_restriction() {
         let mut p = defaults();
+        assert_eq!(
+            p.equipment.get("weapon").and_then(|v| v.as_deref()),
+            Some("rustyBlade"),
+            "new character starts with entry-level rustyBlade equipped"
+        );
+        assert!(unequip(&mut p, "weapon"));
         assert!(add_item(&mut p, "starterBlade", 1));
-        assert!(add_item(&mut p, "rustyBlade", 1));
         assert!(add_item(&mut p, "ancientStaff", 1));
+        assert!(add_item(&mut p, "ironGreatsword", 1));
 
         assert!(!can_equip(&p, "ancientStaff", "swordman", 5));
+        assert!(matches!(
+            try_equip(&mut p, "ancientStaff", "berserker", 4),
+            Err(EquipError::WrongJob(_))
+        ));
+        assert!(matches!(
+            try_equip(&mut p, "ironGreatsword", "berserker", 4),
+            Err(EquipError::LevelTooLow(5))
+        ));
         assert!(equip(&mut p, "starterBlade", "swordman", 1));
         assert_eq!(
             p.equipment.get("weapon").and_then(|v| v.as_deref()),

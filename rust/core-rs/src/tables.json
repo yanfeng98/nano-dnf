@@ -1146,6 +1146,61 @@
       "attackCooldown": 1.05,
       "knockbackX": 150,
       "bomber": true
+    },
+    "frostGoblin": {
+      "label": "青哥布林",
+      "race": "人型",
+      "level": 8,
+      "behavior": "ranged",
+      "maxHp": 32,
+      "xp": 46,
+      "width": 33,
+      "height": 53,
+      "speed": 62,
+      "damage": 9,
+      "attackRange": 178,
+      "keepRange": 118,
+      "attackWindup": 0.28,
+      "attackDuration": 0.5,
+      "attackCooldown": 3,
+      "knockbackX": 150,
+      "projectile": {
+        "nativeObject": 30057,
+        "speed": 142.64150943396226,
+        "radius": 9,
+        "life": 1.5,
+        "maxDistance": 213.9622641509434,
+        "originX": 14.264150943396228,
+        "height": 42.79245283018868,
+        "horizontal": true,
+        "zSineAmp": 3.566037735849057,
+        "zSineRadPerSec": 27.925268031909273,
+        "piercing": 50
+      },
+      "name": "冰霜哥布林",
+      "hp": 148
+    },
+    "sirogaru": {
+      "label": "猫妖",
+      "race": "野兽",
+      "level": 8,
+      "behavior": "charger",
+      "maxHp": 30,
+      "xp": 46,
+      "width": 72,
+      "height": 58,
+      "speed": 128,
+      "damage": 10,
+      "attackRange": 55,
+      "attackWindup": 0.26,
+      "attackDuration": 0.7,
+      "attackCooldown": 1,
+      "knockbackX": 140,
+      "chargeSpeed": 320,
+      "chargeFrom": 0.26,
+      "chargeTo": 0.48,
+      "name": "萤火猫妖",
+      "hp": 164
     }
   },
   "STAGES": {
@@ -2721,17 +2776,17 @@
             {
               "piece": "trunkMossy",
               "x": 77,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkTall",
               "x": 432,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 864,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "chest",
@@ -2810,27 +2865,27 @@
             {
               "piece": "trunkTall",
               "x": 67,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 280,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkTall",
               "x": 503,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 783,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 1029,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "treeLeafy",
@@ -2919,37 +2974,37 @@
             {
               "piece": "trunkTall",
               "x": 63,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 228,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkTall",
               "x": 380,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 571,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 761,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkTall",
               "x": 989,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 1167,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "treeLeafy",
@@ -3831,17 +3886,17 @@
             {
               "piece": "trunkTall",
               "x": 70,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 317,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 634,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "bush",
@@ -4601,17 +4656,17 @@
             {
               "piece": "trunkTall",
               "x": 50,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 311,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 560,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "wallStone",
@@ -5305,17 +5360,17 @@
             {
               "piece": "trunkTall",
               "x": 76,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 380,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkBent",
               "x": 856,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "chest",
@@ -5358,12 +5413,12 @@
             {
               "piece": "trunkTall",
               "x": 60,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkMossy",
               "x": 200,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "pillarPale",
@@ -5422,12 +5477,12 @@
             {
               "piece": "trunkBent",
               "x": 70,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "trunkTall",
               "x": 250,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "bush",
@@ -5500,7 +5555,7 @@
             {
               "piece": "trunkMossy",
               "x": 600,
-              "depth": 0.95
+              "depth": 1.0
             },
             {
               "piece": "chest",
@@ -5738,12 +5793,12 @@
       "bossBanner": "领主 - 落雷凯诺",
       "clearBanner": "雷鸣废墟 通关",
       "dungeon": {
-        "cols": 4,
+        "cols": 5,
         "rows": 3,
         "shape": [
-          "RRR.",
-          "..R.",
-          "..RR"
+          "RRRRR",
+          ".RRRR",
+          ".R.R."
         ],
         "entry": [
           0,
@@ -5760,12 +5815,18 @@
           "1,0": 1,
           "2,0": 2,
           "2,1": 3,
-          "2,2": 4,
-          "3,2": 5
+          "3,1": 4,
+          "3,2": 5,
+          "3,0": 6,
+          "4,0": 7,
+          "1,1": 8,
+          "4,1": 9,
+          "1,2": 10
         },
         "northX": {
           "2,1": 0.44,
-          "2,2": 0.26
+          "3,2": 0.26,
+          "1,2": 0.5
         },
         "links": [
           [
@@ -5794,6 +5855,36 @@
               0
             ],
             [
+              3,
+              0
+            ]
+          ],
+          [
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              0
+            ]
+          ],
+          [
+            [
+              2,
+              0
+            ],
+            [
+              2,
+              1
+            ]
+          ],
+          [
+            [
+              1,
+              1
+            ],
+            [
               2,
               1
             ]
@@ -5804,14 +5895,34 @@
               1
             ],
             [
-              2,
+              3,
+              1
+            ]
+          ],
+          [
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          [
+            [
+              1,
+              1
+            ],
+            [
+              1,
               2
             ]
           ],
           [
             [
-              2,
-              2
+              3,
+              1
             ],
             [
               3,
@@ -5823,758 +5934,4581 @@
       "rooms": [
         {
           "name": "雷鸣废墟入口",
-          "width": 1120,
+          "kind": "normal",
+          "width": 798.8,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
-              "type": "goblinBlue",
-              "x": 520,
-              "z": 66
-            },
-            {
               "type": "cat",
-              "x": 630,
-              "z": 36
+              "x": 502.1,
+              "z": 408.5,
+              "level": 8,
+              "xp": 46
             },
             {
               "type": "coward",
-              "x": 700,
-              "z": 86
+              "x": 391.6,
+              "z": 406.2,
+              "level": 6,
+              "xp": 37
             },
             {
-              "type": "goblinBlue",
-              "x": 820,
-              "z": 52
-            },
-            {
-              "type": "cat",
-              "x": 890,
-              "z": 92
+              "type": "frostGoblin",
+              "x": 347.3,
+              "z": 368.5,
+              "level": 8,
+              "xp": 46
             },
             {
               "type": "coward",
-              "x": 960,
-              "z": 40
+              "x": 554.2,
+              "z": 359.1,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "frostGoblin",
+              "x": 621.9,
+              "z": 177.9,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 624.8,
+              "z": 50.9,
+              "level": 8,
+              "xp": 46
             }
           ],
           "props": [
             {
-              "piece": "trunkTall",
-              "x": 150,
-              "z": 118
+              "piece": "treeLeafy",
+              "x": 318.8,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "pillar",
-              "x": 310,
-              "z": 88
+              "piece": "treeLeafy",
+              "x": 652.6,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
-            {
-              "piece": "appleTree",
-              "x": 455,
-              "z": 112
-            },
-            {
-              "piece": "rockFlat",
-              "x": 680,
-              "z": 102
-            },
-            {
-              "piece": "pillar",
-              "x": 770,
-              "z": 66
-            },
-            {
-              "piece": "wallStone",
-              "x": 970,
-              "z": 106
-            }
-          ],
-          "decals": [
             {
               "piece": "grassWide",
-              "x": 220,
-              "z": 36
-            },
-            {
-              "piece": "grassPatch",
-              "x": 390,
-              "z": 74
+              "x": 356.6,
+              "depth": 0.652,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassFlower",
-              "x": 550,
-              "z": 28
+              "x": 184.0,
+              "depth": 0.475,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leaves",
-              "x": 640,
-              "z": 82
+              "piece": "grassWide",
+              "x": 280.3,
+              "depth": 0.265,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leavesBroad",
-              "x": 810,
-              "z": 32
+              "piece": "ruinStone",
+              "x": 558.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "flower",
-              "x": 490,
-              "z": 58
+              "piece": "firTall",
+              "x": 231.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "pebble",
-              "x": 740,
-              "z": 44
-            }
-          ],
-          "tallGrass": [
-            {
-              "piece": "grass",
-              "x": 265,
-              "z": 22
+              "piece": "stump",
+              "x": 495.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassThin",
-              "x": 415,
-              "z": 92
+              "piece": "treeLeafy",
+              "x": 705.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 605,
-              "z": 18
+              "piece": "trunkBent",
+              "x": 42.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 845,
-              "z": 72
+              "piece": "wallStone",
+              "x": 633.3,
+              "depth": 0.887,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassThin",
-              "x": 935,
-              "z": 24
+              "piece": "pillar",
+              "x": 196.8,
+              "depth": 0.843,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 458.6,
+              "depth": 0.637,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 450.7,
+              "depth": 0.27,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 570.6,
+              "depth": 0.162,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
         {
           "name": "枯木林道",
-          "width": 1120,
+          "kind": "normal",
+          "width": 958.6,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
-              "type": "bomberGoblin",
-              "x": 480,
-              "z": 62
+              "type": "deepElite",
+              "x": 601.9,
+              "z": 396.8,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "goblinBlue",
-              "x": 590,
-              "z": 90
+              "type": "grunt",
+              "x": 424.4,
+              "z": 375.6,
+              "level": 4,
+              "xp": 37
             },
             {
-              "type": "throwerElite",
-              "x": 710,
-              "z": 42
+              "type": "grunt",
+              "x": 723.2,
+              "z": 347.4,
+              "level": 4,
+              "xp": 37
             },
             {
-              "type": "bomberGoblin",
-              "x": 810,
-              "z": 76
+              "type": "deepElite",
+              "x": 745.3,
+              "z": 234.4,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "goblinBlue",
-              "x": 900,
-              "z": 38
+              "type": "grunt",
+              "x": 199.7,
+              "z": 215.6,
+              "level": 4,
+              "xp": 37
             },
             {
-              "type": "throwerElite",
-              "x": 980,
-              "z": 84
+              "type": "grunt",
+              "x": 450.7,
+              "z": 168.5,
+              "level": 4,
+              "xp": 37
+            },
+            {
+              "type": "deepElite",
+              "x": 509.2,
+              "z": 168.5,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "deepElite",
+              "x": 396.5,
+              "z": 119.1,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "grunt",
+              "x": 562.7,
+              "z": 109.7,
+              "level": 4,
+              "xp": 37
+            },
+            {
+              "type": "grunt",
+              "x": 285.3,
+              "z": 27.4,
+              "level": 4,
+              "xp": 37
             }
           ],
           "props": [
             {
-              "piece": "trunkTall",
-              "x": 210,
-              "z": 118
+              "piece": "snagTall",
+              "x": 196.8,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "barrel",
-              "x": 430,
-              "z": 78
+              "piece": "trunkTall",
+              "x": 43.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 679.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 608.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 925.0,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 739.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 292.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 816.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "trunkMossy",
-              "x": 540,
-              "z": 118
+              "x": 172.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "barrel",
-              "x": 860,
-              "z": 44
+              "x": 808.8,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "ruinStone",
-              "x": 970,
-              "z": 108
-            }
-          ],
-          "decals": [
-            {
-              "piece": "grassPatch",
-              "x": 190,
-              "z": 48
+              "piece": "barrel",
+              "x": 549.2,
+              "depth": 0.554,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassWide",
-              "x": 360,
-              "z": 26
+              "piece": "snagShort",
+              "x": 368.0,
+              "depth": 0.554,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leavesDense",
-              "x": 520,
-              "z": 70
+              "piece": "snagShort",
+              "x": 599.1,
+              "depth": 0.52,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassFlower",
-              "x": 700,
-              "z": 22
+              "piece": "barrel",
+              "x": 694.7,
+              "depth": 0.348,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leaves",
-              "x": 890,
-              "z": 66
-            }
-          ],
-          "tallGrass": [
-            {
-              "piece": "grass",
-              "x": 300,
-              "z": 86
+              "piece": "barrel",
+              "x": 227.5,
+              "depth": 0.103,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassThin",
-              "x": 485,
-              "z": 16
+              "piece": "barrel",
+              "x": 655.4,
+              "depth": 0.103,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 695,
-              "z": 88
-            },
-            {
-              "piece": "grass",
-              "x": 925,
-              "z": 20
+              "piece": "snagShort",
+              "x": 743.2,
+              "depth": 0.093,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
         {
           "name": "断壁古径",
-          "width": 1120,
+          "kind": "normal",
+          "width": 958.6,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
               "type": "throwerElite",
-              "x": 490,
-              "z": 72
+              "x": 649.0,
+              "z": 427.4,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "bomberGoblin",
-              "x": 590,
-              "z": 40
+              "type": "frostGoblin",
+              "x": 509.2,
+              "z": 425.0,
+              "level": 6,
+              "xp": 46
             },
             {
-              "type": "goblinBlue",
-              "x": 700,
-              "z": 88
-            },
-            {
-              "type": "throwerElite",
-              "x": 820,
-              "z": 52
+              "type": "deepElite",
+              "x": 314.5,
+              "z": 312.1,
+              "level": 8,
+              "xp": 46
             },
             {
               "type": "coward",
-              "x": 900,
-              "z": 84
+              "x": 656.9,
+              "z": 241.5,
+              "level": 6,
+              "xp": 37
             },
             {
-              "type": "goblinBlue",
-              "x": 980,
-              "z": 36
+              "type": "coward",
+              "x": 200.4,
+              "z": 114.4,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "deepElite",
+              "x": 512.8,
+              "z": 76.8,
+              "level": 8,
+              "xp": 46
             }
           ],
           "props": [
             {
-              "piece": "wallStone",
-              "x": 270,
-              "z": 106
+              "piece": "snagTall",
+              "x": 207.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "barrel",
-              "x": 470,
-              "z": 36
+              "piece": "stumpBroken",
+              "x": 250.3,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "treeLeafy",
-              "x": 570,
-              "z": 114
+              "x": 715.3,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
-            {
-              "piece": "barrel",
-              "x": 690,
-              "z": 74
-            },
-            {
-              "piece": "rockArch",
-              "x": 830,
-              "z": 108
-            },
-            {
-              "piece": "wallStone",
-              "x": 975,
-              "z": 104
-            }
-          ],
-          "decals": [
             {
               "piece": "grassWide",
-              "x": 230,
-              "z": 42
+              "x": 390.8,
+              "depth": 0.593,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassFlower",
-              "x": 420,
-              "z": 80
+              "x": 214.0,
+              "depth": 0.623,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leavesBroad",
-              "x": 610,
-              "z": 28
+              "piece": "grassWide",
+              "x": 314.5,
+              "depth": 0.235,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassPatch",
-              "x": 780,
-              "z": 62
+              "piece": "sprout",
+              "x": 639.7,
+              "depth": 0.201,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "bush",
-              "x": 920,
-              "z": 30
-            }
-          ],
-          "tallGrass": [
+              "piece": "sprout",
+              "x": 812.3,
+              "depth": 0.358,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 723.2,
+              "depth": 0.603,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 739.6,
+              "depth": 0.897,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 270.3,
+              "depth": 0.446,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 231.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 360.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 42.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 115.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 186.9,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 297.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "fallenTrunk",
+              "x": 505.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 795.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firMid",
+              "x": 401.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 715.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockFlat",
+              "x": 605.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
             {
               "piece": "grass",
-              "x": 350,
-              "z": 20
+              "x": 731.0,
+              "depth": 0.819,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 775.3,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 144.8,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 455.7,
+              "depth": 0.559,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 698.2,
+              "depth": 0.515,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassThin",
-              "x": 540,
-              "z": 92
+              "x": 161.9,
+              "depth": 0.515,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 745,
-              "z": 18
+              "piece": "barrel",
+              "x": 448.6,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 880,
-              "z": 76
+              "piece": "grassThin",
+              "x": 139.1,
+              "depth": 0.348,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 790.2,
+              "depth": 0.029,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
         {
           "name": "阴沉林地",
-          "width": 1120,
+          "kind": "normal",
+          "width": 1278.1,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
-              "type": "frostGoblinChampion",
-              "x": 610,
-              "z": 60
+              "type": "cat",
+              "x": 795.9,
+              "z": 399.1,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "grunt",
-              "x": 450,
-              "z": 84
+              "type": "throwerElite",
+              "x": 529.9,
+              "z": 392.1,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "goblinBlue",
-              "x": 520,
-              "z": 34
+              "type": "cat",
+              "x": 223.9,
+              "z": 309.7,
+              "level": 8,
+              "xp": 46
             },
             {
               "type": "coward",
-              "x": 740,
-              "z": 88
+              "x": 631.2,
+              "z": 262.6,
+              "level": 6,
+              "xp": 37
             },
             {
-              "type": "grunt",
-              "x": 840,
-              "z": 46
+              "type": "cat",
+              "x": 343.8,
+              "z": 253.2,
+              "level": 8,
+              "xp": 46
             },
             {
-              "type": "goblinBlue",
-              "x": 940,
-              "z": 76
+              "type": "cat",
+              "x": 451.5,
+              "z": 220.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "throwerElite",
+              "x": 579.1,
+              "z": 154.4,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 385.8,
+              "z": 112.1,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblinChampion",
+              "x": 860.1,
+              "z": 100.3,
+              "level": 8,
+              "xp": 93
+            },
+            {
+              "type": "frostGoblin",
+              "x": 933.6,
+              "z": 41.5,
+              "level": 6,
+              "xp": 46
             }
           ],
           "props": [
             {
               "piece": "treeLeafy",
-              "x": 185,
-              "z": 112
+              "x": 211.1,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "rockFlat",
-              "x": 340,
-              "z": 78
-            },
-            {
-              "piece": "ruinStone",
-              "x": 470,
-              "z": 106
-            },
-            {
-              "piece": "pillar",
-              "x": 660,
-              "z": 92
-            },
-            {
-              "piece": "trunkBent",
-              "x": 790,
-              "z": 116
-            },
-            {
-              "piece": "pillar",
-              "x": 970,
-              "z": 48
-            }
-          ],
-          "decals": [
-            {
-              "piece": "grassPatch",
-              "x": 240,
-              "z": 36
+              "piece": "flower",
+              "x": 859.4,
+              "depth": 0.814,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassWide",
-              "x": 440,
-              "z": 28
+              "x": 1124.0,
+              "depth": 0.088,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassFlower",
-              "x": 620,
-              "z": 74
+              "piece": "grassWide",
+              "x": 711.8,
+              "depth": 0.314,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 578.4,
+              "depth": 0.907,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 951.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 525.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 226.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 875.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 161.9,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 704.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagShort",
+              "x": 366.6,
+              "depth": 0.946,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagShort",
+              "x": 404.4,
+              "depth": 0.819,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 947.1,
+              "depth": 0.711,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "leaves",
-              "x": 770,
-              "z": 32
+              "x": 881.5,
+              "depth": 0.691,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 462.2,
+              "depth": 0.667,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampMedium",
+              "x": 936.4,
+              "depth": 0.623,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 748.9,
+              "depth": 0.588,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampMedium",
+              "x": 409.4,
+              "depth": 0.578,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesDense",
+              "x": 918.6,
+              "depth": 0.578,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 374.4,
+              "depth": 0.578,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesDense",
+              "x": 965.0,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 405.8,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 447.9,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "bush",
-              "x": 890,
-              "z": 80
-            }
-          ],
-          "tallGrass": [
-            {
-              "piece": "grass",
-              "x": 280,
-              "z": 90
+              "x": 302.4,
+              "depth": 0.559,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassThin",
-              "x": 510,
-              "z": 18
+              "piece": "grassPatch",
+              "x": 342.3,
+              "depth": 0.544,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 720,
-              "z": 22
+              "piece": "grassPatch",
+              "x": 482.8,
+              "depth": 0.544,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 870,
-              "z": 60
+              "piece": "bush",
+              "x": 810.9,
+              "depth": 0.5,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 1008.5,
+              "depth": 0.49,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leaves",
+              "x": 888.7,
+              "depth": 0.485,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampSmall",
+              "x": 477.1,
+              "depth": 0.461,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 524.9,
+              "depth": 0.461,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampMedium",
+              "x": 952.8,
+              "depth": 0.426,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 484.3,
+              "depth": 0.412,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesDense",
+              "x": 958.6,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 423.6,
+              "depth": 0.377,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 1066.2,
+              "depth": 0.309,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 914.3,
+              "depth": 0.309,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagShort",
+              "x": 483.6,
+              "depth": 0.098,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
         {
           "name": "先锋遗迹",
-          "width": 1180,
+          "kind": "normal",
+          "width": 958.6,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
+              "type": "coward",
+              "x": 711.1,
+              "z": 403.8,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "coward",
+              "x": 616.9,
+              "z": 356.8,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "coward",
+              "x": 654.0,
+              "z": 319.1,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "deepElite",
+              "x": 359.5,
+              "z": 309.7,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 321.7,
+              "z": 229.7,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 609.8,
+              "z": 206.2,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "coward",
+              "x": 547.0,
+              "z": 121.5,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "coward",
+              "x": 631.2,
+              "z": 50.9,
+              "level": 6,
+              "xp": 37
+            },
+            {
               "type": "tauVanguard",
-              "x": 760,
-              "z": 64
+              "x": 594.3,
+              "z": 260.0,
+              "level": 8,
+              "xp": 68
             },
             {
-              "type": "goblinBlue",
-              "x": 500,
-              "z": 82
-            },
-            {
-              "type": "goblinBlue",
-              "x": 560,
-              "z": 74
-            },
-            {
-              "type": "throwerElite",
-              "x": 680,
-              "z": 42
-            },
-            {
-              "type": "goblinBlue",
-              "x": 870,
-              "z": 86
-            },
-            {
-              "type": "bomberGoblin",
-              "x": 960,
-              "z": 38
+              "type": "frostGoblin",
+              "x": 498.5,
+              "z": 180.0,
+              "level": 8,
+              "xp": 46
             }
           ],
           "props": [
             {
-              "piece": "appleTree",
-              "x": 370,
-              "z": 112
+              "piece": "treeLeafy",
+              "x": 616.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 337.3,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 790.9,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 848.0,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 897.9,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 736.7,
+              "depth": 0.995,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 143.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "trunkTall",
-              "x": 540,
-              "z": 118
-            },
-            {
-              "piece": "wallStone",
-              "x": 595,
-              "z": 72
-            },
-            {
-              "piece": "pillar",
-              "x": 865,
-              "z": 44
-            },
-            {
-              "piece": "fgBush",
-              "x": 340,
-              "z": 6
-            },
-            {
-              "piece": "fgBush",
-              "x": 630,
-              "z": 4
-            }
-          ],
-          "decals": [
-            {
-              "piece": "flower",
-              "x": 215,
-              "z": 58
-            },
-            {
-              "piece": "flower",
-              "x": 580,
-              "z": 38
+              "x": 324.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassWide",
-              "x": 310,
-              "z": 36
+              "x": 313.8,
+              "depth": 0.721,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grassPatch",
-              "x": 490,
-              "z": 92
+              "piece": "grassFlower",
+              "x": 714.6,
+              "depth": 0.044,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leavesBroad",
-              "x": 750,
-              "z": 28
+              "piece": "sprout",
+              "x": 604.1,
+              "depth": 0.162,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leavesDense",
-              "x": 930,
-              "z": 66
-            }
-          ],
-          "tallGrass": [
+              "piece": "sprout",
+              "x": 340.2,
+              "depth": 0.103,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 679.7,
+              "depth": 0.75,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 270.3,
+              "depth": 0.446,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 42.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 795.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firMid",
+              "x": 401.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagTall",
+              "x": 240.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 605.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 656.9,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stumpBroken",
+              "x": 304.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 176.2,
+              "depth": 0.887,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockFlat",
+              "x": 231.1,
+              "depth": 0.882,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
             {
               "piece": "grass",
-              "x": 260,
-              "z": 24
+              "x": 131.9,
+              "depth": 0.868,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 455,
-              "z": 88
+              "piece": "appleTree",
+              "x": 743.9,
+              "depth": 0.814,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 552.7,
+              "depth": 0.799,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 538.5,
+              "depth": 0.735,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassThin",
-              "x": 685,
-              "z": 84
+              "x": 140.5,
+              "depth": 0.73,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 810,
-              "z": 22
+              "piece": "barrel",
+              "x": 706.8,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 990,
-              "z": 76
+              "piece": "barrel",
+              "x": 743.9,
+              "depth": 0.343,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 293.1,
+              "depth": 0.309,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 672.6,
+              "depth": 0.265,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 735.3,
+              "depth": 0.235,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 678.3,
+              "depth": 0.196,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 246.1,
+              "depth": 0.157,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 753.9,
+              "depth": 0.127,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "appleTree",
+              "x": 164.8,
+              "depth": 0.078,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 711.1,
+              "depth": 0.069,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 238.9,
+              "depth": 0.059,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
         {
           "name": "落雷凯诺圣地",
-          "width": 1220,
+          "kind": "boss",
+          "width": 1118.3,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
           "enemies": [
             {
-              "type": "kinolBoss",
-              "x": 910,
-              "z": 62
-            },
-            {
-              "type": "tauVanguard",
-              "x": 760,
-              "z": 74
-            },
-            {
               "type": "cat",
-              "x": 620,
-              "z": 44
-            },
-            {
-              "type": "throwerElite",
-              "x": 520,
-              "z": 78
-            },
-            {
-              "type": "grunt",
-              "x": 650,
-              "z": 86
-            },
-            {
-              "type": "goblinBlue",
-              "x": 830,
-              "z": 38
+              "x": 489.3,
+              "z": 392.1,
+              "level": 8,
+              "xp": 46
             },
             {
               "type": "coward",
-              "x": 980,
-              "z": 88
+              "x": 343.8,
+              "z": 368.5,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "throwerElite",
+              "x": 237.5,
+              "z": 326.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 430.1,
+              "z": 300.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "tauVanguard",
+              "x": 602.7,
+              "z": 161.5,
+              "level": 8,
+              "xp": 68
+            },
+            {
+              "type": "kinolBoss",
+              "x": 1007.0,
+              "z": 145.0,
+              "level": 8,
+              "xp": 420
+            },
+            {
+              "type": "cat",
+              "x": 439.3,
+              "z": 126.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 910.8,
+              "z": 105.0,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "deepElite",
+              "x": 335.2,
+              "z": 41.5,
+              "level": 8,
+              "xp": 46
             }
           ],
           "props": [
             {
-              "piece": "appleTree",
-              "x": 160,
-              "z": 114
+              "piece": "logMossy",
+              "x": 738.9,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "barrel",
-              "x": 250,
-              "z": 70
+              "piece": "treeLeafy",
+              "x": 32.8,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "trunkTall",
-              "x": 360,
-              "z": 118
+              "piece": "treeLeafy",
+              "x": 151.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "pillar",
-              "x": 430,
-              "z": 88
+              "piece": "treeLeafy",
+              "x": 78.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "pillar",
-              "x": 510,
-              "z": 34
+              "piece": "treeLeafy",
+              "x": 533.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "pillar",
-              "x": 720,
-              "z": 82
+              "piece": "snagTall",
+              "x": 1060.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "rockFlat",
-              "x": 980,
-              "z": 96
+              "piece": "snagShort",
+              "x": 1100.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "fgBush",
-              "x": 180,
-              "z": 6
+              "piece": "treeLeafy",
+              "x": 956.4,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "fgBush",
-              "x": 350,
-              "z": 4
-            }
-          ],
-          "decals": [
+              "piece": "treeLeafy",
+              "x": 888.7,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 222.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
             {
               "piece": "grassWide",
-              "x": 280,
-              "z": 34
-            },
-            {
-              "piece": "grassPatch",
-              "x": 470,
-              "z": 68
+              "x": 356.6,
+              "depth": 0.652,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassFlower",
-              "x": 650,
-              "z": 26
+              "x": 184.0,
+              "depth": 0.475,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "leaves",
-              "x": 820,
-              "z": 62
-            },
-            {
-              "piece": "leavesBroad",
-              "x": 960,
-              "z": 34
+              "piece": "grassWide",
+              "x": 280.3,
+              "depth": 0.265,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "pebble",
-              "x": 580,
-              "z": 54
+              "x": 371.6,
+              "depth": 0.441,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 395.8,
+              "depth": 0.529,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 422.9,
+              "depth": 0.49,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 400.1,
+              "depth": 0.627,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 374.4,
+              "depth": 0.647,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 709.6,
+              "depth": 0.186,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 781.0,
+              "depth": 0.765,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 1010.6,
+              "depth": 0.206,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 1053.4,
+              "depth": 0.461,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 552.7,
+              "depth": 0.735,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 430.1,
+              "depth": 0.157,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 795.2,
+              "depth": 0.137,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 983.5,
+              "depth": 0.5,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 435.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 354.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 42.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 980.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 1063.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "fallenTrunk",
+              "x": 845.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 669.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 708.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 305.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 137.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 757.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 625.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 518.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 278.2,
+              "depth": 0.873,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 713.9,
+              "depth": 0.412,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 514.9,
+              "depth": 0.377,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 809.5,
+              "depth": 0.931,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 291.7,
+              "depth": 0.088,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockFlat",
+              "x": 1013.5,
+              "depth": 0.725,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 422.9,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 761.0,
+              "depth": 0.069,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 813.8,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 1056.3,
+              "depth": 0.118,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 977.8,
+              "depth": 0.441,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 343.1,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 360.2,
+              "depth": 0.343,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 582.7,
+              "depth": 0.971,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 606.9,
+              "depth": 0.98,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 612.6,
+              "depth": 0.696,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 414.4,
+              "depth": 0.029,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 980.7,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "appleTree",
+              "x": 114.1,
+              "depth": 0.98,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            }
+          ]
+        },
+        {
+          "name": "雷鸣东径",
+          "kind": "normal",
+          "width": 1118.3,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
+          "enemies": [
+            {
+              "type": "frostGoblin",
+              "x": 398.0,
+              "z": 432.1,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "deepElite",
+              "x": 715.3,
+              "z": 432.1,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 955.7,
+              "z": 307.4,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "deepElite",
+              "x": 570.6,
+              "z": 154.4,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 448.6,
+              "z": 114.4,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "coward",
+              "x": 144.1,
+              "z": 86.2,
+              "level": 6,
+              "xp": 37
             }
           ],
-          "tallGrass": [
+          "props": [
+            {
+              "piece": "grassWide",
+              "x": 356.6,
+              "depth": 0.652,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 136.9,
+              "depth": 0.387,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 280.3,
+              "depth": 0.265,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 521.4,
+              "depth": 0.069,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 570.6,
+              "depth": 0.363,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 915.0,
+              "depth": 0.333,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 510.7,
+              "depth": 0.745,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 740.3,
+              "depth": 0.461,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 912.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 558.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 231.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 495.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 42.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 257.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 283.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 671.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 781.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 320.2,
+              "depth": 0.975,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 340.2,
+              "depth": 0.907,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 589.8,
+              "depth": 0.809,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 199.7,
+              "depth": 0.75,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 611.2,
+              "depth": 0.681,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 482.8,
+              "depth": 0.662,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 220.4,
+              "depth": 0.613,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 828.0,
+              "depth": 0.603,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 422.2,
+              "depth": 0.505,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 831.6,
+              "depth": 0.495,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 860.1,
+              "depth": 0.495,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassPatch",
+              "x": 885.8,
+              "depth": 0.485,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 649.7,
+              "depth": 0.397,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 760.3,
+              "depth": 0.064,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 804.5,
+              "depth": 0.034,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 843.7,
+              "depth": 0.005,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            }
+          ]
+        },
+        {
+          "name": "幽林东隅",
+          "kind": "normal",
+          "width": 958.6,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
+          "enemies": [
+            {
+              "type": "cat",
+              "x": 420.8,
+              "z": 349.7,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 731.8,
+              "z": 345.0,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 581.3,
+              "z": 253.2,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 755.3,
+              "z": 217.9,
+              "level": 1,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 508.5,
+              "z": 170.9,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 632.6,
+              "z": 168.5,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "frostGoblin",
+              "x": 257.5,
+              "z": 57.9,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 320.2,
+              "z": 53.2,
+              "level": 6,
+              "xp": 46
+            }
+          ],
+          "props": [
+            {
+              "piece": "pillar",
+              "x": 593.4,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagStub",
+              "x": 363.7,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagTall",
+              "x": 737.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 709.6,
+              "depth": 0.162,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 676.8,
+              "depth": 0.172,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 709.6,
+              "depth": 0.333,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 390.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 696.8,
+              "depth": 0.564,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 512.1,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 472.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 201.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 576.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 274.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 363.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 669.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 712.5,
+              "depth": 0.961,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 519.9,
+              "depth": 0.672,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 338.1,
+              "depth": 0.299,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 410.8,
+              "depth": 0.137,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampMedium",
+              "x": 266.0,
+              "depth": 0.73,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 242.5,
+              "depth": 0.735,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leavesBroad",
+              "x": 287.4,
+              "depth": 0.73,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 308.1,
+              "depth": 0.716,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 252.5,
+              "depth": 0.667,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leaves",
+              "x": 209.7,
+              "depth": 0.794,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leaves",
+              "x": 263.2,
+              "depth": 0.578,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "leaves",
+              "x": 335.2,
+              "depth": 0.765,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
             {
               "piece": "grass",
-              "x": 310,
-              "z": 20
+              "x": 206.8,
+              "depth": 0.549,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 242.5,
+              "depth": 0.392,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 385.8,
+              "depth": 0.74,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 223.9,
+              "depth": 0.26,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 263.9,
+              "depth": 0.333,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            }
+          ]
+        },
+        {
+          "name": "西林岔口",
+          "kind": "normal",
+          "width": 958.6,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
+          "enemies": [
+            {
+              "type": "deepElite",
+              "x": 475.7,
+              "z": 420.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 624.8,
+              "z": 394.4,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "cat",
+              "x": 327.4,
+              "z": 380.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 400.8,
+              "z": 286.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "tauVanguard",
+              "x": 184.7,
+              "z": 234.4,
+              "level": 8,
+              "xp": 68
+            },
+            {
+              "type": "cat",
+              "x": 497.8,
+              "z": 206.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 359.5,
+              "z": 166.2,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 280.3,
+              "z": 140.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "throwerElite",
+              "x": 405.1,
+              "z": 97.9,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 587.7,
+              "z": 65.0,
+              "level": 6,
+              "xp": 37
+            }
+          ],
+          "props": [
+            {
+              "piece": "snagTall",
+              "x": 393.0,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 211.1,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 704.6,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 783.1,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 579.1,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 10.0,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 59.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 97.0,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 168.3,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 733.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 585.5,
+              "depth": 0.593,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockSmall",
+              "x": 133.4,
+              "depth": 0.819,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 639.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 445.0,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 330.9,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 385.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 235.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 362.3,
+              "depth": 0.632,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 98.4,
+              "depth": 0.485,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 664.0,
+              "depth": 0.583,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 812.3,
+              "depth": 0.358,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "sprout",
+              "x": 767.4,
+              "depth": 0.417,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 260.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 795.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 715.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 509.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 129.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 572.0,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 71.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 185.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassThin",
-              "x": 560,
-              "z": 92
+              "x": 405.1,
+              "depth": 0.897,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampSmall",
+              "x": 246.8,
+              "depth": 0.897,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "appleTree",
+              "x": 21.4,
+              "depth": 0.877,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampSmall",
+              "x": 711.8,
+              "depth": 0.868,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 370.9,
+              "depth": 0.858,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 104.1,
+              "depth": 0.828,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "appleTree",
+              "x": 570.6,
+              "depth": 0.828,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grass",
-              "x": 695,
-              "z": 22
+              "x": 731.0,
+              "depth": 0.819,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
-              "piece": "grass",
-              "x": 885,
-              "z": 86
+              "piece": "barrel",
+              "x": 173.3,
+              "depth": 0.775,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 148.3,
+              "depth": 0.77,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             },
             {
               "piece": "grassThin",
-              "x": 1030,
-              "z": 26
+              "x": 274.6,
+              "depth": 0.76,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 251.0,
+              "depth": 0.721,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 201.8,
+              "depth": 0.721,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 616.9,
+              "depth": 0.642,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 554.9,
+              "depth": 0.613,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 4.3,
+              "depth": 0.593,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 476.4,
+              "depth": 0.593,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 177.6,
+              "depth": 0.574,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampLarge",
+              "x": 358.0,
+              "depth": 0.564,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 125.5,
+              "depth": 0.456,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "swampLarge",
+              "x": 552.0,
+              "depth": 0.387,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 275.3,
+              "depth": 0.358,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 725.3,
+              "depth": 0.358,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 159.0,
+              "depth": 0.338,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 336.6,
+              "depth": 0.338,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 594.8,
+              "depth": 0.27,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 650.4,
+              "depth": 0.24,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 442.2,
+              "depth": 0.23,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 790.2,
+              "depth": 0.029,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            }
+          ]
+        },
+        {
+          "name": "雾林深处",
+          "kind": "normal",
+          "width": 1118.3,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
+          "enemies": [
+            {
+              "type": "sirogaru",
+              "x": 373.0,
+              "z": 403.8,
+              "level": 1,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 603.4,
+              "z": 361.5,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 524.9,
+              "z": 314.4,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 773.1,
+              "z": 246.2,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 818.0,
+              "z": 225.0,
+              "level": 6,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 885.8,
+              "z": 177.9,
+              "level": 1,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 495.0,
+              "z": 105.0,
+              "level": 1,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 798.1,
+              "z": 93.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 242.5,
+              "z": 57.9,
+              "level": 8,
+              "xp": 46
+            }
+          ],
+          "props": [
+            {
+              "piece": "snagStub",
+              "x": 900.1,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 576.3,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagStub",
+              "x": 248.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagTall",
+              "x": 1013.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 884.4,
+              "depth": 0.333,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 907.2,
+              "depth": 0.475,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 880.1,
+              "depth": 0.52,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 390.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 816.6,
+              "depth": 0.725,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 512.1,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 736.7,
+              "depth": 0.696,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 472.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 736.0,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 201.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 576.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 274.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 363.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 795.9,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 927.9,
+              "depth": 0.897,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 662.6,
+              "depth": 0.868,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 945.7,
+              "depth": 0.593,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "wallStone",
+              "x": 278.9,
+              "depth": 0.588,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 410.8,
+              "depth": 0.137,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 206.1,
+              "depth": 0.436,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 278.2,
+              "depth": 0.328,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 345.2,
+              "depth": 0.132,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 380.9,
+              "depth": 0.755,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 347.3,
+              "depth": 0.402,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 370.9,
+              "depth": 0.191,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 311.7,
+              "depth": 0.127,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 633.3,
+              "depth": 0.279,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 561.3,
+              "depth": 0.819,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 549.9,
+              "depth": 0.402,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 316.7,
+              "depth": 0.029,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 433.6,
+              "depth": 0.598,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 447.9,
+              "depth": 0.147,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "bush",
+              "x": 236.8,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            }
+          ]
+        },
+        {
+          "name": "西南遗迹",
+          "kind": "normal",
+          "width": 1118.3,
+          "scatter": {
+            "solid": 0,
+            "barrels": 0,
+            "stones": 0,
+            "low": 0,
+            "flowers": 0,
+            "tall": 0
+          },
+          "enemies": [
+            {
+              "type": "cat",
+              "x": 902.9,
+              "z": 399.1,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "coward",
+              "x": 343.8,
+              "z": 368.5,
+              "level": 6,
+              "xp": 37
+            },
+            {
+              "type": "tauVanguard",
+              "x": 236.1,
+              "z": 359.1,
+              "level": 8,
+              "xp": 68
+            },
+            {
+              "type": "throwerElite",
+              "x": 311.7,
+              "z": 246.2,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "frostGoblin",
+              "x": 909.3,
+              "z": 180.3,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "sirogaru",
+              "x": 818.0,
+              "z": 154.4,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "cat",
+              "x": 674.7,
+              "z": 76.8,
+              "level": 8,
+              "xp": 46
+            },
+            {
+              "type": "deepElite",
+              "x": 335.2,
+              "z": 41.5,
+              "level": 8,
+              "xp": 46
+            }
+          ],
+          "props": [
+            {
+              "piece": "logMossy",
+              "x": 738.9,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 32.8,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 151.2,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 78.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 533.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagTall",
+              "x": 1060.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "snagShort",
+              "x": 1100.5,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 956.4,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 888.7,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkMossy",
+              "x": 222.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 356.6,
+              "depth": 0.652,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 184.0,
+              "depth": 0.475,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 280.3,
+              "depth": 0.265,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 371.6,
+              "depth": 0.441,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 395.8,
+              "depth": 0.529,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 422.9,
+              "depth": 0.49,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 400.1,
+              "depth": 0.627,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 374.4,
+              "depth": 0.647,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 709.6,
+              "depth": 0.186,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 781.0,
+              "depth": 0.765,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 1010.6,
+              "depth": 0.206,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pebble",
+              "x": 1053.4,
+              "depth": 0.461,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 552.7,
+              "depth": 0.735,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassFlower",
+              "x": 430.1,
+              "depth": 0.157,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 795.2,
+              "depth": 0.137,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassWide",
+              "x": 983.5,
+              "depth": 0.5,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "ruinStone",
+              "x": 435.8,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 354.5,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 42.1,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkTall",
+              "x": 980.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 1063.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "fallenTrunk",
+              "x": 845.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "stump",
+              "x": 669.7,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 708.2,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeLeafy",
+              "x": 305.3,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "trunkBent",
+              "x": 137.6,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "firTall",
+              "x": 757.4,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 278.2,
+              "depth": 0.873,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 713.9,
+              "depth": 0.412,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 514.9,
+              "depth": 0.377,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 809.5,
+              "depth": 0.931,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "pillar",
+              "x": 291.7,
+              "depth": 0.088,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "rockFlat",
+              "x": 1013.5,
+              "depth": 0.725,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 422.9,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 761.0,
+              "depth": 0.069,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 813.8,
+              "depth": 0.618,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 1056.3,
+              "depth": 0.118,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grass",
+              "x": 977.8,
+              "depth": 0.441,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 343.1,
+              "depth": 0.382,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 360.2,
+              "depth": 0.343,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 582.7,
+              "depth": 0.971,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 606.9,
+              "depth": 0.98,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 612.6,
+              "depth": 0.696,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 414.4,
+              "depth": 0.029,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "grassThin",
+              "x": 980.7,
+              "depth": 0.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "barrel",
+              "x": 233.9,
+              "depth": 0.211,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         }
       ],
-      "propsAreMeasured": false
+      "propsAreMeasured": true
     },
     "mirkwoodfrost": {
       "id": "mirkwoodfrost",

@@ -46,28 +46,29 @@ DUNGEON_SWORDS_NODES: list[tuple[int, int]] = [
     (188, 76),   # 诺斯玛尔
     (330, 62),   # 亡者峡谷
     (424, 72),   # 堕落之殿
-    (584, 96),   # 陌路者要塞
+    (600, 120),  # 陌路者要塞
     (706, 98),   # 天帷巨兽
     (710, 264),  # 天空之城
     (656, 358),  # 洛兰
     (718, 434),  # 诺伊佩拉
     (654, 480),  # 暗黑城
     (318, 490),  # 异次元裂缝
-    (375, 198),  # 月光酒馆
+    (404, 212),  # 月光酒馆
 ]
 
 # Open-zone NPC head icon frame indices in `minimap_npcicon.img`
-# Verified against `Script_70.pvf` `npc/npc.lst` and frame inspection:
-#   3=赛丽亚, 36=奥兰, 6=辛达, 7=G.S.D, 8=火罐(土罐), 5=卡妮娜, 14=风振, 11=莎兰
+# Indexed 1:1 by `Script_70.pvf` `npc/npc.lst` ID:
+#   2=赛丽亚(Seria), 36=奥兰(Oran), 4=辛达(Sinda), 7=G.S.D,
+#   20=火罐(Danjin1), 3=卡妮娜(Kanna), 6=风振(Poongjin), 12=莎兰(Sharan)
 NPC_ICON_INDICES: list[tuple[str, int]] = [
-    ("seria", 3),
+    ("seria", 2),
     ("oran", 36),
-    ("sinda", 6),
+    ("sinda", 4),
     ("gsd", 7),
-    ("firepot", 8),
-    ("kanna", 5),
-    ("fengzhen", 14),
-    ("sharan", 11),
+    ("firepot", 20),
+    ("kanna", 3),
+    ("fengzhen", 6),
+    ("sharan", 12),
 ]
 
 
