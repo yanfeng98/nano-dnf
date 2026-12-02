@@ -23,6 +23,46 @@ pub fn camera_x(state: &State) -> f32 {
     state.camera_x as f32
 }
 
+/// World-space foot position `(dx, dy)` of the post-clear boss-room Delilah NPC (`修理商德利拉`).
+pub fn post_clear_delilah_world_pos(state: &State) -> (f32, f32) {
+    let (dx, cz) = state.post_clear_camp_pos.unwrap_or_else(|| {
+        (
+            (state.player.x - 78.0).clamp(110.0, (core_rs::room_width(state) - 180.0).max(110.0)),
+            state.player.z + 6.0,
+        )
+    });
+    (dx as f32, floor_y(cz))
+}
+
+/// View/arena-space bounding rect for clicking `修理商德利拉` in a `post_clear` boss room.
+/// Matches the exact camera transform applied in `render()` and sprite bounds in `draw_world()`.
+pub fn post_clear_delilah_screen_rect(state: &State) -> Option<crate::hud::MapRect> {
+    if !state.post_clear {
+        return None;
+    }
+    let (dx, dy) = post_clear_delilah_world_pos(state);
+    let zoom = CAMERA_ZOOM as f32;
+    let ground_y = ARENA_GROUND_Y as f32;
+    let wx0 = dx - 48.0;
+    let wy0 = dy - 122.0;
+    let ax = VIEW_LEFT as f32 + (wx0 - state.camera_x as f32) * zoom;
+    let ay = ground_y + (wy0 - state.camera_y as f32 - ground_y) * zoom;
+    Some(crate::hud::MapRect {
+        x: ax,
+        y: ay,
+        w: 96.0 * zoom,
+        h: 128.0 * zoom,
+    })
+}
+
+/// Returns `true` if arena/view pointer `(ax, ay)` hits the rendered post-clear Delilah NPC sprite.
+pub fn hit_test_post_clear_delilah(state: &State, ax: f32, ay: f32) -> bool {
+    let Some(r) = post_clear_delilah_screen_rect(state) else {
+        return false;
+    };
+    ax >= r.x && ax <= r.x + r.w && ay >= r.y && ay <= r.y + r.h
+}
+
 pub fn scatter_hash(seed: u32, index: usize) -> f64 {
     let mut x = seed.wrapping_add((index as u32).wrapping_mul(0x9e37_79b1));
     x = (x ^ (x >> 15)).wrapping_mul(0x85eb_ca6b);
@@ -3433,15 +3473,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 draw_player(c, state, sprites);
             }
             7 => {
-                let (dx, cz) = state.post_clear_camp_pos.unwrap_or_else(|| {
-                    (
-                        (state.player.x - 78.0)
-                            .clamp(110.0, (core_rs::room_width(state) - 180.0).max(110.0)),
-                        state.player.z + 6.0,
-                    )
-                });
-                let dx = dx as f32;
-                let dy = floor_y(cz);
+                let (dx, dy) = post_clear_delilah_world_pos(state);
 
                 // Fixed post-clear 修理商德利拉
                 if let Some(npc_sh) = sprites.get("sunderlandNpcs") {
@@ -3489,7 +3521,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     Some(Rgba::new(0, 0, 0, 235)),
                 );
                 c.fill_text(
-                    "[U] 商店 / 全部修理",
+                    "[U]/点击 商店 / 修理",
                     dx,
                     dy - 122.0,
                     9.5,
