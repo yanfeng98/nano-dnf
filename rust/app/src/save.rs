@@ -137,4 +137,28 @@ mod tests {
         assert_eq!(player_name, "狱血魔神");
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn load_all_upgrades_legacy_six_slot_loadout_to_twelve_slots() {
+        let dir = temp_dir("legacy_six_slot");
+        let valid = [
+            "ghostSlash",
+            "upSlash",
+            "crossSlash",
+            "bloodSword",
+            "graspHead",
+            "mountainRift",
+        ];
+        let legacy = r#"{"records":"{}","progress":"{}","loadout":"ghostSlash,upSlash,crossSlash,bloodSword,graspHead,mountainRift"}"#;
+        fs::write(save_path(&dir), legacy).expect("write legacy 6-slot save");
+        let (_, _, loadout, _) = load_all(&dir, &valid, "mirkwood");
+        assert_eq!(loadout.len(), loadout_rs::SLOT_COUNT);
+        assert_eq!(loadout[0].as_deref(), Some("ghostSlash"));
+        assert_eq!(loadout[1].as_deref(), Some("upSlash"));
+        assert_eq!(loadout[5].as_deref(), Some("mountainRift"));
+        for slot in &loadout[6..12] {
+            assert_eq!(*slot, None);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

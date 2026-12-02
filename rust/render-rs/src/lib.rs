@@ -1015,21 +1015,26 @@ mod tests {
             Some(PanelAction::InteractSlot(0))
         );
 
-        // Hit-testing Loadout: slot 2 at (334+32+2*38, 80+34) = (442, 114), skill 0 at (361, 214)
+        // Hit-testing Loadout: lower row slot 2 (D) at (334+32+2*38, 80+60) = (442, 140),
+        // upper row slot 8 (E) at (442, 106), skill 0 at (361, 214)
         assert_eq!(
-            hit_test_loadout_panel(455.0, 128.0),
+            hit_test_loadout_panel(455.0, 152.0),
             Some(PanelAction::SelectLoadoutSlot(2))
+        );
+        assert_eq!(
+            hit_test_loadout_panel(455.0, 118.0),
+            Some(PanelAction::SelectLoadoutSlot(8))
         );
         assert_eq!(
             hit_test_loadout_panel(370.0, 224.0),
             Some(PanelAction::AssignLoadoutSkill(0))
         );
         assert_eq!(
-            hit_test_loadout_panel(334.0 + 40.0, 80.0 + 84.0),
+            hit_test_loadout_panel(334.0 + 40.0, 80.0 + 104.0),
             Some(PanelAction::CycleLoadoutSkill(-1))
         );
         assert_eq!(
-            hit_test_loadout_panel(334.0 + 240.0, 80.0 + 84.0),
+            hit_test_loadout_panel(334.0 + 240.0, 80.0 + 104.0),
             Some(PanelAction::CycleLoadoutSkill(1))
         );
     }
@@ -2788,5 +2793,164 @@ mod tests {
             let _ = pix_r6.save_png(dir.join("preview_R6_boss.png"));
             let _ = pix_r9.save_png(dir.join("preview_R9_offroute_north.png"));
         }
+    }
+
+    #[test]
+    fn test_twelve_slot_quickbar_hud_rendering_and_hit_tests() {
+        assert_eq!(hud_classic::SKILL_SLOT_RECTS.len(), loadout_rs::SLOT_COUNT);
+
+        // Hit-test all 12 HUD slots (0..6 lower A..H, 6..12 upper Q..Y) and ensure
+        // upper slots sit above lower slots and never collide with Quest or Mail buttons.
+        for (idx, r) in hud_classic::SKILL_SLOT_RECTS.iter().enumerate() {
+            let cx = hud_classic::native_x(r[0] + r[2] * 0.5);
+            let cy = hud_classic::native_y(r[1] + r[3] * 0.5);
+            assert_eq!(
+                hit_test_hud_skill_slot(cx, cy),
+                Some(idx),
+                "HUD skill slot {idx} center must hit itself"
+            );
+            assert_eq!(
+                hit_test_hud_bottom_button(f64::from(cx), f64::from(cy)),
+                None,
+                "HUD skill slot {idx} must not overlap bottom HUD buttons (Quest/Mail)"
+            );
+        }
+        for col in 0..6 {
+            assert!(
+                hud_classic::SKILL_SLOT_RECTS[col + 6][1] < hud_classic::SKILL_SLOT_RECTS[col][1],
+                "Upper row slot {} must sit above lower row slot {}",
+                col + 6,
+                col
+            );
+        }
+
+        // Render classic HUD with upper-row skill on slot R (idx 9) ready vs on cooldown
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let valid: Vec<&str> = core_rs::TABLES
+            .skill_order
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let loadout = loadout_rs::create(&valid, Some("sunderlandpoison"));
+        assert_eq!(loadout[9].as_deref(), Some("crossSlash"));
+
+        let render_hud = |cd_r: f64, fonts: &mut GlyphCache| -> Pixmap {
+            let mut st = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(77),
+                reference_profile: true,
+                ..Default::default()
+            });
+            st.player.skill_ranks.insert("crossSlash".to_string(), 3);
+            if cd_r > 0.0 {
+                st.player
+                    .skill_cooldowns
+                    .insert("crossSlash".to_string(), cd_r);
+            }
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fonts);
+                let meta = RenderMeta {
+                    title: false,
+                    attract: false,
+                    paused: false,
+                    show_help: false,
+                    loadout: &loadout,
+                    loadout_open: false,
+                    progress_panel: ProgressPanelKind::None,
+                    progress: &progress,
+                    records: &records,
+                    reward: None,
+                    region_open: false,
+                    region_selected: "sunderlandpoison",
+                    hint: None,
+                    seed: st.seed,
+                    stage_id: &st.stage_id,
+                    map_mode: MapMode::Radar,
+                    continue_hover: None,
+                    reward_card_hover: None,
+                };
+                hud_classic::draw_bottom_hud(&mut c, &st, &sprites, &meta);
+            }
+            pix
+        };
+
+        let pix_ready = render_hud(0.0, &mut fonts);
+        let pix_cd = render_hud(4.5, &mut fonts);
+
+        // Verify upper row slot R (idx 9) drew visible pixels and changed under cooldown overlay
+        let r_rect = hud_classic::SKILL_SLOT_RECTS[9];
+        let mut ready_non_zero = 0usize;
+        let mut cd_diff = 0usize;
+        for py in (r_rect[1] as u32)..((r_rect[1] + r_rect[3]) as u32) {
+            for px in (r_rect[0] as u32)..((r_rect[0] + r_rect[2]) as u32) {
+                let p1 = pix_ready.pixel(px, py).expect("px");
+                let p2 = pix_cd.pixel(px, py).expect("px");
+                if p1.alpha() > 0 {
+                    ready_non_zero += 1;
+                }
+                if p1 != p2 {
+                    cd_diff += 1;
+                }
+            }
+        }
+        assert!(
+            ready_non_zero > 200,
+            "upper row slot R must render frame + icon + badge (got {ready_non_zero} opaque px)"
+        );
+        assert!(
+            cd_diff > 100,
+            "upper row slot R must visibly darken/show countdown on cooldown (got {cd_diff} diff px)"
+        );
+
+        // Verify empty upper row slot Q (idx 6) still renders its slot frame + key badge
+        let q_rect = hud_classic::SKILL_SLOT_RECTS[6];
+        let mut q_non_zero = 0usize;
+        for py in (q_rect[1] as u32)..((q_rect[1] + q_rect[3]) as u32) {
+            for px in (q_rect[0] as u32)..((q_rect[0] + q_rect[2]) as u32) {
+                if pix_ready.pixel(px, py).expect("px").alpha() > 0 {
+                    q_non_zero += 1;
+                }
+            }
+        }
+        assert!(
+            q_non_zero > 200,
+            "empty upper row slot Q must still render its translucent slot frame + key badge"
+        );
+    }
+
+    #[test]
+    fn test_loadout_panel_twelve_slots_hit_test_and_render() {
+        // Upper row Q..Y (6..12) sits above lower row A..H (0..6) in the K loadout panel
+        let ox = 334.0f32;
+        let oy = 80.0f32;
+        for col in 0..6usize {
+            let cx = ox + 32.0 + col as f32 * 38.0 + 15.0;
+            // Upper row (Q..Y = 6..12)
+            assert_eq!(
+                hit_test_loadout_panel(cx, oy + 26.0 + 15.0),
+                Some(PanelAction::SelectLoadoutSlot(col + 6))
+            );
+            assert_eq!(hit_test_loadout_slot(cx, oy + 26.0 + 15.0), Some(col + 6));
+            // Lower row (A..H = 0..6)
+            assert_eq!(
+                hit_test_loadout_panel(cx, oy + 60.0 + 15.0),
+                Some(PanelAction::SelectLoadoutSlot(col))
+            );
+            assert_eq!(hit_test_loadout_slot(cx, oy + 60.0 + 15.0), Some(col));
+        }
+        // Cycle buttons `<` and `>`
+        assert_eq!(
+            hit_test_loadout_panel(ox + 40.0, oy + 104.0),
+            Some(PanelAction::CycleLoadoutSkill(-1))
+        );
+        assert_eq!(
+            hit_test_loadout_panel(ox + 240.0, oy + 104.0),
+            Some(PanelAction::CycleLoadoutSkill(1))
+        );
     }
 }
