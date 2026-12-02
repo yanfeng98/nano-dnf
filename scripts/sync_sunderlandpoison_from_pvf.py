@@ -288,7 +288,7 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R1 (1,0) 枯林毒径 (width 1118.3, W + S gates) ──
-    # Video 50.1..83.9s: Lv6 青哥布林 x5 + Lv9 冰霜哥布林 x2 + Lv10 投掷十夫长 x2
+    # Video 50.1..83.9s: Lv6 青哥布林 x5 + Lv8/9 冰霜哥布林 x2 + Lv10 投掷十夫长 x2
     # Props: 3 barrels, 2 red apple trees, 2 foreground logs, 2 green swamps, 1 moss boulder
     r1_props = [
         p("treeLeafy", 215, 1.0),
@@ -324,7 +324,7 @@ def build_recorded_rooms() -> list[dict]:
         e("goblinBlue", 590, 320, 6, 42),
         e("goblinBlue", 675, 215, 6, 42),
         e("goblinBlue", 780, 285, 6, 42),
-        e("frostGoblin", 640, 260, 9, 118),
+        e("frostGoblin", 640, 260, 8, 112),
         e("frostGoblin", 845, 200, 9, 125),
         e("throwerElite", 730, 330, 10, 140),
         e("throwerElite", 905, 255, 10, 140),
@@ -339,7 +339,7 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R2 (1,1) 毒雾林地 (width 1118.3, N @ 0.62 + E + S gates) ──
-    # Video 84.3..133.0s: Lv9/10 萤光猫妖 x2 + Lv9 投掷十夫长 x2 + Lv10 暗咒猫妖 x1
+    # Video 84.3..133.0s: Lv8/10 萤光猫妖 x2 + Lv9 投掷十夫长 x2 + Lv10 暗咒猫妖 x1
     #   + 精英暗咒猫妖 x1 + Lv12 冰霜哥布林 x2
     # Props: 6 broken stone pillars (3 pairs), 1 medium poison swamp, 1 barrel, 1 apple tree
     r2_props = [
@@ -367,7 +367,7 @@ def build_recorded_rooms() -> list[dict]:
         p("grassPatch", 310, 0.22),
     ]
     r2_enemies = [
-        e("sirogaru", 435, 290, 9, 112),
+        e("sirogaru", 435, 290, 8, 112),
         e("sirogaru", 615, 195, 10, 140),
         e("throwerElite", 735, 310, 9, 125),
         e("throwerElite", 870, 225, 9, 125),
@@ -482,7 +482,7 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R5 (3,0) 毒猫领地 (width 1118.3, W Boss gate + S gate) ──
-    # Video 228.3..257.6s: open arena; Lv9 暗咒 x1, Lv9 红毛猫妖 x1, Lv8/10 萤光 x2,
+    # Video 228.3..257.6s: open arena; Lv9 暗咒 x1, Lv8 猫妖 x1, Lv8/10 萤光 x2,
     #   Lv10 投掷十夫长 x2, Lv9 冰霜哥布林 x1, Lv6 青哥布林 x1
     # Props: 1 apple tree, 3 barrels, open floor
     r5_props = [
@@ -506,7 +506,7 @@ def build_recorded_rooms() -> list[dict]:
     ]
     r5_enemies = [
         e("kurogaru", 435, 290, 9, 125),
-        e("lugaru", 530, 215, 9, 112),
+        e("lugaru", 530, 215, 8, 112),
         e("sirogaru", 605, 310, 8, 112),
         e("sirogaru", 715, 210, 10, 140),
         e("throwerElite", 345, 240, 10, 140),
@@ -524,7 +524,7 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R6 (2,0) 毒猫王巢穴 (Boss, width 1278.1, E gate only) ──
-    # Video 258.0..326.0s: Lv11 领主-毒猫王 x1 (616 Exp) + 萤光猫妖 x2 + 暗咒猫妖 x3 + 冰霜哥布林 x2
+    # Video 258.0..326.0s: Lv11 领主-毒猫王 x1 (616 Exp) + Lv8 猫妖 x1 + Lv9 萤光猫妖 x1 + 暗咒猫妖 x3 + 冰霜哥布林 x2
     # Props: 2 giant slanted logs along back, 2 moss stone heads right-back, 1 large poison swamp,
     #   3 clusters of purple poison flowers, 2 red chests left, 2 barrels, 1 large green swamp, 1 apple tree
     r6_props = [
@@ -566,7 +566,7 @@ def build_recorded_rooms() -> list[dict]:
     ]
     r6_enemies = [
         e("penrilBoss", 370, 260, 11, 616),
-        e("sirogaru", 460, 195, 8, 112),
+        e("lugaru", 460, 195, 8, 112),
         e("sirogaru", 545, 315, 9, 125),
         e("kurogaru", 595, 235, 9, 125),
         e("kurogaru", 700, 295, 9, 125),
