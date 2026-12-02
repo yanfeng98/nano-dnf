@@ -16,25 +16,27 @@ pub use hud::{
     character_info_panel_origin, character_info_tab_rect, clamp_character_info_offset,
     clamp_inventory_offset_side_by_side, clamp_panel_offset, draw_character_info_panel_full,
     draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_full, draw_progress_panel_with_offset, draw_progress_panel_with_state,
-    draw_title_test_mode_toggle, hit_test_character_info_equip_slot, hit_test_character_info_panel,
+    draw_progress_panel_full, draw_progress_panel_with_offset, draw_progress_panel_with_shop,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle,
+    hit_test_character_info_equip_slot, hit_test_character_info_panel,
     hit_test_character_info_title_bar, hit_test_inventory_bag_slot_for,
     hit_test_inventory_bag_slot_side_by_side, hit_test_inventory_bag_slot_with_offset,
     hit_test_inventory_equip_slot_for, hit_test_inventory_equip_slot_side_by_side,
     hit_test_inventory_equip_slot_with_offset, hit_test_inventory_panel_side_by_side,
     hit_test_inventory_title_bar_side_by_side, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_panel_title_bar, hit_test_progress_panel,
-    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state,
+    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state, hit_test_shop_panel,
     hit_test_title_test_mode, inventory_panel_origin, inventory_panel_origin_with_offset,
     mail_panel_button_rect, mail_panel_row_rect, minimap_window_box, point_in_character_info_panel,
     point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_side_by_side,
     point_in_inventory_bag_grid_with_offset, point_in_inventory_equip_area_for,
     point_in_inventory_equip_area_side_by_side, point_in_inventory_equip_area_with_offset,
     point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_panel_origin, status_panel_origin_with_offset,
-    system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
-    ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    CHARACTER_INFO_TAB_LABELS, DANJI_GREETING, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
+    resolve_sell_bag_slot, shop_button_rect, shop_buyback_slot_rect, shop_panel_origin,
+    status_panel_origin_with_offset, system_menu_button_rect, DragPayload, MapMode, MapRect,
+    PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, ShopKind, ShopMode, ShopView,
+    SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, CHARACTER_INFO_TAB_LABELS, DANJI_GREETING,
+    SHOP_TOWN_BUYBACK_ROW_START, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -46,7 +48,8 @@ pub use region_select::{
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
-    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, hit_test_town_npc,
+    draw_town_hud, draw_town_map_overlay, hit_test_post_clear_delilah, hit_test_town_map_button,
+    hit_test_town_npc, post_clear_delilah_screen_rect, post_clear_delilah_world_pos,
     step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView,
     TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
     TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
@@ -183,6 +186,7 @@ pub struct ModalOverlay<'a> {
     pub bag_tab: usize,
     pub mail_selected: usize,
     pub confirm_repair_all: bool,
+    pub shop_view: ShopView<'a>,
     pub loadout_open: bool,
     pub loadout_slot: usize,
     pub town_map_open: bool,
@@ -399,7 +403,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     } else if ov.progress_panel != ProgressPanelKind::None
         && ov.progress_panel != ProgressPanelKind::Equip
     {
-        hud::draw_progress_panel_with_level(
+        hud::draw_progress_panel_with_shop(
             c,
             sprites,
             ov.progress_panel,
@@ -407,6 +411,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.bag_tab,
             ov.mail_selected,
             ov.confirm_repair_all,
+            ov.shop_view,
             ov.system_menu,
             ov.panel_offset,
             ov.hover_view,
@@ -1000,12 +1005,13 @@ mod tests {
             ),
             Some(PanelAction::InteractSlot(1))
         );
+        let close_r = shop_button_rect(PanelAction::Close).expect("shop close rect");
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Shop,
                 &progress,
-                shop_ox + 150.0,
-                shop_oy + 340.0
+                close_r.x + close_r.w * 0.5,
+                close_r.y + close_r.h * 0.5,
             ),
             Some(PanelAction::Close)
         );
@@ -1192,19 +1198,27 @@ mod tests {
         ));
         progress_rs::degrade_weapon_durability(&mut progress, 10);
 
-        let (shop_ox, shop_oy) = shop_panel_origin();
         let (inv_ox, inv_oy) = inventory_panel_origin(true);
-        // Left pane RepairAll button hit-test
-        assert_eq!(
-            hit_test_progress_panel_with_state(
-                ProgressPanelKind::Shop,
-                &progress,
-                0,
-                shop_ox + 40.0,
-                shop_oy + 340.0,
-            ),
-            Some(PanelAction::RepairAll)
-        );
+        // Left pane 4 bottom buttons: 出售 / 购买 / 修理 / 全部修理 + top-right X close
+        for expected in [
+            PanelAction::ToggleShopSellMode,
+            PanelAction::ShopBuy,
+            PanelAction::ToggleShopRepairMode,
+            PanelAction::RepairAll,
+            PanelAction::Close,
+        ] {
+            let r = shop_button_rect(expected).expect("shop button rect");
+            assert_eq!(
+                hit_test_progress_panel_with_state(
+                    ProgressPanelKind::Shop,
+                    &progress,
+                    0,
+                    r.x + r.w * 0.5,
+                    r.y + r.h * 0.5,
+                ),
+                Some(expected)
+            );
+        }
         // Right pane: full inventory panel (weapon equip slot & bag slot)
         assert_eq!(
             hit_test_progress_panel_with_state(
@@ -1258,6 +1272,133 @@ mod tests {
             pix_idle.data(),
             pix_confirm.data(),
             "Shop confirm_repair_all=true should render a distinct confirmation state"
+        );
+    }
+
+    #[test]
+    fn test_delilah_hit_test_and_shop_sell_repair_buyback_render() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        // 1. Delilah NPC screen hit-test only activates in post_clear
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(42),
+            stage: Some("sunderlandpoison"),
+            ..Default::default()
+        });
+        assert!(post_clear_delilah_screen_rect(&state).is_none());
+        assert!(!hit_test_post_clear_delilah(&state, 400.0, 300.0));
+
+        state.post_clear = true;
+        state.post_clear_camp_pos = Some((320.0, 40.0));
+        let rect = post_clear_delilah_screen_rect(&state).expect("delilah rect in post_clear");
+        assert!(hit_test_post_clear_delilah(
+            &state,
+            rect.x + rect.w * 0.5,
+            rect.y + rect.h * 0.5
+        ));
+        assert!(!hit_test_post_clear_delilah(&state, rect.x - 10.0, rect.y));
+
+        // 2. Buyback slot hit-test for Delilah (slot 0) and Town (row 3)
+        let progress = progress_rs::defaults();
+        let buyback = vec![progress_rs::BuybackEntry {
+            item_id: "ironGreatsword".to_string(),
+            count: 1,
+            total_gold: 160,
+        }];
+        let delilah_view = ShopView {
+            kind: ShopKind::Delilah,
+            mode: ShopMode::Browse,
+            buyback: &buyback,
+        };
+        let delilah_r = shop_buyback_slot_rect(ShopKind::Delilah, 0).expect("delilah buyback 0");
+        assert_eq!(
+            hit_test_shop_panel(
+                delilah_view,
+                &progress,
+                0,
+                delilah_r.x + delilah_r.w * 0.5,
+                delilah_r.y + delilah_r.h * 0.5,
+            ),
+            Some(PanelAction::BuybackSlot(0))
+        );
+        let town_view = ShopView {
+            kind: ShopKind::Town,
+            mode: ShopMode::Browse,
+            buyback: &buyback,
+        };
+        let town_r = shop_buyback_slot_rect(ShopKind::Town, 0).expect("town buyback 0");
+        assert!(town_r.y > delilah_r.y);
+        assert_eq!(
+            hit_test_shop_panel(
+                town_view,
+                &progress,
+                0,
+                town_r.x + town_r.w * 0.5,
+                town_r.y + town_r.h * 0.5,
+            ),
+            Some(PanelAction::BuybackSlot(0))
+        );
+
+        // 3. Sell mode, RepairSingle mode, and buyback entries render distinct frames
+        let mut render_shop = |view: ShopView<'_>, hover: Option<(f32, f32)>| {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, &mut fonts);
+            draw_progress_panel_with_shop(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                0,
+                false,
+                view,
+                SystemMenuState::default(),
+                (0.0, 0.0),
+                hover,
+                11,
+            );
+            pix.data().to_vec()
+        };
+
+        let px_empty_delilah = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::Browse,
+                buyback: &[],
+            },
+            None,
+        );
+        let px_buyback_delilah = render_shop(delilah_view, None);
+        let px_sell_mode = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::Sell,
+                buyback: &buyback,
+            },
+            Some((500.0, 300.0)),
+        );
+        let px_repair_mode = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::RepairSingle,
+                buyback: &buyback,
+            },
+            Some((500.0, 300.0)),
+        );
+
+        assert_ne!(
+            px_empty_delilah, px_buyback_delilah,
+            "Delilah grid must visually display sold items for buyback"
+        );
+        assert_ne!(
+            px_buyback_delilah, px_sell_mode,
+            "ShopMode::Sell must render active sell highlight & cursor badge"
+        );
+        assert_ne!(
+            px_sell_mode, px_repair_mode,
+            "ShopMode::RepairSingle must render distinct active repair highlight & cursor badge"
         );
     }
 
@@ -1812,6 +1953,7 @@ mod tests {
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -1989,6 +2131,7 @@ mod tests {
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,
+                shop_view: ShopView::default(),
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: false,
@@ -2071,6 +2214,7 @@ mod tests {
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -2261,6 +2405,7 @@ mod tests {
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -2466,6 +2611,7 @@ mod tests {
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2528,6 +2674,7 @@ mod tests {
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2669,6 +2816,7 @@ mod tests {
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2832,6 +2980,7 @@ mod tests {
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,

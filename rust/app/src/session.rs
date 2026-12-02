@@ -57,6 +57,8 @@ pub enum SessionKey {
     Backspace,
     AltLeft,
     AltRight,
+    ShiftLeft,
+    ShiftRight,
     F1,
     F2,
     F3,
@@ -136,6 +138,9 @@ pub struct GameSession {
     pub bag_tab: usize,
     pub mail_selected: usize,
     pub confirm_repair_all: bool,
+    pub shop_kind: render_rs::ShopKind,
+    pub shop_mode: render_rs::ShopMode,
+    pub shop_buyback: Vec<progress_rs::BuybackEntry>,
     pub bgm_enabled: bool,
     pub sfx_enabled: bool,
     pub map_mode: MapMode,
@@ -196,6 +201,9 @@ impl GameSession {
             bag_tab: 0,
             mail_selected: 0,
             confirm_repair_all: false,
+            shop_kind: render_rs::ShopKind::Town,
+            shop_mode: render_rs::ShopMode::Browse,
+            shop_buyback: Vec::new(),
             bgm_enabled: true,
             sfx_enabled: true,
             map_mode: MapMode::Radar,
@@ -233,6 +241,41 @@ impl GameSession {
             loadout,
             "鬼剑士".to_string(),
         )
+    }
+
+    pub fn shop_view(&self) -> render_rs::ShopView<'_> {
+        render_rs::ShopView {
+            kind: self.shop_kind,
+            mode: self.shop_mode,
+            buyback: &self.shop_buyback,
+        }
+    }
+
+    fn shift_held(&self) -> bool {
+        self.held_keys.contains(&SessionKey::ShiftLeft)
+            || self.held_keys.contains(&SessionKey::ShiftRight)
+    }
+
+    fn reset_shop_session(&mut self) {
+        self.shop_mode = render_rs::ShopMode::Browse;
+        self.confirm_repair_all = false;
+        self.shop_buyback.clear();
+    }
+
+    fn open_shop(&mut self, kind: render_rs::ShopKind) {
+        if self.progress_panel != ProgressPanelKind::Shop || self.shop_kind != kind {
+            self.shop_buyback.clear();
+        }
+        self.loadout_open = false;
+        self.town_map_open = false;
+        self.character_info_open = false;
+        self.panel_drag_anchor = None;
+        self.panel_drag_is_char_info = false;
+        self.panel_offset = (0.0, 0.0);
+        self.shop_kind = kind;
+        self.shop_mode = render_rs::ShopMode::Browse;
+        self.confirm_repair_all = false;
+        self.progress_panel = ProgressPanelKind::Shop;
     }
 
     pub fn on_focus_lost(&mut self) {
@@ -363,6 +406,20 @@ impl GameSession {
             if let Some(equip_idx) =
                 render_rs::hit_test_inventory_equip_slot_side_by_side(bag_side_by_side, off, ax, ay)
             {
+                if self.progress_panel == ProgressPanelKind::Shop {
+                    match self.shop_mode {
+                        render_rs::ShopMode::Sell => {
+                            self.active_hint =
+                                Some(("已穿戴装备请先卸回背包再出售".to_string(), 2.2));
+                            return effects;
+                        }
+                        render_rs::ShopMode::RepairSingle => {
+                            self.repair_equip_slot(equip_idx, &mut effects);
+                            return effects;
+                        }
+                        render_rs::ShopMode::Browse => {}
+                    }
+                }
                 if let Some(&slot_key) = progress_rs::EQUIP_SLOTS.get(equip_idx) {
                     if let Some(item_id) = self
                         .progress
@@ -386,7 +443,42 @@ impl GameSession {
             ) {
                 let entries = render_rs::bag_entries_for_tab(&self.progress, self.bag_tab);
                 if let Some(&(id, _)) = entries.get(bag_idx) {
-                    self.drag_payload = Some(render_rs::DragPayload::BagItem(id.to_string()));
+                    let id_str = id.to_string();
+                    if self.progress_panel == ProgressPanelKind::Shop {
+                        match self.shop_mode {
+                            render_rs::ShopMode::Sell => {
+                                let is_stackable =
+                                    progress_rs::item_spec(&id_str).is_some_and(|sp| {
+                                        matches!(
+                                            sp.category,
+                                            progress_rs::ItemCategory::Consumable
+                                                | progress_rs::ItemCategory::Material
+                                        )
+                                    });
+                                let qty = if is_stackable && self.shift_held() {
+                                    u32::MAX
+                                } else {
+                                    1
+                                };
+                                self.try_sell_bag_item_qty(&id_str, qty, &mut effects);
+                                return effects;
+                            }
+                            render_rs::ShopMode::RepairSingle => {
+                                let is_equip = progress_rs::item_spec(&id_str).is_some_and(|sp| {
+                                    sp.category == progress_rs::ItemCategory::Equipment
+                                });
+                                let msg = if is_equip {
+                                    "该装备耐久已满，无需修理"
+                                } else {
+                                    "该物品无需修理"
+                                };
+                                self.active_hint = Some((msg.to_string(), 1.8));
+                                return effects;
+                            }
+                            render_rs::ShopMode::Browse => {}
+                        }
+                    }
+                    self.drag_payload = Some(render_rs::DragPayload::BagItem(id_str));
                 }
                 return effects;
             }
@@ -400,11 +492,10 @@ impl GameSession {
                     ay,
                 )
             } else {
-                render_rs::hit_test_progress_panel_with_offset(
-                    self.progress_panel,
+                render_rs::hit_test_shop_panel(
+                    self.shop_view(),
                     &self.progress,
                     self.bag_tab,
-                    off,
                     ax,
                     ay,
                 )
@@ -487,6 +578,7 @@ impl GameSession {
                     }
                 } else if self.state.post_clear {
                     if let Some(action) = hit_test_continue(ax, ay) {
+                        self.reset_shop_session();
                         match action {
                             ContinueAction::Retry => {
                                 let st = self.state.stage_id.clone();
@@ -502,6 +594,8 @@ impl GameSession {
                                 self.mode = ScreenMode::Town;
                             }
                         }
+                    } else if render_rs::hit_test_post_clear_delilah(&self.state, ax, ay) {
+                        self.open_shop(render_rs::ShopKind::Delilah);
                     }
                 } else if !self.paused && !self.show_help {
                     if let Some(slot_idx) = hit_test_consumable_slot(ax, ay) {
@@ -526,7 +620,7 @@ impl GameSession {
                     } else {
                         self.loadout_open = false;
                         self.progress_panel = ProgressPanelKind::None;
-                        self.confirm_repair_all = false;
+                        self.reset_shop_session();
                         self.town_map_open = true;
                     }
                 } else if !self.town_map_open {
@@ -661,10 +755,17 @@ impl GameSession {
         effects
     }
 
-    /// Handle right mouse button click (quick equip/unequip/use in inventory, clear slot in loadout).
+    /// Handle right mouse button click (exit shop sell/repair mode, quick equip/unequip/use in inventory, clear slot in loadout).
     pub fn on_right_click(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
         self.drag_payload = None;
+        if self.progress_panel == ProgressPanelKind::Shop
+            && self.shop_mode != render_rs::ShopMode::Browse
+        {
+            self.shop_mode = render_rs::ShopMode::Browse;
+            self.active_hint = Some(("已退出当前模式".to_string(), 1.5));
+            return effects;
+        }
         if self.loadout_open {
             if let Some(slot_idx) = render_rs::hit_test_loadout_slot(ax, ay) {
                 self.loadout = loadout_rs::clear_slot(&self.loadout, slot_idx);
@@ -803,11 +904,19 @@ impl GameSession {
                 SessionKey::KeyM => self.toggle_character_info_panel(),
                 SessionKey::KeyK => self.toggle_loadout_panel(),
                 SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
-                SessionKey::KeyU => self.toggle_progress_panel(ProgressPanelKind::Shop),
+                SessionKey::KeyU => {
+                    if self.progress_panel == ProgressPanelKind::Shop {
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.reset_shop_session();
+                    } else {
+                        self.open_shop(render_rs::ShopKind::Town);
+                    }
+                }
                 SessionKey::KeyN => {
                     self.loadout_open = false;
                     self.progress_panel = ProgressPanelKind::None;
                     self.character_info_open = false;
+                    self.reset_shop_session();
                     self.town_map_open = !self.town_map_open;
                 }
                 SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
@@ -827,7 +936,12 @@ impl GameSession {
                 SessionKey::Digit8 => self.handle_digit(7, &mut effects),
                 SessionKey::Digit9 => self.handle_digit(8, &mut effects),
                 SessionKey::Escape => {
-                    if self.town_map_open {
+                    if self.progress_panel == ProgressPanelKind::Shop
+                        && self.shop_mode != render_rs::ShopMode::Browse
+                    {
+                        self.shop_mode = render_rs::ShopMode::Browse;
+                        self.active_hint = Some(("已退出当前模式".to_string(), 1.5));
+                    } else if self.town_map_open {
                         self.town_map_open = false;
                     } else if self.loadout_open {
                         self.loadout_open = false;
@@ -836,7 +950,7 @@ impl GameSession {
                     {
                         self.progress_panel = ProgressPanelKind::None;
                         self.character_info_open = false;
-                        self.confirm_repair_all = false;
+                        self.reset_shop_session();
                     }
                 }
                 _ => {}
@@ -873,16 +987,24 @@ impl GameSession {
                 SessionKey::KeyP => self.paused = !self.paused,
                 SessionKey::F1 => self.show_help = !self.show_help,
                 SessionKey::Escape => {
-                    self.show_help = false;
-                    self.loadout_open = false;
-                    self.progress_panel = ProgressPanelKind::None;
-                    self.character_info_open = false;
-                    self.confirm_repair_all = false;
+                    if self.progress_panel == ProgressPanelKind::Shop
+                        && self.shop_mode != render_rs::ShopMode::Browse
+                    {
+                        self.shop_mode = render_rs::ShopMode::Browse;
+                        self.active_hint = Some(("已退出当前模式".to_string(), 1.5));
+                    } else {
+                        self.show_help = false;
+                        self.loadout_open = false;
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.character_info_open = false;
+                        self.reset_shop_session();
+                    }
                 }
                 SessionKey::F4 => {
                     self.loadout_open = false;
                     self.progress_panel = ProgressPanelKind::None;
                     self.character_info_open = false;
+                    self.reset_shop_session();
                     self.restore_player_on_town_return();
                     self.town = TownMotion::return_from_dungeon();
                     self.mode = ScreenMode::Town;
@@ -906,7 +1028,12 @@ impl GameSession {
                 SessionKey::KeyK => self.toggle_loadout_panel(),
                 SessionKey::KeyL => self.toggle_progress_panel(ProgressPanelKind::Quest),
                 SessionKey::KeyU if self.state.post_clear => {
-                    self.toggle_progress_panel(ProgressPanelKind::Shop)
+                    if self.progress_panel == ProgressPanelKind::Shop {
+                        self.progress_panel = ProgressPanelKind::None;
+                        self.reset_shop_session();
+                    } else {
+                        self.open_shop(render_rs::ShopKind::Delilah);
+                    }
                 }
                 SessionKey::Backspace => self.salvage_first_equipment(&mut effects),
                 SessionKey::ArrowLeft if self.loadout_open => {
@@ -1205,7 +1332,7 @@ impl GameSession {
         self.loadout_open = false;
         self.progress_panel = ProgressPanelKind::None;
         self.character_info_open = false;
-        self.confirm_repair_all = false;
+        self.reset_shop_session();
         self.map_mode = MapMode::Radar;
         self.seen_hints.clear();
         self.active_hint = None;
@@ -1222,7 +1349,11 @@ impl GameSession {
     fn toggle_character_info_panel(&mut self) {
         self.loadout_open = false;
         self.town_map_open = false;
-        self.confirm_repair_all = false;
+        if self.progress_panel == ProgressPanelKind::Shop {
+            self.reset_shop_session();
+        } else {
+            self.confirm_repair_all = false;
+        }
         self.panel_drag_anchor = None;
         self.panel_drag_is_char_info = false;
         if self.character_info_open {
@@ -1247,7 +1378,11 @@ impl GameSession {
         }
         self.loadout_open = false;
         self.town_map_open = false;
-        self.confirm_repair_all = false;
+        if self.progress_panel == ProgressPanelKind::Shop {
+            self.reset_shop_session();
+        } else {
+            self.confirm_repair_all = false;
+        }
         self.panel_drag_anchor = None;
         self.panel_drag_is_char_info = false;
         if kind == ProgressPanelKind::Bag {
@@ -1278,7 +1413,7 @@ impl GameSession {
         self.progress_panel = ProgressPanelKind::None;
         self.character_info_open = false;
         self.town_map_open = false;
-        self.confirm_repair_all = false;
+        self.reset_shop_session();
         self.loadout_open = !self.loadout_open;
     }
 
@@ -1286,7 +1421,7 @@ impl GameSession {
         self.loadout_open = false;
         self.character_info_open = false;
         self.town_map_open = false;
-        self.confirm_repair_all = false;
+        self.reset_shop_session();
         self.progress_panel = ProgressPanelKind::Mail;
         if self.mail_selected >= self.progress.mails.len() {
             self.mail_selected = 0;
@@ -1337,7 +1472,7 @@ impl GameSession {
                 self.loadout_open = true;
             }
             TownNpcAction::Shop => {
-                self.progress_panel = ProgressPanelKind::Shop;
+                self.open_shop(render_rs::ShopKind::Town);
             }
             TownNpcAction::DanjiMenu => {
                 self.progress_panel = ProgressPanelKind::DanjiMenu;
@@ -1364,7 +1499,7 @@ impl GameSession {
                     self.progress_panel = ProgressPanelKind::None;
                     self.character_info_open = false;
                 }
-                self.confirm_repair_all = false;
+                self.reset_shop_session();
             }
             PanelAction::CloseCharacterInfo => {
                 self.character_info_open = false;
@@ -1377,8 +1512,59 @@ impl GameSession {
             }
             PanelAction::InteractSlot(idx) => {
                 self.confirm_repair_all = false;
+                if self.progress_panel == ProgressPanelKind::Shop
+                    && (self.shop_mode != render_rs::ShopMode::Browse
+                        || self.shop_kind != render_rs::ShopKind::Town)
+                {
+                    return;
+                }
                 self.interact_panel_slot(idx, effects);
                 self.sync_equipment_to_player();
+            }
+            PanelAction::ToggleShopSellMode => {
+                self.confirm_repair_all = false;
+                if self.shop_mode == render_rs::ShopMode::Sell {
+                    self.shop_mode = render_rs::ShopMode::Browse;
+                    self.active_hint = Some(("已退出出售模式".to_string(), 1.5));
+                } else {
+                    self.shop_mode = render_rs::ShopMode::Sell;
+                    self.active_hint = Some((
+                        "出售模式：左键点击背包物品出售（Shift+左键整组），右键/Esc退出"
+                            .to_string(),
+                        2.8,
+                    ));
+                }
+            }
+            PanelAction::ShopBuy => {
+                self.confirm_repair_all = false;
+                if self.shop_mode != render_rs::ShopMode::Browse {
+                    self.shop_mode = render_rs::ShopMode::Browse;
+                    self.active_hint = Some(("已切换至购买模式".to_string(), 1.8));
+                } else if !self.shop_buyback.is_empty() {
+                    let last = self.shop_buyback.len() - 1;
+                    self.try_buyback_slot(last, effects);
+                } else {
+                    self.active_hint = Some(("点击商品或已出售物品进行购买/回购".to_string(), 1.8));
+                }
+            }
+            PanelAction::ToggleShopRepairMode => {
+                self.confirm_repair_all = false;
+                if self.shop_mode == render_rs::ShopMode::RepairSingle {
+                    self.shop_mode = render_rs::ShopMode::Browse;
+                    self.active_hint = Some(("已退出修理模式".to_string(), 1.5));
+                } else {
+                    self.shop_mode = render_rs::ShopMode::RepairSingle;
+                    self.active_hint = Some((
+                        "单件修理模式：左键点击受损装备修理，右键/Esc退出".to_string(),
+                        2.5,
+                    ));
+                }
+            }
+            PanelAction::BuybackSlot(idx) => {
+                self.confirm_repair_all = false;
+                if self.shop_mode == render_rs::ShopMode::Browse {
+                    self.try_buyback_slot(idx, effects);
+                }
             }
             PanelAction::InteractBagSlot(idx) => {
                 self.confirm_repair_all = false;
@@ -1408,6 +1594,7 @@ impl GameSession {
                 self.confirm_repair_all = false;
             }
             PanelAction::RepairAll => {
+                self.shop_mode = render_rs::ShopMode::Browse;
                 let needed = progress_rs::repair_all_cost(&self.progress);
                 if needed == 0 {
                     self.confirm_repair_all = false;
@@ -1438,19 +1625,7 @@ impl GameSession {
             }
             PanelAction::RepairEquipSlot(idx) => {
                 self.confirm_repair_all = false;
-                if let Some(&slot) = progress_rs::EQUIP_SLOTS.get(idx) {
-                    let cost = progress_rs::repair_cost_slot(&self.progress, slot);
-                    if cost == 0 {
-                        self.active_hint = Some(("该部位耐久已满，无需修理".to_string(), 1.8));
-                    } else if let Some(paid) = progress_rs::repair_slot(&mut self.progress, slot) {
-                        self.sync_equipment_to_player();
-                        self.active_hint = Some((format!("单件修理完成，花费 {paid} 金币"), 2.2));
-                        effects.push(SessionEffect::Save);
-                    } else {
-                        self.active_hint =
-                            Some((format!("金币不足，单件修理需要 {cost} 金币"), 2.0));
-                    }
-                }
+                self.repair_equip_slot(idx, effects);
             }
             PanelAction::BuyDanjiPot => {
                 self.confirm_repair_all = false;
@@ -1481,8 +1656,7 @@ impl GameSession {
                 self.active_hint = Some((format!("火罐：「{}」", render_rs::DANJI_GREETING), 3.0));
             }
             PanelAction::DanjiOpenShop => {
-                self.confirm_repair_all = false;
-                self.progress_panel = ProgressPanelKind::Shop;
+                self.open_shop(render_rs::ShopKind::Town);
             }
             PanelAction::DanjiOpenQuest => {
                 self.confirm_repair_all = false;
@@ -1622,12 +1796,26 @@ impl GameSession {
     }
 
     fn try_sell_bag_item(&mut self, item_id: &str, effects: &mut Vec<SessionEffect>) {
+        self.try_sell_bag_item_qty(item_id, 1, effects);
+    }
+
+    fn try_sell_bag_item_qty(&mut self, item_id: &str, qty: u32, effects: &mut Vec<SessionEffect>) {
         let name = progress_rs::item_spec(item_id)
             .map(|s| s.name)
             .unwrap_or(item_id);
-        match progress_rs::try_sell_item(&mut self.progress, item_id) {
-            Ok(gold) => {
-                self.active_hint = Some((format!("已出售 {name}，获得 {gold} 金币"), 2.2));
+        match progress_rs::try_sell_item_qty(&mut self.progress, item_id, qty) {
+            Ok((sold_qty, total_gold)) => {
+                self.shop_buyback.push(progress_rs::BuybackEntry {
+                    item_id: item_id.to_string(),
+                    count: sold_qty,
+                    total_gold,
+                });
+                let msg = if sold_qty > 1 {
+                    format!("已出售 {name} x{sold_qty}，获得 {total_gold} 金币")
+                } else {
+                    format!("已出售 {name}，获得 {total_gold} 金币")
+                };
+                self.active_hint = Some((msg, 2.2));
                 effects.push(SessionEffect::Save);
             }
             Err(progress_rs::SellError::UnsellableResurrectCoin) => {
@@ -1637,6 +1825,48 @@ impl GameSession {
                 self.active_hint = Some((format!("任务物品 {name} 不可出售"), 2.2));
             }
             Err(progress_rs::SellError::UnknownItem | progress_rs::SellError::NotInBag) => {}
+        }
+    }
+
+    fn try_buyback_slot(&mut self, idx: usize, effects: &mut Vec<SessionEffect>) {
+        let Some(entry) = self.shop_buyback.get(idx).cloned() else {
+            return;
+        };
+        let name = progress_rs::item_spec(&entry.item_id)
+            .map(|s| s.name)
+            .unwrap_or(entry.item_id.as_str());
+        if progress_rs::try_buyback(&mut self.progress, &entry) {
+            self.shop_buyback.remove(idx);
+            let msg = if entry.count > 1 {
+                format!(
+                    "已回购 {name} x{}，花费 {} 金币",
+                    entry.count, entry.total_gold
+                )
+            } else {
+                format!("已回购 {name}，花费 {} 金币", entry.total_gold)
+            };
+            self.active_hint = Some((msg, 2.2));
+            effects.push(SessionEffect::Save);
+        } else {
+            self.active_hint = Some((
+                format!("金币不足，回购 {name} 需要 {} 金币", entry.total_gold),
+                2.0,
+            ));
+        }
+    }
+
+    fn repair_equip_slot(&mut self, idx: usize, effects: &mut Vec<SessionEffect>) {
+        if let Some(&slot) = progress_rs::EQUIP_SLOTS.get(idx) {
+            let cost = progress_rs::repair_cost_slot(&self.progress, slot);
+            if cost == 0 {
+                self.active_hint = Some(("该部位耐久已满，无需修理".to_string(), 1.8));
+            } else if let Some(paid) = progress_rs::repair_slot(&mut self.progress, slot) {
+                self.sync_equipment_to_player();
+                self.active_hint = Some((format!("单件修理完成，花费 {paid} 金币"), 2.2));
+                effects.push(SessionEffect::Save);
+            } else {
+                self.active_hint = Some((format!("金币不足，单件修理需要 {cost} 金币"), 2.0));
+            }
         }
     }
 
@@ -3450,6 +3680,7 @@ mod tests {
                     bag_tab: session.bag_tab,
                     mail_selected: session.mail_selected,
                     confirm_repair_all: session.confirm_repair_all,
+                    shop_view: session.shop_view(),
                     loadout_open: session.loadout_open,
                     loadout_slot: session.loadout_slot,
                     town_map_open: session.town_map_open,
@@ -4296,6 +4527,7 @@ mod tests {
                         bag_tab: session.bag_tab,
                         mail_selected: session.mail_selected,
                         confirm_repair_all: session.confirm_repair_all,
+                        shop_view: session.shop_view(),
                         loadout_open: session.loadout_open,
                         loadout_slot: session.loadout_slot,
                         town_map_open: session.town_map_open,
@@ -4630,6 +4862,233 @@ mod tests {
                 > 0.0,
             "waveWheelSlasher must enter independent cooldown after casting via KeyQ"
         );
+    }
+
+    #[test]
+    fn test_delilah_click_sell_mode_buyback_single_and_all_repair() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Playing;
+        s.state.post_clear = true;
+        s.state.post_clear_camp_pos = Some((320.0, 40.0));
+        s.progress.gold = 500;
+        progress_rs::add_item(&mut s.progress, "ironGreatsword", 1);
+        progress_rs::add_item(&mut s.progress, "material", 4);
+        progress_rs::add_item(&mut s.progress, "frostCrystal", 2);
+        progress_rs::add_item(&mut s.progress, "clothArmor", 1);
+        assert!(progress_rs::equip(
+            &mut s.progress,
+            "clothArmor",
+            "swordman",
+            11
+        ));
+        progress_rs::degrade_weapon_durability(&mut s.progress, 8);
+        progress_rs::degrade_armor_durability(&mut s.progress, 1, 6);
+
+        let click_btn = |s: &mut GameSession, action: PanelAction| {
+            let r = render_rs::shop_button_rect(action).expect("shop button rect");
+            s.on_mouse_down(r.x + r.w * 0.5, r.y + r.h * 0.5);
+            s.on_mouse_up(r.x + r.w * 0.5, r.y + r.h * 0.5);
+        };
+        let (inv_ox, inv_oy) = render_rs::inventory_panel_origin(true);
+        let bag_cell_pos = |s: &GameSession, item_id: &str| -> (f32, f32) {
+            let entries = render_rs::bag_entries_for_tab(&s.progress, s.bag_tab);
+            let idx = entries
+                .iter()
+                .position(|&(id, _)| id == item_id)
+                .expect("item in active bag tab");
+            let col = idx % 8;
+            let row = idx / 8;
+            (
+                inv_ox + 19.0 + col as f32 * 32.0 + 14.0,
+                inv_oy + 176.0 + row as f32 * 32.0 + 14.0,
+            )
+        };
+
+        // 1. Clicking Delilah NPC sprite directly in post_clear opens Delilah shop side-by-side
+        let delilah_r = render_rs::post_clear_delilah_screen_rect(&s.state).expect("delilah rect");
+        s.on_mouse_down(
+            delilah_r.x + delilah_r.w * 0.5,
+            delilah_r.y + delilah_r.h * 0.5,
+        );
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        assert_eq!(s.shop_kind, render_rs::ShopKind::Delilah);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Browse);
+
+        // 2. Toggle 出售 mode: single equip sells immediately, stackable left-click sells 1, Shift+left-click sells full stack
+        click_btn(&mut s, PanelAction::ToggleShopSellMode);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Sell);
+
+        // 2a. Single equipment
+        s.bag_tab = 0;
+        let (gx, gy) = bag_cell_pos(&s, "ironGreatsword");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(gx, gy);
+        assert_eq!(
+            s.progress.items.get("ironGreatsword").copied().unwrap_or(0),
+            0
+        );
+        assert_eq!(s.shop_buyback.len(), 1);
+        let sword_sell_gold = s.shop_buyback[0].total_gold;
+        assert_eq!(s.progress.gold, 500 + sword_sell_gold);
+
+        // 2b. Stackable material: plain left-click sells 1 unit
+        s.bag_tab = 2;
+        let (gx, gy) = bag_cell_pos(&s, "material");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(gx, gy);
+        assert_eq!(s.progress.items.get("material").copied(), Some(3));
+        assert_eq!(s.shop_buyback.len(), 2);
+        assert_eq!(s.shop_buyback[1].count, 1);
+
+        // 2c. Stackable material: Shift + left-click sells remaining full stack (3 units)
+        s.on_key(SessionKey::ShiftLeft, true);
+        let (gx, gy) = bag_cell_pos(&s, "material");
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(gx, gy);
+        s.on_key(SessionKey::ShiftLeft, false);
+        assert_eq!(s.progress.items.get("material").copied().unwrap_or(0), 0);
+        assert_eq!(s.shop_buyback.len(), 3);
+        assert_eq!(s.shop_buyback[2].count, 3);
+
+        // 2d. Unsellable guards in Sell mode: resurrectCoin, quest item, equipped weapon
+        s.bag_tab = 1;
+        let (gx, gy) = bag_cell_pos(&s, "resurrectCoin");
+        s.on_mouse_down(gx, gy);
+        assert_eq!(s.progress.items.get("resurrectCoin").copied(), Some(3));
+        assert!(s
+            .active_hint
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("不可出售")));
+
+        s.bag_tab = 3;
+        let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
+        s.on_mouse_down(gx, gy);
+        assert_eq!(s.progress.items.get("frostCrystal").copied(), Some(2));
+        assert!(s
+            .active_hint
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("不可出售")));
+
+        let weapon_x = inv_ox + 210.0 + 14.0;
+        let weapon_y = inv_oy + 78.0 + 14.0;
+        s.on_mouse_down(weapon_x, weapon_y);
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("rustyBlade")
+        );
+        assert!(s
+            .active_hint
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("卸")));
+
+        // 3. Right-click exits Sell mode without closing shop or unequipping
+        s.on_right_click(weapon_x, weapon_y);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Browse);
+        assert_eq!(
+            s.progress
+                .equipment
+                .get("weapon")
+                .and_then(|v| v.as_deref()),
+            Some("rustyBlade")
+        );
+
+        // 4. Session buyback: clicking buyback slot 0 buys back ironGreatsword at exact sell price
+        let gold_before_buyback = s.progress.gold;
+        let bb0 = render_rs::shop_buyback_slot_rect(render_rs::ShopKind::Delilah, 0).unwrap();
+        s.on_mouse_down(bb0.x + bb0.w * 0.5, bb0.y + bb0.h * 0.5);
+        assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+        assert_eq!(s.progress.gold, gold_before_buyback - sword_sell_gold);
+        assert_eq!(s.shop_buyback.len(), 2);
+
+        // 4b. Clicking 购买 button in Browse mode buys back the latest remaining entry (3x material)
+        let mat3_gold = s.shop_buyback.last().unwrap().total_gold;
+        let gold_before_btn_bb = s.progress.gold;
+        click_btn(&mut s, PanelAction::ShopBuy);
+        assert_eq!(s.progress.items.get("material").copied(), Some(3));
+        assert_eq!(s.progress.gold, gold_before_btn_bb - mat3_gold);
+        assert_eq!(s.shop_buyback.len(), 1);
+
+        // 5. Single-item repair (`修理` mode): repairs ONLY the clicked weapon slot, leaving armor damaged
+        let weapon_cost = progress_rs::repair_cost_slot(&s.progress, "weapon");
+        let armor_cost_before = progress_rs::repair_cost_slot(&s.progress, "top");
+        assert!(weapon_cost > 0 && armor_cost_before > 0);
+        click_btn(&mut s, PanelAction::ToggleShopRepairMode);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::RepairSingle);
+        let gold_before_single_repair = s.progress.gold;
+        s.on_mouse_down(weapon_x, weapon_y);
+        assert_eq!(progress_rs::repair_cost_slot(&s.progress, "weapon"), 0);
+        assert_eq!(s.progress.gold, gold_before_single_repair - weapon_cost);
+        assert_eq!(
+            progress_rs::repair_cost_slot(&s.progress, "top"),
+            armor_cost_before,
+            "single-item repair must leave other damaged slots untouched"
+        );
+
+        // 5b. Esc exits RepairSingle mode without closing shop
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Browse);
+
+        // 6. 全部修理 repairs remaining damaged armor (confirm + click)
+        click_btn(&mut s, PanelAction::RepairAll);
+        assert!(s.confirm_repair_all);
+        click_btn(&mut s, PanelAction::RepairAll);
+        assert!(!s.confirm_repair_all);
+        assert_eq!(progress_rs::repair_all_cost(&s.progress), 0);
+
+        // 7. Closing shop clears session buyback list
+        assert!(!s.shop_buyback.is_empty());
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+        assert!(
+            s.shop_buyback.is_empty(),
+            "closing shop must clear session buyback list"
+        );
+    }
+
+    #[test]
+    fn test_town_shop_reuses_sell_mode_and_session_buyback() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.progress.gold = 200;
+        progress_rs::add_item(&mut s.progress, "ironGreatsword", 1);
+
+        // Open town shop via KeyU (same path as 卡妮娜 / 火罐商店)
+        s.on_key(SessionKey::KeyU, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        assert_eq!(s.shop_kind, render_rs::ShopKind::Town);
+
+        // Enter 出售 mode and click ironGreatsword
+        let sell_btn = render_rs::shop_button_rect(PanelAction::ToggleShopSellMode).unwrap();
+        s.on_mouse_down(sell_btn.x + sell_btn.w * 0.5, sell_btn.y + sell_btn.h * 0.5);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Sell);
+
+        let (inv_ox, inv_oy) = render_rs::inventory_panel_origin(true);
+        s.bag_tab = 0;
+        let entries = render_rs::bag_entries_for_tab(&s.progress, 0);
+        let idx = entries
+            .iter()
+            .position(|&(id, _)| id == "ironGreatsword")
+            .unwrap();
+        let gx = inv_ox + 19.0 + (idx % 8) as f32 * 32.0 + 14.0;
+        let gy = inv_oy + 176.0 + (idx / 8) as f32 * 32.0 + 14.0;
+        s.on_mouse_down(gx, gy);
+        assert_eq!(s.shop_buyback.len(), 1);
+        let sold_gold = s.shop_buyback[0].total_gold;
+        assert_eq!(s.progress.gold, 200 + sold_gold);
+
+        // Exit Sell mode via right-click, then click town shop buyback slot 0 (row 3)
+        s.on_right_click(gx, gy);
+        assert_eq!(s.shop_mode, render_rs::ShopMode::Browse);
+        let bb0 = render_rs::shop_buyback_slot_rect(render_rs::ShopKind::Town, 0).unwrap();
+        s.on_mouse_down(bb0.x + bb0.w * 0.5, bb0.y + bb0.h * 0.5);
+        assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+        assert_eq!(s.progress.gold, 200);
+        assert!(s.shop_buyback.is_empty());
     }
 
     #[test]
