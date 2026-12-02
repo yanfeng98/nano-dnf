@@ -23,6 +23,46 @@ pub fn camera_x(state: &State) -> f32 {
     state.camera_x as f32
 }
 
+/// World-space foot position `(dx, dy)` of the post-clear boss-room Delilah NPC (`修理商德利拉`).
+pub fn post_clear_delilah_world_pos(state: &State) -> (f32, f32) {
+    let (dx, cz) = state.post_clear_camp_pos.unwrap_or_else(|| {
+        (
+            (state.player.x - 78.0).clamp(110.0, (core_rs::room_width(state) - 180.0).max(110.0)),
+            state.player.z + 6.0,
+        )
+    });
+    (dx as f32, floor_y(cz))
+}
+
+/// View/arena-space bounding rect for clicking `修理商德利拉` in a `post_clear` boss room.
+/// Matches the exact camera transform applied in `render()` and sprite bounds in `draw_world()`.
+pub fn post_clear_delilah_screen_rect(state: &State) -> Option<crate::hud::MapRect> {
+    if !state.post_clear {
+        return None;
+    }
+    let (dx, dy) = post_clear_delilah_world_pos(state);
+    let zoom = CAMERA_ZOOM as f32;
+    let ground_y = ARENA_GROUND_Y as f32;
+    let wx0 = dx - 48.0;
+    let wy0 = dy - 122.0;
+    let ax = VIEW_LEFT as f32 + (wx0 - state.camera_x as f32) * zoom;
+    let ay = ground_y + (wy0 - state.camera_y as f32 - ground_y) * zoom;
+    Some(crate::hud::MapRect {
+        x: ax,
+        y: ay,
+        w: 96.0 * zoom,
+        h: 128.0 * zoom,
+    })
+}
+
+/// Returns `true` if arena/view pointer `(ax, ay)` hits the rendered post-clear Delilah NPC sprite.
+pub fn hit_test_post_clear_delilah(state: &State, ax: f32, ay: f32) -> bool {
+    let Some(r) = post_clear_delilah_screen_rect(state) else {
+        return false;
+    };
+    ax >= r.x && ax <= r.x + r.w && ay >= r.y && ay <= r.y + r.h
+}
+
 pub fn scatter_hash(seed: u32, index: usize) -> f64 {
     let mut x = seed.wrapping_add((index as u32).wrapping_mul(0x9e37_79b1));
     x = (x ^ (x >> 15)).wrapping_mul(0x85eb_ca6b);
@@ -204,33 +244,71 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
         if is_set03_stage(&state.stage_id) {
-            // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
-            // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
-            const TILE_PATTERNS: [[&str; 6]; 4] = [
-                ["tile0", "tile2", "tile3", "tile0", "tile2", "tile1"],
-                ["tile3", "tile0", "tile0", "tile0", "tile2", "tile1"],
-                ["tile0", "tile0", "tile2", "tile1", "tile3", "tile0"],
-                ["tile2", "tile3", "tile0", "tile2", "tile3", "tile1"],
-            ];
-            let pat = &TILE_PATTERNS[state.cell % TILE_PATTERNS.len()];
             let tile_scale = NATIVE_SCALE as f32;
-            let mut x = 0.0f32;
-            let mut idx = 0usize;
-            while x < rw {
-                let piece = pat[idx % pat.len()];
-                let rect =
-                    scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
-                if let Some([sx, sy, sw, sh]) = rect {
-                    let dw = sw as f32 * tile_scale;
-                    let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32 * tile_scale);
-                    c.draw_image(
-                        sheet, sx, sy, sw, sh, x, back_y, dw, ground_h, false, 1.0, 0.0,
-                    );
-                    x += dw;
-                } else {
-                    break;
+            if state.stage_id == "sunderlandpoison" {
+                // Script_70.pvf Set 03 adjacency: `tile0` (low-low, 203px) & `tile2` (high-low, 233px)
+                // connect on the right to `tile0` or `tile1` (low-high, 233px); `tile1` & `tile3`
+                // (high-high, 235px) connect on the right to `tile2` or `tile3`. All patterns are
+                // cyclically valid and bottom-aligned at a uniform vertical scale so the upper
+                // grass silhouette rolls smoothly with zero vertical step at tile seams.
+                const POISON_TILE_PATTERNS: [[&str; 6]; 4] = [
+                    ["tile0", "tile1", "tile3", "tile2", "tile0", "tile0"],
+                    ["tile3", "tile2", "tile0", "tile1", "tile2", "tile1"],
+                    ["tile1", "tile2", "tile0", "tile1", "tile3", "tile2"],
+                    ["tile0", "tile1", "tile2", "tile1", "tile3", "tile2"],
+                ];
+                let pat = &POISON_TILE_PATTERNS[state.cell % POISON_TILE_PATTERNS.len()];
+                let base_h = scene_piece_rect(state, "tile0")
+                    .map(|r| r[3] as f32)
+                    .unwrap_or(203.0);
+                let base_ground_h = (ARENA_HEIGHT as f32 - back_y).max(base_h * tile_scale);
+                let v_scale = base_ground_h / base_h;
+                let ground_bottom = back_y + base_ground_h;
+                let mut x = 0.0f32;
+                let mut idx = 0usize;
+                while x < rw {
+                    let piece = pat[idx % pat.len()];
+                    let rect =
+                        scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
+                    if let Some([sx, sy, sw, sh]) = rect {
+                        let dw = sw as f32 * tile_scale;
+                        let dh = sh as f32 * v_scale;
+                        let dy = ground_bottom - dh;
+                        c.draw_image(sheet, sx, sy, sw, sh, x, dy, dw, dh, false, 1.0, 0.0);
+                        x += dw;
+                    } else {
+                        break;
+                    }
+                    idx += 1;
                 }
-                idx += 1;
+            } else {
+                // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
+                // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
+                const TILE_PATTERNS: [[&str; 6]; 4] = [
+                    ["tile0", "tile2", "tile3", "tile0", "tile2", "tile1"],
+                    ["tile3", "tile0", "tile0", "tile0", "tile2", "tile1"],
+                    ["tile0", "tile0", "tile2", "tile1", "tile3", "tile0"],
+                    ["tile2", "tile3", "tile0", "tile2", "tile3", "tile1"],
+                ];
+                let pat = &TILE_PATTERNS[state.cell % TILE_PATTERNS.len()];
+                let mut x = 0.0f32;
+                let mut idx = 0usize;
+                while x < rw {
+                    let piece = pat[idx % pat.len()];
+                    let rect =
+                        scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
+                    if let Some([sx, sy, sw, sh]) = rect {
+                        let dw = sw as f32 * tile_scale;
+                        let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32 * tile_scale);
+                        c.draw_image(
+                            sheet, sx, sy, sw, sh, x, back_y, dw, ground_h, false, 1.0, 0.0,
+                        );
+                        x += dw;
+                    } else {
+                        break;
+                    }
+                    idx += 1;
+                }
             }
             // Native client ground mist (`sprite/map/fog.img`, from `../CommonAnimation/fog.ani`
             // for `sunderland`, or `pfog.ani` tinted `RGBA(120, 0, 150, 255)` for `sunderlandpoison`).
@@ -1491,9 +1569,52 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
 
-        c.draw_image(
-            sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
-        );
+        let mut drawn_custom_body = false;
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("waveWheelSlasher") {
+            if let Some(ww_body) = sprites.get("waveWheelBody") {
+                let ww_col: u32 = if p.wave_wheel_phase == 1 {
+                    let grab_prog = (p.wave_wheel_elapsed
+                        / core_rs::player::WAVE_WHEEL_GRAB_DURATION)
+                        .clamp(0.0, 0.999);
+                    5 + ((grab_prog * 6.0) as u32).min(5)
+                } else {
+                    let dur = core_rs::TABLES
+                        .skills
+                        .get("waveWheelSlasher")
+                        .map(|s| s.duration.max(0.001))
+                        .unwrap_or(0.35);
+                    let try_prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                    ((try_prog * 5.0) as u32).min(4)
+                };
+                let ww_sx = (ww_col * cell_w).min(ww_body.width().saturating_sub(cell_w));
+                if p.wave_wheel_phase == 1 {
+                    // Subtle golden-white invincibility shimmer during grab-spin-launch
+                    c.draw_image_tinted(
+                        ww_body,
+                        ww_sx,
+                        0,
+                        cell_w,
+                        cell_h,
+                        draw_x - 2.0,
+                        draw_y - 2.0,
+                        dw + 4.0,
+                        dh + 4.0,
+                        flip,
+                        0.32,
+                        [255, 240, 180],
+                    );
+                }
+                c.draw_image(
+                    ww_body, ww_sx, 0, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
+                );
+                drawn_custom_body = true;
+            }
+        }
+        if !drawn_custom_body {
+            c.draw_image(
+                sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
+            );
+        }
 
         // Purple-green poison tint overlay when player has active `poison` status
         if p.poison_timer > 0.0 {
@@ -1595,6 +1716,88 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     arc_alpha,
                     0.0,
                 );
+            }
+        }
+
+        // Native `.NPK` Wave Wheel Slasher (`裂波斩`) slash arcs & rotating wave wheel (`vaneslash.NPK`)
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("waveWheelSlasher") {
+            if let Some(vfx) = sprites.get("waveWheelVfx") {
+                const CELL: u32 = 256;
+                if p.wave_wheel_phase == 0 {
+                    // Forward grab slash (`vaneslash/up.img` row 0 cols 0..5)
+                    let dur = core_rs::TABLES
+                        .skills
+                        .get("waveWheelSlasher")
+                        .map(|s| s.duration.max(0.001))
+                        .unwrap_or(0.35);
+                    let prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                    let col = ((prog * 5.0) as u32).min(4);
+                    let size = 192.0f32;
+                    let cx = px + p.facing as f32 * 42.0;
+                    let cy = py - 58.0;
+                    c.draw_image_additive(
+                        vfx,
+                        col * CELL,
+                        0,
+                        CELL,
+                        CELL,
+                        cx - size * 0.5,
+                        cy - size * 0.5,
+                        size,
+                        size,
+                        flip,
+                        0.92,
+                        0.0,
+                    );
+                } else {
+                    // Rotating wave wheel (`vaneslash/lighting.img` 19 frames across rows 1..2)
+                    let grab_prog = (p.wave_wheel_elapsed
+                        / core_rs::player::WAVE_WHEEL_GRAB_DURATION)
+                        .clamp(0.0, 0.999);
+                    let frame = ((grab_prog * 19.0) as u32).min(18);
+                    let r = 1 + (frame / 10);
+                    let col = frame % 10;
+                    let wheel_w = 286.0f32;
+                    let wheel_h = 204.0f32;
+                    let cx = px + p.facing as f32 * 48.0;
+                    let cy = py - 46.0;
+                    c.draw_image_additive(
+                        vfx,
+                        col * CELL,
+                        r * CELL,
+                        CELL,
+                        CELL,
+                        cx - wheel_w * 0.5,
+                        cy - wheel_h * 0.5,
+                        wheel_w,
+                        wheel_h,
+                        flip,
+                        0.95,
+                        0.0,
+                    );
+                    // Finisher downward launch slash (`vaneslash/down.img` row 0 cols 5..10)
+                    if p.wave_wheel_elapsed >= 0.44 {
+                        let fin_prog = ((p.wave_wheel_elapsed - 0.44)
+                            / (core_rs::player::WAVE_WHEEL_GRAB_DURATION - 0.44).max(0.01))
+                        .clamp(0.0, 0.999);
+                        let dcol = 5 + ((fin_prog * 5.0) as u32).min(4);
+                        let dsize = 216.0f32;
+                        c.draw_image_additive(
+                            vfx,
+                            dcol * CELL,
+                            0,
+                            CELL,
+                            CELL,
+                            cx - dsize * 0.5,
+                            cy - dsize * 0.5 - 12.0,
+                            dsize,
+                            dsize,
+                            flip,
+                            0.90,
+                            0.0,
+                        );
+                    }
+                }
             }
         }
 
@@ -1995,25 +2198,27 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
                     },
                 ],
             ),
-            "crossSlash" => eval_skill_beats(
-                prog,
-                5,
-                22,
-                &[
-                    SkillBeat {
-                        frames: 14,
-                        from: 0.0,
-                        until: 0.647,
-                        blood: false,
-                    },
-                    SkillBeat {
-                        frames: 6,
-                        from: 0.647,
-                        until: 1.0,
-                        blood: false,
-                    },
-                ],
-            ),
+            "crossSlash" => {
+                if p.cross_slash_stage >= 2 {
+                    let p2 = (1.0 - p.skill_timer / core_rs::player::CROSS_SLASH_PUSH_DURATION)
+                        .clamp(0.0, 0.999);
+                    (5, 36 + ((p2 * 6.0) as u32).min(5))
+                } else {
+                    (5, 22 + ((prog * 14.0) as u32).min(13))
+                }
+            }
+            "silverFall" => {
+                if !p.silver_fall_landed {
+                    // Airborne downward sword plunge (row 6, cols 7..11: windup -> vertical blade hold)
+                    let air_p = (1.0 - (p.skill_timer / 0.65)).clamp(0.0, 0.999);
+                    (6, 7 + ((air_p * 5.0) as u32).min(4))
+                } else {
+                    // Landed ground impact & sword pull-out recovery (row 6, cols 12..14)
+                    let rec_p = (1.0 - p.skill_timer / core_rs::player::SILVER_FALL_LAND_RECOVERY)
+                        .clamp(0.0, 0.999);
+                    (6, 12 + ((rec_p * 3.0) as u32).min(2))
+                }
+            }
             "frenzy" => eval_skill_beats(
                 prog,
                 5,
@@ -3247,9 +3452,26 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         c.fill_ellipse(sx, sy - 24.0, 28.0, 18.0, Rgba::new(225, 58, 72, 200));
                     }
                 } else if sh.skill_id == "crossSlash" {
-                    let frame = ((age / 0.05) as u32) % 6;
-                    let size = 148.0f32;
-                    if let Some(eff) = sprites.get("effects") {
+                    let frac = (age / sh.max_life.max(0.01)).clamp(0.0, 0.999);
+                    let size = 136.0f32;
+                    if let Some(cs) = sprites.get("crossSlashVfx") {
+                        let frame = ((frac * 3.0) as u32).min(2);
+                        c.draw_image_additive(
+                            cs,
+                            frame * 256,
+                            2 * 256,
+                            256,
+                            256,
+                            sx - size * 0.5,
+                            sy - size * 0.5 - 42.0,
+                            size,
+                            size,
+                            sh.facing < 0,
+                            0.96,
+                            0.0,
+                        );
+                    } else if let Some(eff) = sprites.get("effects") {
+                        let frame = ((age / 0.05) as u32) % 6;
                         c.draw_image_additive(
                             eff,
                             frame * 128,
@@ -3275,15 +3497,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                 draw_player(c, state, sprites);
             }
             7 => {
-                let (dx, cz) = state.post_clear_camp_pos.unwrap_or_else(|| {
-                    (
-                        (state.player.x - 78.0)
-                            .clamp(110.0, (core_rs::room_width(state) - 180.0).max(110.0)),
-                        state.player.z + 6.0,
-                    )
-                });
-                let dx = dx as f32;
-                let dy = floor_y(cz);
+                let (dx, dy) = post_clear_delilah_world_pos(state);
 
                 // Fixed post-clear 修理商德利拉
                 if let Some(npc_sh) = sprites.get("sunderlandNpcs") {
@@ -3331,7 +3545,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     Some(Rgba::new(0, 0, 0, 235)),
                 );
                 c.fill_text(
-                    "[U] 商店 / 全部修理",
+                    "[U]/点击 商店 / 修理",
                     dx,
                     dy - 122.0,
                     9.5,
@@ -3456,9 +3670,87 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         0.0,
                     );
                 }
-            } else if matches!(sk_id, "backstep" | "tripleSlash" | "kazan") {
+            } else if sk_id == "crossSlash" {
+                // Native `.NPK` `gorecross_slash.img` + `gorecross_cross.img` crisp bright red blood cross
+                if state.player.cross_slash_stage <= 1 {
+                    if let Some(cs) = sprites.get("crossSlashVfx") {
+                        // Horizontal slash (cols 0..4) followed by vertical crescent slash (cols 4..8)
+                        if (0.06..=0.84).contains(&prog) {
+                            let slash_p = ((prog - 0.06) / 0.78).clamp(0.0, 0.999);
+                            let col = ((slash_p * 8.0) as u32).min(7);
+                            let sz = 158.0f32;
+                            let sx = state.player.x as f32 + facing_f * 42.0;
+                            let sy = feet - 52.0;
+                            c.draw_image_additive(
+                                cs,
+                                col * 256,
+                                0,
+                                256,
+                                256,
+                                sx - sz * 0.5,
+                                sy - sz * 0.5,
+                                sz,
+                                sz,
+                                flip,
+                                0.94,
+                                0.0,
+                            );
+                        }
+                        // Crisp bright red blood cross carved in front of the player
+                        if prog >= 0.14 {
+                            let cross_p = ((prog - 0.14) / 0.84).clamp(0.0, 0.999);
+                            let col = ((cross_p * 11.0) as u32).min(10);
+                            let sz = 142.0f32;
+                            let cx = state.player.x as f32 + facing_f * 58.0;
+                            let cy = feet - 56.0;
+                            c.draw_image_additive(
+                                cs,
+                                col * 256,
+                                256,
+                                256,
+                                256,
+                                cx - sz * 0.5,
+                                cy - sz * 0.5,
+                                sz,
+                                sz,
+                                flip,
+                                0.96,
+                                0.0,
+                            );
+                        }
+                    }
+                }
+            } else if sk_id == "silverFall" {
+                // Native `.NPK` aerial downward blade plunge streak (`jumpattackhold.img`)
+                if !state.player.silver_fall_landed {
+                    if let Some(sf) = sprites.get("silverFallVfx") {
+                        let sw = 132.0f32;
+                        let sh = 156.0f32;
+                        let sx = state.player.x as f32 + facing_f * 8.0;
+                        let sy = feet - 54.0;
+                        c.draw_image_additive(
+                            sf,
+                            0,
+                            0,
+                            256,
+                            256,
+                            sx - sw * 0.5,
+                            sy - sh * 0.5,
+                            sw,
+                            sh,
+                            flip,
+                            0.94,
+                            0.0,
+                        );
+                    }
+                }
+            } else if matches!(
+                sk_id,
+                "backstep" | "tripleSlash" | "kazan" | "waveWheelSlasher"
+            ) {
                 // `backstep` has no body overlay; `tripleSlash` uses `sunderlandVfx`;
-                // `kazan` renders its native circle & ghost via `state.fields` (`sunderlandKazan`).
+                // `kazan` renders its native circle & ghost via `state.fields` (`sunderlandKazan`);
+                // `waveWheelSlasher` renders its native `vaneslash` arcs & wheel via `waveWheelVfx`.
                 // Skipping `effects.png` prevents indexing into EXTRA_ROWS (14=bloodOrb, 15=diveSlash, 16=rageSlash).
             } else if let (Some(row), Some(eff)) = (
                 core_rs::TABLES
@@ -4079,6 +4371,60 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                     Rgba::new(150, 245, 165, 255).with_alpha(alpha),
                     TextAlign::Center,
                     Some(Rgba::new(0, 0, 0, 220).with_alpha(alpha)),
+                );
+            }
+        }
+        "silverShockwave" => {
+            let elapsed_ratio = (1.0 - alpha).clamp(0.0, 0.999);
+            let cx = effect.x as f32;
+            let cy = floor_y(effect.z);
+            if let Some(sf) = sprites.get("silverFallVfx") {
+                // Circular ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256)
+                let col = ((elapsed_ratio * 5.0) as u32).min(4);
+                let dw = (effect.radius as f32 * 2.25).max(160.0);
+                let dh = dw * 0.50;
+                c.draw_image_additive(
+                    sf,
+                    col * 512,
+                    256,
+                    512,
+                    256,
+                    cx - dw * 0.5,
+                    cy - dh * 0.52,
+                    dw,
+                    dh,
+                    false,
+                    (alpha * 1.15).min(0.96),
+                    0.0,
+                );
+                // Vertical silver/cyan impact flash & dome (`shockwavearea/wave-u.img`, 2 frames)
+                if elapsed_ratio < 0.48 {
+                    let u_col = if elapsed_ratio < 0.22 { 1u32 } else { 2u32 };
+                    let usz = 168.0f32;
+                    c.draw_image_additive(
+                        sf,
+                        u_col * 256,
+                        0,
+                        256,
+                        256,
+                        cx - usz * 0.5,
+                        cy - usz * 0.68,
+                        usz,
+                        usz,
+                        false,
+                        ((1.0 - elapsed_ratio / 0.48) * 0.95).clamp(0.0, 0.95),
+                        0.0,
+                    );
+                }
+            } else {
+                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.65);
+                c.stroke_ellipse(
+                    cx,
+                    cy,
+                    r,
+                    r * DEPTH_SCALE as f32,
+                    Rgba::new(196, 232, 255, 255).with_alpha(alpha * 0.9),
+                    4.5,
                 );
             }
         }

@@ -4,20 +4,21 @@
 All three monster rows are baked 100% from native DNF client `.NPK` assets
 (`/mnt/c/dnf/地下城与勇士/ImagePacks2_70` / `ImagePacks2`, no video fallback required):
 
-Layout: 32 columns x 3 rows of 360x420 cells (11520x1260), anchor (180, 260)
+Layout: 32 columns x 4 rows of 360x420 cells (11520x1680), anchor (180, 260)
 matching `assets/monsters.png`:
   - row 0 (`kinolBoss`, 17 frames, stand_h=86):
-      `sprite_monster_goblin.NPK :: sprite/monster/goblin/whiteboss.img`
-      + `sprite_monster_goblin_equipment.NPK :: sprite/monster/goblin/equipment/weapon3-2.img`
+      `sprite_monster_goblin_event.NPK :: sprite/monster/goblin/event/kinol.img`
       (white-skinned Kinol with cyan curved blade)
   - row 1 (`tauVanguard`, 32 frames, stand_h=164):
       `sprite_monster_tau.NPK :: sprite/monster/tau/body04.img`
-      + `sprite_monster_tau_equipment.NPK :: hair01.img`, `horn01.img`, `armlet01.img`, `weapon02.img`
-      (grey armored Tau Vanguard with steel battleaxe)
-  - row 2 (`frostGoblinChampion`, 17 frames, stand_h=76):
-      `sprite_monster_goblin.NPK :: sprite/monster/goblin/body7.img`
-      + `sprite_monster_goblin_equipment.NPK :: goblinbreastarmor.img`, `weapon1-2.img`
-      (icy-blue frost-tinted champion goblin)
+      + `sprite_monster_tau_equipment.NPK :: hair01.img`, `horn01.img`, `armlet01.img`
+      (grey armored Tau Vanguard)
+  - row 2 (`flagSeaGab` / `frostGoblin` / `frostGoblinChampion`, 17 frames, stand_h=76):
+      `sprite_monster_goblin_event.NPK :: sprite/monster/goblin/event/flagseagab.img`
+      (blue frost goblin with blue back flag, purple hair, gold bracers/waistband)
+  - row 3 (`sirogaru`, 32 frames, stand_h=74):
+      `sprite_monster_lugaru.NPK :: sprite/monster/lugaru/whitelugaru.img`
+      (pale/white Lugaru)
 """
 
 from __future__ import annotations

@@ -13,22 +13,31 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    bag_entries_for_tab, clamp_panel_offset, draw_drag_ghost, draw_hint_bar, draw_loadout_panel,
-    draw_progress_panel, draw_progress_panel_full, draw_progress_panel_with_offset,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
-    hit_test_inventory_bag_slot_with_offset, hit_test_inventory_equip_slot_for,
-    hit_test_inventory_equip_slot_with_offset, hit_test_loadout_library, hit_test_loadout_panel,
+    bag_entries_for_tab, character_info_close_rect, character_info_equip_slot_rect,
+    character_info_panel_origin, character_info_tab_rect, clamp_character_info_offset,
+    clamp_inventory_offset_side_by_side, clamp_panel_offset, draw_character_info_panel_full,
+    draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
+    draw_progress_panel_full, draw_progress_panel_with_offset, draw_progress_panel_with_shop,
+    draw_progress_panel_with_state, draw_title_test_mode_toggle,
+    hit_test_character_info_equip_slot, hit_test_character_info_panel,
+    hit_test_character_info_title_bar, hit_test_inventory_bag_slot_for,
+    hit_test_inventory_bag_slot_side_by_side, hit_test_inventory_bag_slot_with_offset,
+    hit_test_inventory_equip_slot_for, hit_test_inventory_equip_slot_side_by_side,
+    hit_test_inventory_equip_slot_with_offset, hit_test_inventory_panel_side_by_side,
+    hit_test_inventory_title_bar_side_by_side, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_panel_title_bar, hit_test_progress_panel,
-    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state,
+    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state, hit_test_shop_panel,
     hit_test_title_test_mode, inventory_panel_origin, inventory_panel_origin_with_offset,
-    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box,
-    point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_with_offset,
-    point_in_inventory_equip_area_for, point_in_inventory_equip_area_with_offset,
+    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box, point_in_character_info_panel,
+    point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_side_by_side,
+    point_in_inventory_bag_grid_with_offset, point_in_inventory_equip_area_for,
+    point_in_inventory_equip_area_side_by_side, point_in_inventory_equip_area_with_offset,
     point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_panel_origin, status_panel_origin_with_offset,
-    system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
-    ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    DANJI_GREETING, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
+    resolve_sell_bag_slot, shop_button_rect, shop_buyback_slot_rect, shop_panel_origin,
+    status_panel_origin_with_offset, system_menu_button_rect, DragPayload, MapMode, MapRect,
+    PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, ShopKind, ShopMode, ShopView,
+    SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, CHARACTER_INFO_TAB_LABELS, DANJI_GREETING,
+    SHOP_TOWN_BUYBACK_ROW_START, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -40,7 +49,8 @@ pub use region_select::{
 pub use results::{hit_test_continue, hit_test_reward_card, ContinueAction};
 pub use sprites::SpriteStore;
 pub use world::{
-    draw_town_hud, draw_town_map_overlay, hit_test_town_map_button, hit_test_town_npc,
+    draw_town_hud, draw_town_map_overlay, hit_test_post_clear_delilah, hit_test_town_map_button,
+    hit_test_town_npc, post_clear_delilah_screen_rect, post_clear_delilah_world_pos,
     step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent, TownView,
     TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
     TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
@@ -171,9 +181,13 @@ pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
 /// Shared modal overlay & pointer state drawn on top of any active scene.
 pub struct ModalOverlay<'a> {
     pub progress_panel: ProgressPanelKind,
+    pub character_info_open: bool,
+    pub character_info_tab: usize,
+    pub character_info_offset: (f32, f32),
     pub bag_tab: usize,
     pub mail_selected: usize,
     pub confirm_repair_all: bool,
+    pub shop_view: ShopView<'a>,
     pub loadout_open: bool,
     pub loadout_slot: usize,
     pub town_map_open: bool,
@@ -393,14 +407,33 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
         }
     }
 
-    if ov.progress_panel != ProgressPanelKind::None {
-        let player_level = match &frame.scene {
-            SceneContent::Town { state, .. } | SceneContent::Dungeon { state, .. } => {
-                state.player.level.max(1)
-            }
-            _ => 1,
-        };
-        hud::draw_progress_panel_with_level(
+    let (player_level, player_name, live_hp_mp) = match &frame.scene {
+        SceneContent::Town { view, state } => (state.player.level.max(1), view.player_name, None),
+        SceneContent::Dungeon { state, .. } => (
+            state.player.level.max(1),
+            state.player.name.as_deref().unwrap_or("鬼剑士"),
+            Some((state.player.hp, state.player.mp)),
+        ),
+        _ => (1, "鬼剑士", None),
+    };
+    let char_info_visible = ov.character_info_open || ov.progress_panel == ProgressPanelKind::Equip;
+    let side_by_side_bag = ov.character_info_open && ov.progress_panel == ProgressPanelKind::Bag;
+
+    if ov.progress_panel == ProgressPanelKind::Bag && side_by_side_bag {
+        hud::draw_inventory_panel(
+            c,
+            sprites,
+            frame.progress,
+            ov.bag_tab,
+            ov.hover_view,
+            true,
+            ov.panel_offset,
+            player_level,
+        );
+    } else if ov.progress_panel != ProgressPanelKind::None
+        && ov.progress_panel != ProgressPanelKind::Equip
+    {
+        hud::draw_progress_panel_with_shop(
             c,
             sprites,
             ov.progress_panel,
@@ -408,10 +441,30 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.bag_tab,
             ov.mail_selected,
             ov.confirm_repair_all,
+            ov.shop_view,
             ov.system_menu,
             ov.panel_offset,
             ov.hover_view,
             player_level,
+        );
+    }
+    if char_info_visible {
+        let char_off = if side_by_side_bag || ov.character_info_offset != (0.0, 0.0) {
+            ov.character_info_offset
+        } else {
+            ov.panel_offset
+        };
+        hud::draw_character_info_panel_full(
+            c,
+            sprites,
+            frame.progress,
+            ov.character_info_tab,
+            player_level,
+            player_name,
+            live_hp_mp,
+            ov.hover_view,
+            side_by_side_bag,
+            char_off,
         );
     }
     if ov.loadout_open {
@@ -983,12 +1036,13 @@ mod tests {
             ),
             Some(PanelAction::InteractSlot(1))
         );
+        let close_r = shop_button_rect(PanelAction::Close).expect("shop close rect");
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Shop,
                 &progress,
-                shop_ox + 150.0,
-                shop_oy + 340.0
+                close_r.x + close_r.w * 0.5,
+                close_r.y + close_r.h * 0.5,
             ),
             Some(PanelAction::Close)
         );
@@ -1027,15 +1081,15 @@ mod tests {
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
             None
         );
-        let (st_ox, st_oy) = status_panel_origin_with_offset((0.0, 0.0));
+        let (cx, cy, cw, ch) = character_info_close_rect(false, (0.0, 0.0));
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Equip,
                 &progress,
-                st_ox + 240.0,
-                st_oy + 360.0
+                cx + cw * 0.5,
+                cy + ch * 0.5
             ),
-            Some(PanelAction::Close)
+            Some(PanelAction::CloseCharacterInfo)
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)
@@ -1044,21 +1098,26 @@ mod tests {
             Some(PanelAction::InteractSlot(0))
         );
 
-        // Hit-testing Loadout: slot 2 at (334+32+2*38, 80+34) = (442, 114), skill 0 at (361, 214)
+        // Hit-testing Loadout: lower row slot 2 (D) at (334+32+2*38, 80+60) = (442, 140),
+        // upper row slot 8 (E) at (442, 106), skill 0 at (361, 214)
         assert_eq!(
-            hit_test_loadout_panel(455.0, 128.0),
+            hit_test_loadout_panel(455.0, 152.0),
             Some(PanelAction::SelectLoadoutSlot(2))
+        );
+        assert_eq!(
+            hit_test_loadout_panel(455.0, 118.0),
+            Some(PanelAction::SelectLoadoutSlot(8))
         );
         assert_eq!(
             hit_test_loadout_panel(370.0, 224.0),
             Some(PanelAction::AssignLoadoutSkill(0))
         );
         assert_eq!(
-            hit_test_loadout_panel(334.0 + 40.0, 80.0 + 84.0),
+            hit_test_loadout_panel(334.0 + 40.0, 80.0 + 104.0),
             Some(PanelAction::CycleLoadoutSkill(-1))
         );
         assert_eq!(
-            hit_test_loadout_panel(334.0 + 240.0, 80.0 + 84.0),
+            hit_test_loadout_panel(334.0 + 240.0, 80.0 + 104.0),
             Some(PanelAction::CycleLoadoutSkill(1))
         );
     }
@@ -1170,19 +1229,27 @@ mod tests {
         ));
         progress_rs::degrade_weapon_durability(&mut progress, 10);
 
-        let (shop_ox, shop_oy) = shop_panel_origin();
         let (inv_ox, inv_oy) = inventory_panel_origin(true);
-        // Left pane RepairAll button hit-test
-        assert_eq!(
-            hit_test_progress_panel_with_state(
-                ProgressPanelKind::Shop,
-                &progress,
-                0,
-                shop_ox + 40.0,
-                shop_oy + 340.0,
-            ),
-            Some(PanelAction::RepairAll)
-        );
+        // Left pane 4 bottom buttons: 出售 / 购买 / 修理 / 全部修理 + top-right X close
+        for expected in [
+            PanelAction::ToggleShopSellMode,
+            PanelAction::ShopBuy,
+            PanelAction::ToggleShopRepairMode,
+            PanelAction::RepairAll,
+            PanelAction::Close,
+        ] {
+            let r = shop_button_rect(expected).expect("shop button rect");
+            assert_eq!(
+                hit_test_progress_panel_with_state(
+                    ProgressPanelKind::Shop,
+                    &progress,
+                    0,
+                    r.x + r.w * 0.5,
+                    r.y + r.h * 0.5,
+                ),
+                Some(expected)
+            );
+        }
         // Right pane: full inventory panel (weapon equip slot & bag slot)
         assert_eq!(
             hit_test_progress_panel_with_state(
@@ -1236,6 +1303,133 @@ mod tests {
             pix_idle.data(),
             pix_confirm.data(),
             "Shop confirm_repair_all=true should render a distinct confirmation state"
+        );
+    }
+
+    #[test]
+    fn test_delilah_hit_test_and_shop_sell_repair_buyback_render() {
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+
+        // 1. Delilah NPC screen hit-test only activates in post_clear
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(42),
+            stage: Some("sunderlandpoison"),
+            ..Default::default()
+        });
+        assert!(post_clear_delilah_screen_rect(&state).is_none());
+        assert!(!hit_test_post_clear_delilah(&state, 400.0, 300.0));
+
+        state.post_clear = true;
+        state.post_clear_camp_pos = Some((320.0, 40.0));
+        let rect = post_clear_delilah_screen_rect(&state).expect("delilah rect in post_clear");
+        assert!(hit_test_post_clear_delilah(
+            &state,
+            rect.x + rect.w * 0.5,
+            rect.y + rect.h * 0.5
+        ));
+        assert!(!hit_test_post_clear_delilah(&state, rect.x - 10.0, rect.y));
+
+        // 2. Buyback slot hit-test for Delilah (slot 0) and Town (row 3)
+        let progress = progress_rs::defaults();
+        let buyback = vec![progress_rs::BuybackEntry {
+            item_id: "ironGreatsword".to_string(),
+            count: 1,
+            total_gold: 160,
+        }];
+        let delilah_view = ShopView {
+            kind: ShopKind::Delilah,
+            mode: ShopMode::Browse,
+            buyback: &buyback,
+        };
+        let delilah_r = shop_buyback_slot_rect(ShopKind::Delilah, 0).expect("delilah buyback 0");
+        assert_eq!(
+            hit_test_shop_panel(
+                delilah_view,
+                &progress,
+                0,
+                delilah_r.x + delilah_r.w * 0.5,
+                delilah_r.y + delilah_r.h * 0.5,
+            ),
+            Some(PanelAction::BuybackSlot(0))
+        );
+        let town_view = ShopView {
+            kind: ShopKind::Town,
+            mode: ShopMode::Browse,
+            buyback: &buyback,
+        };
+        let town_r = shop_buyback_slot_rect(ShopKind::Town, 0).expect("town buyback 0");
+        assert!(town_r.y > delilah_r.y);
+        assert_eq!(
+            hit_test_shop_panel(
+                town_view,
+                &progress,
+                0,
+                town_r.x + town_r.w * 0.5,
+                town_r.y + town_r.h * 0.5,
+            ),
+            Some(PanelAction::BuybackSlot(0))
+        );
+
+        // 3. Sell mode, RepairSingle mode, and buyback entries render distinct frames
+        let mut render_shop = |view: ShopView<'_>, hover: Option<(f32, f32)>| {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, &mut fonts);
+            draw_progress_panel_with_shop(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                0,
+                false,
+                view,
+                SystemMenuState::default(),
+                (0.0, 0.0),
+                hover,
+                11,
+            );
+            pix.data().to_vec()
+        };
+
+        let px_empty_delilah = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::Browse,
+                buyback: &[],
+            },
+            None,
+        );
+        let px_buyback_delilah = render_shop(delilah_view, None);
+        let px_sell_mode = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::Sell,
+                buyback: &buyback,
+            },
+            Some((500.0, 300.0)),
+        );
+        let px_repair_mode = render_shop(
+            ShopView {
+                kind: ShopKind::Delilah,
+                mode: ShopMode::RepairSingle,
+                buyback: &buyback,
+            },
+            Some((500.0, 300.0)),
+        );
+
+        assert_ne!(
+            px_empty_delilah, px_buyback_delilah,
+            "Delilah grid must visually display sold items for buyback"
+        );
+        assert_ne!(
+            px_buyback_delilah, px_sell_mode,
+            "ShopMode::Sell must render active sell highlight & cursor badge"
+        );
+        assert_ne!(
+            px_sell_mode, px_repair_mode,
+            "ShopMode::RepairSingle must render distinct active repair highlight & cursor badge"
         );
     }
 
@@ -1784,9 +1978,13 @@ mod tests {
                 region_selected: "mirkwood",
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::Bag,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -1958,9 +2156,13 @@ mod tests {
             map_mode: MapMode::Radar,
             overlay: ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
+                character_info_open: false,
+                character_info_tab: 0,
+                character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,
+                shop_view: ShopView::default(),
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: false,
@@ -2037,9 +2239,13 @@ mod tests {
                 map_mode: MapMode::Radar,
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::None,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -2224,9 +2430,13 @@ mod tests {
                 map_mode: MapMode::Radar,
                 overlay: ModalOverlay {
                     progress_panel: panel,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
+                    shop_view: ShopView::default(),
                     loadout_open: false,
                     loadout_slot: 0,
                     town_map_open: false,
@@ -2426,9 +2636,13 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2485,9 +2699,13 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2623,9 +2841,13 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2783,9 +3005,13 @@ mod tests {
                     map_mode: MapMode::Window,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
+                        shop_view: ShopView::default(),
                         loadout_open: false,
                         loadout_slot: 0,
                         town_map_open: false,
@@ -2817,5 +3043,352 @@ mod tests {
             let _ = pix_r6.save_png(dir.join("preview_R6_boss.png"));
             let _ = pix_r9.save_png(dir.join("preview_R9_offroute_north.png"));
         }
+    }
+
+    #[test]
+    fn test_character_info_panel_four_tabs_slots_tooltip_and_side_by_side() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let sprites = SpriteStore::load_from_root(&root);
+        assert!(
+            sprites.get("profileWindow").is_some(),
+            "native profile-window.png atlas must load"
+        );
+        let progress = progress_rs::defaults();
+        let font_bytes = [
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok());
+        let has_font = font_bytes.is_some();
+        let mut fonts = GlyphCache::new(font_bytes.as_deref());
+
+        // 1. All 10 equipment slots exist, are non-overlapping, and hit-test only on tab 0
+        let mut rects = Vec::new();
+        for idx in 0..progress_rs::EQUIP_SLOTS.len() {
+            let (rx, ry, rw, rh) =
+                character_info_equip_slot_rect(idx, false, (0.0, 0.0)).expect("slot rect");
+            assert!(rw >= 24.0 && rh >= 24.0);
+            for &(ox, oy, ow, oh) in &rects {
+                let overlap = rx < ox + ow && rx + rw > ox && ry < oy + oh && ry + rh > oy;
+                assert!(!overlap, "equip slot {idx} must not overlap another slot");
+            }
+            rects.push((rx, ry, rw, rh));
+            assert_eq!(
+                hit_test_character_info_equip_slot(0, false, (0.0, 0.0), rx + 10.0, ry + 10.0),
+                Some(idx)
+            );
+            assert_eq!(
+                hit_test_character_info_equip_slot(1, false, (0.0, 0.0), rx + 10.0, ry + 10.0),
+                None
+            );
+        }
+
+        // 2. All 4 tabs hit-test cleanly and render distinct interiors
+        let mut tab_buffers = Vec::new();
+        for tab in 0..4 {
+            let (tx, ty, tw, th) =
+                character_info_tab_rect(tab, false, (0.0, 0.0)).expect("tab rect");
+            assert_eq!(
+                hit_test_character_info_panel(0, false, (0.0, 0.0), tx + tw * 0.5, ty + th * 0.5),
+                Some(PanelAction::SelectCharacterInfoTab(tab))
+            );
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, &mut fonts);
+                draw_character_info_panel_full(
+                    &mut c,
+                    &sprites,
+                    &progress,
+                    tab,
+                    11,
+                    "AduluA",
+                    None,
+                    None,
+                    false,
+                    (0.0, 0.0),
+                );
+            }
+            tab_buffers.push(pix.data().to_vec());
+        }
+        for i in 0..4 {
+            for j in (i + 1)..4 {
+                assert_ne!(
+                    tab_buffers[i], tab_buffers[j],
+                    "tab {i} and tab {j} must render distinct content"
+                );
+            }
+        }
+
+        // 3. Hovering equipped weapon slot renders a floating tooltip outside the panel
+        let (wx, wy, ww, wh) =
+            character_info_equip_slot_rect(0, false, (0.0, 0.0)).expect("weapon slot");
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_character_info_panel_full(
+                &mut c,
+                &sprites,
+                &progress,
+                0,
+                11,
+                "AduluA",
+                None,
+                Some((wx + ww * 0.5, wy + wh * 0.5)),
+                false,
+                (0.0, 0.0),
+            );
+        }
+        assert_ne!(
+            tab_buffers[0],
+            pix_hover.data(),
+            "hovering equipped weapon slot must draw highlight and item tooltip"
+        );
+
+        // 4. Live HP/MP values format and clamp to 0..=max, and render distinct damaged/casting readout
+        let stats = progress_rs::compute_character_stats(&progress, 11);
+        assert_eq!(
+            hud::format_character_info_hp_mp(None, stats.max_hp, stats.max_mp),
+            (
+                format!("{}/{}", stats.max_hp, stats.max_hp),
+                format!("{}/{}", stats.max_mp, stats.max_mp),
+            )
+        );
+        assert_eq!(
+            hud::format_character_info_hp_mp(
+                Some((f64::from(stats.max_hp / 2), f64::from(stats.max_mp / 3))),
+                stats.max_hp,
+                stats.max_mp
+            ),
+            (
+                format!("{}/{}", stats.max_hp / 2, stats.max_hp),
+                format!("{}/{}", stats.max_mp / 3, stats.max_mp),
+            )
+        );
+        assert_eq!(
+            hud::format_character_info_hp_mp(
+                Some((-25.0, f64::from(stats.max_mp) + 500.0)),
+                stats.max_hp,
+                stats.max_mp
+            ),
+            (
+                format!("0/{}", stats.max_hp),
+                format!("{}/{}", stats.max_mp, stats.max_mp),
+            )
+        );
+        let mut render_live = |live: Option<(f64, f64)>| -> Vec<u8> {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, &mut fonts);
+                draw_character_info_panel_full(
+                    &mut c,
+                    &sprites,
+                    &progress,
+                    0,
+                    11,
+                    "AduluA",
+                    live,
+                    None,
+                    false,
+                    (0.0, 0.0),
+                );
+            }
+            pix.data().to_vec()
+        };
+        let full_explicit = render_live(Some((f64::from(stats.max_hp), f64::from(stats.max_mp))));
+        assert!(
+            tab_buffers[0] == full_explicit,
+            "None live_hp_mp must default to full max_hp/max_mp"
+        );
+        let damaged = render_live(Some((
+            f64::from(stats.max_hp / 2),
+            f64::from(stats.max_mp / 3),
+        )));
+        if has_font {
+            assert!(
+                tab_buffers[0] != damaged,
+                "damaged/casting live HP/MP must render distinct readout in 个人信息(M)"
+            );
+        }
+        let clamped_oob = render_live(Some((-25.0, f64::from(stats.max_mp) + 500.0)));
+        let clamped_exact = render_live(Some((0.0, f64::from(stats.max_mp))));
+        assert!(
+            clamped_oob == clamped_exact,
+            "out-of-range live HP/MP must clamp to 0..=max"
+        );
+
+        // 5. Side-by-side origin places 个人信息(M) to the left of 装备栏(I) without overlap
+        let (cox, _) = character_info_panel_origin(true, (0.0, 0.0));
+        let (iox, _) = inventory_panel_origin_with_offset(true, (0.0, 0.0));
+        assert!(
+            cox + STATUS_WIN_W <= iox,
+            "side-by-side 个人信息(M) right edge ({}) must not overlap 装备栏(I) left edge ({iox})",
+            cox + STATUS_WIN_W
+        );
+    }
+
+    #[test]
+    fn test_twelve_slot_quickbar_hud_rendering_and_hit_tests() {
+        assert_eq!(hud_classic::SKILL_SLOT_RECTS.len(), loadout_rs::SLOT_COUNT);
+
+        // Hit-test all 12 HUD slots (0..6 lower A..H, 6..12 upper Q..Y) and ensure
+        // upper slots sit above lower slots and never collide with Quest or Mail buttons.
+        for (idx, r) in hud_classic::SKILL_SLOT_RECTS.iter().enumerate() {
+            let cx = hud_classic::native_x(r[0] + r[2] * 0.5);
+            let cy = hud_classic::native_y(r[1] + r[3] * 0.5);
+            assert_eq!(
+                hit_test_hud_skill_slot(cx, cy),
+                Some(idx),
+                "HUD skill slot {idx} center must hit itself"
+            );
+            assert_eq!(
+                hit_test_hud_bottom_button(f64::from(cx), f64::from(cy)),
+                None,
+                "HUD skill slot {idx} must not overlap bottom HUD buttons (Quest/Mail)"
+            );
+        }
+        for col in 0..6 {
+            assert!(
+                hud_classic::SKILL_SLOT_RECTS[col + 6][1] < hud_classic::SKILL_SLOT_RECTS[col][1],
+                "Upper row slot {} must sit above lower row slot {}",
+                col + 6,
+                col
+            );
+        }
+
+        // Render classic HUD with upper-row skill on slot R (idx 9) ready vs on cooldown
+        let mut fonts = GlyphCache::new(None);
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let valid: Vec<&str> = core_rs::TABLES
+            .skill_order
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let loadout = loadout_rs::create(&valid, Some("sunderlandpoison"));
+        assert_eq!(loadout[9].as_deref(), Some("crossSlash"));
+
+        let render_hud = |cd_r: f64, fonts: &mut GlyphCache| -> Pixmap {
+            let mut st = create_state(&CreateStateOptions {
+                stage: Some("sunderlandpoison"),
+                seed: Some(77),
+                reference_profile: true,
+                ..Default::default()
+            });
+            st.player.skill_ranks.insert("crossSlash".to_string(), 3);
+            if cd_r > 0.0 {
+                st.player
+                    .skill_cooldowns
+                    .insert("crossSlash".to_string(), cd_r);
+            }
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fonts);
+                let meta = RenderMeta {
+                    title: false,
+                    attract: false,
+                    paused: false,
+                    show_help: false,
+                    loadout: &loadout,
+                    loadout_open: false,
+                    progress_panel: ProgressPanelKind::None,
+                    progress: &progress,
+                    records: &records,
+                    reward: None,
+                    region_open: false,
+                    region_selected: "sunderlandpoison",
+                    hint: None,
+                    seed: st.seed,
+                    stage_id: &st.stage_id,
+                    map_mode: MapMode::Radar,
+                    continue_hover: None,
+                    reward_card_hover: None,
+                };
+                hud_classic::draw_bottom_hud(&mut c, &st, &sprites, &meta);
+            }
+            pix
+        };
+
+        let pix_ready = render_hud(0.0, &mut fonts);
+        let pix_cd = render_hud(4.5, &mut fonts);
+
+        // Verify upper row slot R (idx 9) drew visible pixels and changed under cooldown overlay
+        let r_rect = hud_classic::SKILL_SLOT_RECTS[9];
+        let mut ready_non_zero = 0usize;
+        let mut cd_diff = 0usize;
+        for py in (r_rect[1] as u32)..((r_rect[1] + r_rect[3]) as u32) {
+            for px in (r_rect[0] as u32)..((r_rect[0] + r_rect[2]) as u32) {
+                let p1 = pix_ready.pixel(px, py).expect("px");
+                let p2 = pix_cd.pixel(px, py).expect("px");
+                if p1.alpha() > 0 {
+                    ready_non_zero += 1;
+                }
+                if p1 != p2 {
+                    cd_diff += 1;
+                }
+            }
+        }
+        assert!(
+            ready_non_zero > 200,
+            "upper row slot R must render frame + icon + badge (got {ready_non_zero} opaque px)"
+        );
+        assert!(
+            cd_diff > 100,
+            "upper row slot R must visibly darken/show countdown on cooldown (got {cd_diff} diff px)"
+        );
+
+        // Verify empty upper row slot Q (idx 6) still renders its slot frame + key badge
+        let q_rect = hud_classic::SKILL_SLOT_RECTS[6];
+        let mut q_non_zero = 0usize;
+        for py in (q_rect[1] as u32)..((q_rect[1] + q_rect[3]) as u32) {
+            for px in (q_rect[0] as u32)..((q_rect[0] + q_rect[2]) as u32) {
+                if pix_ready.pixel(px, py).expect("px").alpha() > 0 {
+                    q_non_zero += 1;
+                }
+            }
+        }
+        assert!(
+            q_non_zero > 200,
+            "empty upper row slot Q must still render its translucent slot frame + key badge"
+        );
+    }
+
+    #[test]
+    fn test_loadout_panel_twelve_slots_hit_test_and_render() {
+        // Upper row Q..Y (6..12) sits above lower row A..H (0..6) in the K loadout panel
+        let ox = 334.0f32;
+        let oy = 80.0f32;
+        for col in 0..6usize {
+            let cx = ox + 32.0 + col as f32 * 38.0 + 15.0;
+            // Upper row (Q..Y = 6..12)
+            assert_eq!(
+                hit_test_loadout_panel(cx, oy + 26.0 + 15.0),
+                Some(PanelAction::SelectLoadoutSlot(col + 6))
+            );
+            assert_eq!(hit_test_loadout_slot(cx, oy + 26.0 + 15.0), Some(col + 6));
+            // Lower row (A..H = 0..6)
+            assert_eq!(
+                hit_test_loadout_panel(cx, oy + 60.0 + 15.0),
+                Some(PanelAction::SelectLoadoutSlot(col))
+            );
+            assert_eq!(hit_test_loadout_slot(cx, oy + 60.0 + 15.0), Some(col));
+        }
+        // Cycle buttons `<` and `>`
+        assert_eq!(
+            hit_test_loadout_panel(ox + 40.0, oy + 104.0),
+            Some(PanelAction::CycleLoadoutSkill(-1))
+        );
+        assert_eq!(
+            hit_test_loadout_panel(ox + 240.0, oy + 104.0),
+            Some(PanelAction::CycleLoadoutSkill(1))
+        );
     }
 }

@@ -69,6 +69,8 @@ SKILL_IDS = [
     "backstep",
     "tripleSlash",
     "kazan",
+    "waveWheelSlasher",
+    "silverFall",
 ]
 
 # Official skill-icon frames the project owner picked from the labelled atlas
@@ -106,6 +108,12 @@ ICON_FRAMES = {
     # move's own tell - a nest of gold loops, the same shape the vortex is drawn
     # from (`particle.img`).
     "bloodyRave": 176,
+    # 裂波斩 (slot 17): Script_70.pvf :: skill/swordman/vaneslash.skl maps 裂波斩
+    # to skillicon.img pair #128/#129 (#128 active, #129 disabled).
+    "waveWheelSlasher": 128,
+    # 银光落刃 (slot 18): sprite_character_swordman_effect.NPK :: skillicon.img
+    # pair #12/#13 (#12 active, #13 disabled).
+    "silverFall": 12,
 }
 # 血气之刃 / 嗜血 / 血魔 are Berserker moves the owner picked no
 # atlas frame for, and the frames that used to sit in those slots belonged to the

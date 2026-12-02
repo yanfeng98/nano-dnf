@@ -273,10 +273,18 @@ mod win_audio {
                             Some("hellbenter" | "hellbenterSlam") => {
                                 Some("assets/sfx/sm_bloodriven_01.ogg")
                             }
+                            Some("waveWheelSlasher") => Some("assets/sfx/sm_yeolpa_up.ogg"),
+                            Some("silverFall") => Some("assets/sfx/sm_jumpatk_01.ogg"),
                             _ => Some("assets/sfx/sm_atk_01.ogg"),
                         },
                         0.45,
                     ),
+                    "crossSlashCarve" => (Some("assets/sfx/gorecross_cross.ogg"), 0.50),
+                    "crossSlashWave" => (Some("assets/sfx/gorecross_atk3.ogg"), 0.52),
+                    "silverFallLand" => (Some("assets/sfx/ccrash_crash.ogg"), 0.55),
+                    "waveWheelSpin" => (Some("assets/sfx/yeolpa_wind.ogg"), 0.50),
+                    "waveWheelHit" => (Some("assets/sfx/yeolpa_wind_hit.ogg"), 0.44),
+                    "waveWheelFinish" => (Some("assets/sfx/sm_yeolpa_down.ogg"), 0.50),
                     "playerHurt" => (Some("assets/sfx/sm_dmg_01.ogg"), 0.45),
                     "playerDie" => (Some("assets/sfx/sm_die.ogg"), 0.5),
                     "enemyHurt" => (

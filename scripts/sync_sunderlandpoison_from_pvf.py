@@ -243,13 +243,13 @@ def build_recorded_rooms() -> list[dict]:
     # Video 16.4..49.8s: Lv6 青哥布林 x5 (42 Exp) + Lv10 投掷十夫长 x3 (140 Exp)
     # Props: 3 tall pale stone pillars, 2 broken stone pillars, central giant trunk + flanking trees, tall grass
     r0_props = [
-        # Back-wall trees (keep x < 810 so E gate is framed cleanly by native bush)
-        p("treeLeafy", 95, 1.0),
-        p("treeLeafy", 195, 1.0),
-        p("trunkTall", 335, 1.0),
-        p("trunkBent", 515, 1.0),
-        p("trunkBent", 630, 1.0),
-        p("trunkMossy", 745, 1.0),
+        # Back-wall Set 03 leafy green-canopy trees (keep x < 810 so E gate is framed cleanly)
+        p("stump", 85, 1.0),
+        p("treeDeadTall", 215, 1.0),
+        p("treeLeafy", 355, 1.0),
+        p("treeLeafy", 470, 1.0),
+        p("treeDeadTall", 615, 1.0),
+        p("treeLeafy", 745, 1.0),
         # 3 complete pale stone pillars (left-mid back, center back, right-mid)
         p("pillarPale", 235, 0.56),
         p("pillarPale", 455, 0.70),
@@ -288,13 +288,13 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R1 (1,0) 枯林毒径 (width 1118.3, W + S gates) ──
-    # Video 50.1..83.9s: Lv6 青哥布林 x5 + Lv9 冰霜哥布林 x2 + Lv10 投掷十夫长 x2
+    # Video 50.1..83.9s: Lv6 青哥布林 x5 + Lv8/9 冰霜哥布林 x2 + Lv10 投掷十夫长 x2
     # Props: 3 barrels, 2 red apple trees, 2 foreground logs, 2 green swamps, 1 moss boulder
     r1_props = [
-        p("trunkBent", 215, 1.0),
-        p("trunkTall", 475, 1.0),
-        p("trunkMossy", 635, 1.0),
-        p("trunkTall", 865, 1.0),
+        p("treeLeafy", 215, 1.0),
+        p("treeDead", 465, 1.0),
+        p("treeDeadTall", 620, 1.0),
+        p("treeDeadTall", 865, 1.0),
         p("treeLeafy", 995, 1.0),
         # 2 red apple trees
         p("appleTree", 365, 0.84),
@@ -324,7 +324,7 @@ def build_recorded_rooms() -> list[dict]:
         e("goblinBlue", 590, 320, 6, 42),
         e("goblinBlue", 675, 215, 6, 42),
         e("goblinBlue", 780, 285, 6, 42),
-        e("frostGoblin", 640, 260, 9, 118),
+        e("frostGoblin", 640, 260, 8, 112),
         e("frostGoblin", 845, 200, 9, 125),
         e("throwerElite", 730, 330, 10, 140),
         e("throwerElite", 905, 255, 10, 140),
@@ -339,14 +339,14 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R2 (1,1) 毒雾林地 (width 1118.3, N @ 0.62 + E + S gates) ──
-    # Video 84.3..133.0s: Lv9/10 萤光猫妖 x2 + Lv9 投掷十夫长 x2 + Lv10 暗咒猫妖 x1
+    # Video 84.3..133.0s: Lv8/10 萤光猫妖 x2 + Lv9 投掷十夫长 x2 + Lv10 暗咒猫妖 x1
     #   + 精英暗咒猫妖 x1 + Lv12 冰霜哥布林 x2
     # Props: 6 broken stone pillars (3 pairs), 1 medium poison swamp, 1 barrel, 1 apple tree
     r2_props = [
-        p("trunkTall", 110, 1.0),
-        p("trunkBent", 275, 1.0),
-        p("trunkMossy", 435, 1.0),
-        p("trunkBent", 895, 1.0),
+        p("treeLeafy", 110, 1.0),
+        p("treeDeadTall", 275, 1.0),
+        p("treeLeafy", 435, 1.0),
+        p("treeDeadTall", 895, 1.0),
         # 1 apple tree (far left front-mid)
         p("appleTree", 165, 0.60),
         # 1 medium purple poison swamp (left-mid front)
@@ -367,7 +367,7 @@ def build_recorded_rooms() -> list[dict]:
         p("grassPatch", 310, 0.22),
     ]
     r2_enemies = [
-        e("sirogaru", 435, 290, 9, 112),
+        e("sirogaru", 435, 290, 8, 112),
         e("sirogaru", 615, 195, 10, 140),
         e("throwerElite", 735, 310, 9, 125),
         e("throwerElite", 870, 225, 9, 125),
@@ -390,9 +390,9 @@ def build_recorded_rooms() -> list[dict]:
     #   + Lv10 萤光猫妖 x1 + 精英 Lv9 诅咒之暗咒猫妖 x1
     # Props: 1 red treasure chest, 1 medium poison swamp, 1 green swamp, 1 apple tree, 3 barrels, 2 logs
     r3_props = [
-        p("trunkTall", 230, 1.0),
-        p("trunkBent", 410, 1.0),
-        p("trunkMossy", 775, 1.0),
+        p("treeLeafy", 230, 1.0),
+        p("treeDeadTall", 410, 1.0),
+        p("treeDead", 775, 1.0),
         p("treeLeafy", 915, 1.0),
         # 1 red wooden treasure chest (front left-mid)
         p("chest", 220, 0.24),
@@ -437,9 +437,9 @@ def build_recorded_rooms() -> list[dict]:
     # Video 178.3..228.0s: Lv9/10 暗咒猫妖 x2 + Lv8/10 萤光猫妖 x2 + Lv8/9/11 冰霜哥布林 x5 (no SeaGab)
     # Props: 1 large poison swamp, 1 green swamp, 2 tall pale pillars, 3 broken pillars, 5 barrels
     r4_props = [
-        p("trunkTall", 225, 1.0),
-        p("trunkBent", 415, 1.0),
-        p("trunkMossy", 630, 1.0),
+        p("treeLeafy", 225, 1.0),
+        p("treeDead", 415, 1.0),
+        p("treeDeadTall", 630, 1.0),
         # 1 large purple poison swamp (left-mid back) + 1 green swamp (left-mid front)
         p("poisonSwampLarge", 325, 0.62),
         p("swampMedium", 335, 0.24),
@@ -482,14 +482,14 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R5 (3,0) 毒猫领地 (width 1118.3, W Boss gate + S gate) ──
-    # Video 228.3..257.6s: open arena; Lv9 暗咒 x1, Lv9 红毛猫妖 x1, Lv8/10 萤光 x2,
+    # Video 228.3..257.6s: open arena; Lv9 暗咒 x1, Lv8 猫妖 x1, Lv8/10 萤光 x2,
     #   Lv10 投掷十夫长 x2, Lv9 冰霜哥布林 x1, Lv6 青哥布林 x1
     # Props: 1 apple tree, 3 barrels, open floor
     r5_props = [
-        p("trunkBent", 240, 1.0),
-        p("trunkTall", 440, 1.0),
-        p("trunkMossy", 630, 1.0),
-        p("trunkTall", 865, 1.0),
+        p("treeDead", 240, 1.0),
+        p("treeDeadTall", 440, 1.0),
+        p("treeDead", 615, 1.0),
+        p("treeDeadTall", 865, 1.0),
         p("treeLeafy", 990, 1.0),
         # 1 apple tree (mid-right back)
         p("appleTree", 735, 0.82),
@@ -506,7 +506,7 @@ def build_recorded_rooms() -> list[dict]:
     ]
     r5_enemies = [
         e("kurogaru", 435, 290, 9, 125),
-        e("lugaru", 530, 215, 9, 112),
+        e("lugaru", 530, 215, 8, 112),
         e("sirogaru", 605, 310, 8, 112),
         e("sirogaru", 715, 210, 10, 140),
         e("throwerElite", 345, 240, 10, 140),
@@ -524,13 +524,14 @@ def build_recorded_rooms() -> list[dict]:
     })
 
     # ── R6 (2,0) 毒猫王巢穴 (Boss, width 1278.1, E gate only) ──
-    # Video 258.0..326.0s: Lv11 领主-毒猫王 x1 (616 Exp) + 萤光猫妖 x2 + 暗咒猫妖 x3 + 冰霜哥布林 x2
+    # Video 258.0..326.0s: Lv11 领主-毒猫王 x1 (616 Exp) + Lv8 猫妖 x1 + Lv9 萤光猫妖 x1 + 暗咒猫妖 x3 + 冰霜哥布林 x2
     # Props: 2 giant slanted logs along back, 2 moss stone heads right-back, 1 large poison swamp,
     #   3 clusters of purple poison flowers, 2 red chests left, 2 barrels, 1 large green swamp, 1 apple tree
     r6_props = [
-        p("trunkTall", 120, 1.0),
-        p("trunkBent", 620, 1.0),
-        p("trunkMossy", 995, 1.0),
+        p("treeDeadTall", 125, 1.0),
+        p("treeLeafy", 385, 1.0),
+        p("treeDeadTall", 620, 1.0),
+        p("treeLeafy", 995, 1.0),
         # 2 giant slanted fallen logs spanning back forest
         p("logMossy", 445, 0.98),
         p("logMossy", 815, 0.98),
@@ -565,7 +566,7 @@ def build_recorded_rooms() -> list[dict]:
     ]
     r6_enemies = [
         e("penrilBoss", 370, 260, 11, 616),
-        e("sirogaru", 460, 195, 8, 112),
+        e("lugaru", 460, 195, 8, 112),
         e("sirogaru", 545, 315, 9, 125),
         e("kurogaru", 595, 235, 9, 125),
         e("kurogaru", 700, 295, 9, 125),

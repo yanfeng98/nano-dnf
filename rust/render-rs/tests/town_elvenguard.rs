@@ -845,9 +845,13 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
             region_selected: "mirkwood",
             overlay: render_rs::ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
+                character_info_open: false,
+                character_info_tab: 0,
+                character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,
+                shop_view: render_rs::ShopView::default(),
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: true,

@@ -108,37 +108,36 @@
     "crossSlash": {
       "id": "crossSlash",
       "name": "十字斩",
-      "key": "D",
+      "key": "R",
       "mp": 14,
       "cooldown": 4,
       "damage": 12,
       "growth": 2,
-      "duration": 1.1333,
-      "activeFrom": 0.206,
-      "activeTo": 1,
+      "duration": 0.48,
+      "activeFrom": 0.14,
+      "activeTo": 0.40,
       "hitAt": [
-        0.206,
-        0.324,
-        0.647
+        0.14,
+        0.28
       ],
-      "advance": 45.5,
-      "advanceAt": 0.647,
-      "advanceRamp": 0.035,
-      "advanceBack": 0.72,
-      "reach": 84,
+      "advance": 0,
+      "advanceAt": 0,
+      "advanceRamp": 0,
+      "advanceBack": 0,
+      "reach": 88,
       "heightPad": 30,
-      "knockbackX": 180,
+      "knockbackX": 140,
       "launch": 0,
       "radius": 0,
-      "hits": 3,
+      "hits": 2,
       "shot": {
         "hit": 2,
-        "from": 0.647,
-        "ahead": 66,
-        "speed": 159,
+        "from": 0.0,
+        "ahead": 56,
+        "speed": 320,
         "reach": 84,
         "heightPad": 30,
-        "life": 0.4
+        "life": 0.60
       }
     },
     "bloodSword": {
@@ -459,32 +458,33 @@
     "silverFall": {
       "id": "silverFall",
       "name": "银光落刃",
-      "key": "Z",
+      "key": "E",
       "mp": 10,
       "cooldown": 3,
-      "damage": 20,
+      "damage": 18,
       "growth": 3,
-      "duration": 0.5,
-      "activeFrom": 0.08,
-      "activeTo": 0.34,
-      "reach": 70,
-      "heightPad": 20,
-      "knockbackX": 120,
+      "duration": 0.65,
+      "activeFrom": 0.04,
+      "activeTo": 0.45,
+      "reach": 68,
+      "heightPad": 24,
+      "knockbackX": 90,
       "launch": 0,
       "radius": 0,
       "hits": 1,
-      "knockdown": 1,
-      "knockdownChance": 0.6,
+      "knockdown": 0.7,
+      "knockdownChance": 0.8,
       "airOnly": true,
       "dive": 980,
-      "diveForward": 300,
+      "diveForward": 0,
       "shockwave": {
-        "reach": 150,
-        "damage": 8,
+        "reach": 105,
+        "damage": 10,
         "growth": 2,
-        "heightPad": 12,
-        "knockbackX": 160,
+        "heightPad": 16,
+        "knockbackX": 150,
         "knockdown": 0.7,
+        "launch": -190,
         "extraWaveFromLevel": 3
       }
     },
@@ -554,6 +554,26 @@
         "duration": 20.0,
         "attackPower": 1.25
       }
+    },
+    "waveWheelSlasher": {
+      "id": "waveWheelSlasher",
+      "name": "裂波斩",
+      "key": "Q",
+      "mp": 20,
+      "cooldown": 8.0,
+      "damage": 14,
+      "growth": 2,
+      "duration": 0.35,
+      "groundOnly": true,
+      "activeFrom": 0.14,
+      "activeTo": 0.28,
+      "reach": 86,
+      "heightPad": 20,
+      "depthReach": 0.3,
+      "knockbackX": 80,
+      "launch": 0,
+      "radius": 135,
+      "hits": 1
     }
   },
   "SKILL_HIT_STOP": {
@@ -591,7 +611,13 @@
     ],
     "silverFall": 0.06,
     "hellbenterSlam": 0.12,
-    "tripleSlash": 0.04
+    "tripleSlash": 0.04,
+    "waveWheelSlasher": [
+      0.05,
+      0.035,
+      0.035,
+      0.07
+    ]
   },
   "SKILL_ORDER": [
     "upSlash",
@@ -610,7 +636,9 @@
     "normalWave",
     "backstep",
     "tripleSlash",
-    "kazan"
+    "kazan",
+    "waveWheelSlasher",
+    "silverFall"
   ],
   "CASTABLE_SKILLS": [
     "upSlash",
@@ -632,7 +660,8 @@
     "hellbenterSlam",
     "backstep",
     "tripleSlash",
-    "kazan"
+    "kazan",
+    "waveWheelSlasher"
   ],
   "ENEMY_TYPES": {
     "grunt": {
@@ -1148,7 +1177,7 @@
       "bomber": true
     },
     "frostGoblin": {
-      "label": "青哥布林",
+      "label": "冰霜哥布林",
       "race": "人型",
       "level": 8,
       "behavior": "ranged",
@@ -10684,8 +10713,17 @@
           ],
           "props": [
             {
-              "piece": "treeLeafy",
-              "x": 95,
+              "piece": "stump",
+              "x": 85,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeDeadTall",
+              "x": 215,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10694,7 +10732,7 @@
             },
             {
               "piece": "treeLeafy",
-              "x": 195,
+              "x": 355,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10702,8 +10740,8 @@
               ]
             },
             {
-              "piece": "trunkTall",
-              "x": 335,
+              "piece": "treeLeafy",
+              "x": 470,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10711,8 +10749,8 @@
               ]
             },
             {
-              "piece": "trunkBent",
-              "x": 515,
+              "piece": "treeDeadTall",
+              "x": 615,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10720,16 +10758,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
-              "x": 630,
-              "depth": 1.0,
-              "scale": [
-                0.7132,
-                0.7132
-              ]
-            },
-            {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 745,
               "depth": 1.0,
               "scale": [
@@ -10917,8 +10946,8 @@
               "type": "frostGoblin",
               "x": 640,
               "depth": 0.545,
-              "level": 9,
-              "xp": 118
+              "level": 8,
+              "xp": 112
             },
             {
               "type": "frostGoblin",
@@ -10944,7 +10973,7 @@
           ],
           "props": [
             {
-              "piece": "trunkBent",
+              "piece": "treeLeafy",
               "x": 215,
               "depth": 1.0,
               "scale": [
@@ -10953,8 +10982,8 @@
               ]
             },
             {
-              "piece": "trunkTall",
-              "x": 475,
+              "piece": "treeDead",
+              "x": 465,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10962,8 +10991,8 @@
               ]
             },
             {
-              "piece": "trunkMossy",
-              "x": 635,
+              "piece": "treeDeadTall",
+              "x": 620,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10971,7 +11000,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 865,
               "depth": 1.0,
               "scale": [
@@ -11142,7 +11171,7 @@
               "type": "sirogaru",
               "x": 435,
               "depth": 0.682,
-              "level": 9,
+              "level": 8,
               "xp": 112
             },
             {
@@ -11197,7 +11226,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 110,
               "depth": 1.0,
               "scale": [
@@ -11206,7 +11235,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 275,
               "depth": 1.0,
               "scale": [
@@ -11215,7 +11244,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 435,
               "depth": 1.0,
               "scale": [
@@ -11224,7 +11253,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 895,
               "depth": 1.0,
               "scale": [
@@ -11412,7 +11441,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 230,
               "depth": 1.0,
               "scale": [
@@ -11421,7 +11450,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 410,
               "depth": 1.0,
               "scale": [
@@ -11430,7 +11459,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeDead",
               "x": 775,
               "depth": 1.0,
               "scale": [
@@ -11636,7 +11665,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 225,
               "depth": 1.0,
               "scale": [
@@ -11645,7 +11674,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDead",
               "x": 415,
               "depth": 1.0,
               "scale": [
@@ -11654,7 +11683,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeDeadTall",
               "x": 630,
               "depth": 1.0,
               "scale": [
@@ -11823,7 +11852,7 @@
               "type": "lugaru",
               "x": 530,
               "depth": 0.341,
-              "level": 9,
+              "level": 8,
               "xp": 112
             },
             {
@@ -11871,7 +11900,7 @@
           ],
           "props": [
             {
-              "piece": "trunkBent",
+              "piece": "treeDead",
               "x": 240,
               "depth": 1.0,
               "scale": [
@@ -11880,7 +11909,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 440,
               "depth": 1.0,
               "scale": [
@@ -11889,8 +11918,8 @@
               ]
             },
             {
-              "piece": "trunkMossy",
-              "x": 630,
+              "piece": "treeDead",
+              "x": 615,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -11898,7 +11927,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 865,
               "depth": 1.0,
               "scale": [
@@ -12019,7 +12048,7 @@
               "xp": 616
             },
             {
-              "type": "sirogaru",
+              "type": "lugaru",
               "x": 460,
               "depth": 0.25,
               "level": 8,
@@ -12070,8 +12099,8 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
-              "x": 120,
+              "piece": "treeDeadTall",
+              "x": 125,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -12079,7 +12108,16 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeLeafy",
+              "x": 385,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeDeadTall",
               "x": 620,
               "depth": 1.0,
               "scale": [
@@ -12088,7 +12126,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 995,
               "depth": 1.0,
               "scale": [

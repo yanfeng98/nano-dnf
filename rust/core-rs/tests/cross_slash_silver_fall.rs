@@ -1,0 +1,244 @@
+//! Behavioral tests for reworked Slayer skills `十字斩` (`crossSlash`) and `银光落刃` (`silverFall`).
+
+use core_rs::enemy::create_enemy;
+use core_rs::{create_state, step, CreateStateOptions, Input, ARENA_GROUND_Y, TABLES};
+
+const DT: f64 = 1.0 / 60.0;
+
+fn training_state(seed: u32) -> core_rs::State {
+    let mut s = create_state(&CreateStateOptions {
+        seed: Some(seed),
+        stage: Some("sunderlandpoison"),
+        ..Default::default()
+    });
+    s.player.x = 300.0;
+    s.player.y = ARENA_GROUND_Y;
+    s.player.z = 50.0;
+    s.player.facing = 1;
+    s.player.on_ground = true;
+    s.player.mp = s.player.max_mp;
+    s.enemies.clear();
+    s.props.clear();
+    s
+}
+
+fn spawn_dummy(s: &mut core_rs::State, id: u32, x: f64, z: f64, hp: f64) {
+    let mut e = create_enemy(s, "grunt", x, z, None, None);
+    e.id = id;
+    e.hp = hp;
+    e.max_hp = hp;
+    e.activated = false;
+    s.enemies.push(e);
+}
+
+#[test]
+fn cross_slash_single_press_recovers_fast_without_launching_wave() {
+    let mut s = training_state(101);
+    spawn_dummy(&mut s, 1, 355.0, 50.0, 500.0);
+    let start_x = s.player.x;
+
+    // Single press and release of crossSlash
+    let mut inp = Input::default();
+    inp.set_skill("crossSlash", true);
+    step(&mut s, &inp, Some(DT));
+    assert_eq!(s.player.skill_id.as_deref(), Some("crossSlash"));
+
+    let mut saw_shot = false;
+    let mut saw_carve_cue = false;
+    let mut recovered_at = None;
+    let idle = Input::default();
+    for tick in 1..=50 {
+        step(&mut s, &idle, Some(DT));
+        if s.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
+            saw_shot = true;
+        }
+        if s.sounds.iter().any(|ev| ev.kind == "crossSlashCarve") {
+            saw_carve_cue = true;
+        }
+        if s.player.skill_id.is_none() && recovered_at.is_none() {
+            recovered_at = Some(tick as f64 * DT);
+        }
+    }
+
+    let rec = recovered_at.expect("single-press crossSlash must recover well within 0.83s");
+    assert!(
+        rec <= 0.58,
+        "single-press crossSlash must recover in ~0.48-0.55s, got {rec:.3}s"
+    );
+    assert!(
+        !saw_shot,
+        "single-press crossSlash must NOT auto-launch the blood cross wave projectile"
+    );
+    assert!(
+        saw_carve_cue,
+        "crossSlash opener should emit crossSlashCarve audio cue"
+    );
+    assert!(
+        (s.player.x - start_x).abs() < 1.0,
+        "single-press crossSlash should stay planted without forced advance (dx={:.1})",
+        s.player.x - start_x
+    );
+    assert!(
+        s.enemies[0].hp < 500.0,
+        "crossSlash 2-slash opener must damage enemy in front"
+    );
+}
+
+#[test]
+fn cross_slash_second_press_launches_blood_cross_wave_and_inflicts_bleed() {
+    let mut s = training_state(202);
+    // Distant enemy that only the launched blood-cross wave projectile can reach
+    spawn_dummy(&mut s, 1, 490.0, 50.0, 500.0);
+
+    // 1st press: start opener
+    let mut press = Input::default();
+    press.set_skill("crossSlash", true);
+    let idle = Input::default();
+    step(&mut s, &press, Some(DT));
+    // Release key for 12 ticks (~0.20s, inside opener window)
+    for _ in 0..12 {
+        step(&mut s, &idle, Some(DT));
+    }
+    assert_eq!(s.player.skill_id.as_deref(), Some("crossSlash"));
+
+    // 2nd press during the cross window -> triggers follow-up wave launch!
+    step(&mut s, &press, Some(DT));
+    let mut saw_wave_shot = false;
+    let mut saw_wave_cue = false;
+    let mut saw_bleed = false;
+    for _ in 0..60 {
+        step(&mut s, &idle, Some(DT));
+        if s.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
+            saw_wave_shot = true;
+        }
+        if s.sounds.iter().any(|ev| ev.kind == "crossSlashWave") {
+            saw_wave_cue = true;
+        }
+        if s.enemies[0].bleed.is_some() {
+            saw_bleed = true;
+        }
+    }
+
+    assert!(
+        saw_wave_shot,
+        "2nd press during crossSlash window must launch blood-cross wave projectile"
+    );
+    assert!(
+        saw_wave_cue,
+        "2nd press wave launch must emit crossSlashWave audio cue"
+    );
+    assert!(
+        s.enemies[0].hp < 500.0,
+        "launched blood-cross wave must hit distant enemy at x=490"
+    );
+    assert!(
+        saw_bleed,
+        "crossSlash blood-cross wave / opener should inflict EnemyBleed"
+    );
+}
+
+#[test]
+fn silver_fall_registered_in_skill_order_and_castable_midair_via_own_key_or_upslash() {
+    assert!(
+        TABLES.skill_order.iter().any(|s| s == "silverFall"),
+        "silverFall must be in TABLES.skill_order for skill library & quickbar assignment"
+    );
+
+    // 1. Grounded press of silverFall must NOT cast or spend MP
+    let mut s = training_state(303);
+    let mp0 = s.player.mp;
+    let mut press_sf = Input::default();
+    press_sf.set_skill("silverFall", true);
+    step(&mut s, &press_sf, Some(DT));
+    assert_eq!(s.player.skill_id, None, "silverFall is airOnly on ground");
+    assert_eq!(s.player.mp, mp0, "grounded silverFall must not consume MP");
+
+    // 2. Mid-air press of silverFall's own hotkey casts silverFall
+    s.player.on_ground = false;
+    s.player.y = ARENA_GROUND_Y - 90.0;
+    s.player.vy = -120.0;
+    step(&mut s, &press_sf, Some(DT));
+    assert_eq!(
+        s.player.skill_id.as_deref(),
+        Some("silverFall"),
+        "mid-air silverFall hotkey must cast silverFall"
+    );
+
+    // 3. Mid-air press of upSlash preserves classic fallback to silverFall
+    let mut s2 = training_state(304);
+    s2.player.on_ground = false;
+    s2.player.y = ARENA_GROUND_Y - 90.0;
+    s2.player.vy = -120.0;
+    let mut press_up = Input::default();
+    press_up.set_skill("upSlash", true);
+    step(&mut s2, &press_up, Some(DT));
+    assert_eq!(
+        s2.player.skill_id.as_deref(),
+        Some("silverFall"),
+        "mid-air upSlash fallback must still cast silverFall"
+    );
+}
+
+#[test]
+fn silver_fall_vertical_plunge_zero_drift_and_circular_height_scaled_shockwave() {
+    // Run from a LOW hop (~28px) vs a HIGH jump (~130px)
+    let run_plunge = |height: f64| -> (f64, f64, f64, f64, bool) {
+        let mut s = training_state(404);
+        let start_x = s.player.x;
+        // Enemies both BEHIND (-95px) and IN FRONT (+95px) of landing point
+        spawn_dummy(&mut s, 1, start_x - 95.0, 50.0, 500.0);
+        spawn_dummy(&mut s, 2, start_x + 95.0, 50.0, 500.0);
+
+        s.player.on_ground = false;
+        s.player.y = ARENA_GROUND_Y - height;
+        s.player.vx = 180.0; // even with prior horizontal velocity, plunge must go strictly vertical
+        s.player.vy = 0.0;
+
+        let mut press_sf = Input::default();
+        press_sf.set_skill("silverFall", true);
+        let idle = Input::default();
+        step(&mut s, &press_sf, Some(DT));
+        assert_eq!(s.player.skill_id.as_deref(), Some("silverFall"));
+
+        let mut max_dx = 0.0f64;
+        let mut wave_radius = 0.0f64;
+        let mut saw_land_cue = false;
+        for _ in 0..45 {
+            step(&mut s, &idle, Some(DT));
+            max_dx = max_dx.max((s.player.x - start_x).abs());
+            if let Some(eff) = s.effects.iter().find(|e| e.kind == "silverShockwave") {
+                wave_radius = wave_radius.max(eff.radius);
+            }
+            if s.sounds.iter().any(|ev| ev.kind == "silverFallLand") {
+                saw_land_cue = true;
+            }
+        }
+        let dmg_behind = 500.0 - s.enemies[0].hp;
+        let dmg_front = 500.0 - s.enemies[1].hp;
+        (max_dx, wave_radius, dmg_behind, dmg_front, saw_land_cue)
+    };
+
+    let (low_dx, low_r, low_behind, _low_front, low_cue) = run_plunge(24.0);
+    let (high_dx, high_r, high_behind, high_front, high_cue) = run_plunge(130.0);
+
+    assert!(
+        low_dx < 4.0 && high_dx < 4.0,
+        "silverFall must plunge vertically with no forward lunge (low_dx={low_dx:.1}, high_dx={high_dx:.1})"
+    );
+    assert!(
+        low_cue && high_cue,
+        "silverFall landing must emit silverFallLand audio cue"
+    );
+    assert!(
+        high_behind > 0.0 && high_front > 0.0,
+        "circular silverShockwave must hit enemies both behind ({high_behind}) and in front ({high_front})"
+    );
+    assert!(
+        high_r > low_r + 25.0,
+        "higher jump must produce larger shockwave radius (high={high_r:.1} vs low={low_r:.1})"
+    );
+    assert!(
+        high_behind > low_behind,
+        "higher jump must produce higher shockwave damage (high={high_behind} vs low={low_behind})"
+    );
+}
