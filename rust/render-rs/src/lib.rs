@@ -378,13 +378,14 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
         }
     }
 
-    let (player_level, player_name) = match &frame.scene {
-        SceneContent::Town { view, state } => (state.player.level.max(1), view.player_name),
+    let (player_level, player_name, live_hp_mp) = match &frame.scene {
+        SceneContent::Town { view, state } => (state.player.level.max(1), view.player_name, None),
         SceneContent::Dungeon { state, .. } => (
             state.player.level.max(1),
             state.player.name.as_deref().unwrap_or("鬼剑士"),
+            Some((state.player.hp, state.player.mp)),
         ),
-        _ => (1, "鬼剑士"),
+        _ => (1, "鬼剑士", None),
     };
     let char_info_visible = ov.character_info_open || ov.progress_panel == ProgressPanelKind::Equip;
     let side_by_side_bag = ov.character_info_open && ov.progress_panel == ProgressPanelKind::Bag;
@@ -431,6 +432,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.character_info_tab,
             player_level,
             player_name,
+            live_hp_mp,
             ov.hover_view,
             side_by_side_bag,
             char_off,
@@ -3028,7 +3030,15 @@ mod tests {
             "native profile-window.png atlas must load"
         );
         let progress = progress_rs::defaults();
-        let mut fonts = GlyphCache::new(None);
+        let font_bytes = [
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+        .iter()
+        .find_map(|p| std::fs::read(p).ok());
+        let has_font = font_bytes.is_some();
+        let mut fonts = GlyphCache::new(font_bytes.as_deref());
 
         // 1. All 10 equipment slots exist, are non-overlapping, and hit-test only on tab 0
         let mut rects = Vec::new();
@@ -3071,6 +3081,7 @@ mod tests {
                     11,
                     "AduluA",
                     None,
+                    None,
                     false,
                     (0.0, 0.0),
                 );
@@ -3099,6 +3110,7 @@ mod tests {
                 0,
                 11,
                 "AduluA",
+                None,
                 Some((wx + ww * 0.5, wy + wh * 0.5)),
                 false,
                 (0.0, 0.0),
@@ -3110,7 +3122,79 @@ mod tests {
             "hovering equipped weapon slot must draw highlight and item tooltip"
         );
 
-        // 4. Side-by-side origin places 个人信息(M) to the left of 装备栏(I) without overlap
+        // 4. Live HP/MP values format and clamp to 0..=max, and render distinct damaged/casting readout
+        let stats = progress_rs::compute_character_stats(&progress, 11);
+        assert_eq!(
+            hud::format_character_info_hp_mp(None, stats.max_hp, stats.max_mp),
+            (
+                format!("{}/{}", stats.max_hp, stats.max_hp),
+                format!("{}/{}", stats.max_mp, stats.max_mp),
+            )
+        );
+        assert_eq!(
+            hud::format_character_info_hp_mp(
+                Some((f64::from(stats.max_hp / 2), f64::from(stats.max_mp / 3))),
+                stats.max_hp,
+                stats.max_mp
+            ),
+            (
+                format!("{}/{}", stats.max_hp / 2, stats.max_hp),
+                format!("{}/{}", stats.max_mp / 3, stats.max_mp),
+            )
+        );
+        assert_eq!(
+            hud::format_character_info_hp_mp(
+                Some((-25.0, f64::from(stats.max_mp) + 500.0)),
+                stats.max_hp,
+                stats.max_mp
+            ),
+            (
+                format!("0/{}", stats.max_hp),
+                format!("{}/{}", stats.max_mp, stats.max_mp),
+            )
+        );
+        let mut render_live = |live: Option<(f64, f64)>| -> Vec<u8> {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, &mut fonts);
+                draw_character_info_panel_full(
+                    &mut c,
+                    &sprites,
+                    &progress,
+                    0,
+                    11,
+                    "AduluA",
+                    live,
+                    None,
+                    false,
+                    (0.0, 0.0),
+                );
+            }
+            pix.data().to_vec()
+        };
+        let full_explicit = render_live(Some((f64::from(stats.max_hp), f64::from(stats.max_mp))));
+        assert!(
+            tab_buffers[0] == full_explicit,
+            "None live_hp_mp must default to full max_hp/max_mp"
+        );
+        let damaged = render_live(Some((
+            f64::from(stats.max_hp / 2),
+            f64::from(stats.max_mp / 3),
+        )));
+        if has_font {
+            assert!(
+                tab_buffers[0] != damaged,
+                "damaged/casting live HP/MP must render distinct readout in 个人信息(M)"
+            );
+        }
+        let clamped_oob = render_live(Some((-25.0, f64::from(stats.max_mp) + 500.0)));
+        let clamped_exact = render_live(Some((0.0, f64::from(stats.max_mp))));
+        assert!(
+            clamped_oob == clamped_exact,
+            "out-of-range live HP/MP must clamp to 0..=max"
+        );
+
+        // 5. Side-by-side origin places 个人信息(M) to the left of 装备栏(I) without overlap
         let (cox, _) = character_info_panel_origin(true, (0.0, 0.0));
         let (iox, _) = inventory_panel_origin_with_offset(true, (0.0, 0.0));
         assert!(

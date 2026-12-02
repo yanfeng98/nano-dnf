@@ -12,6 +12,7 @@ Atlas layout:
 
 from __future__ import annotations
 
+import argparse
 import io
 import pathlib
 from PIL import Image
@@ -19,7 +20,7 @@ from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "profile-window.png"
 
 
@@ -30,9 +31,18 @@ def composite_dark_panel(im: Image.Image) -> Image.Image:
 
 
 def main() -> int:
-    npk_path = CLIENT / "ImagePacks2_70" / "sprite_interface2_profile.NPK"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--client",
+        type=pathlib.Path,
+        default=DEFAULT_CLIENT,
+        help="Path to local DNF client root directory",
+    )
+    args = parser.parse_args()
+
+    npk_path = args.client / "ImagePacks2_70" / "sprite_interface2_profile.NPK"
     if not npk_path.exists():
-        npk_path = CLIENT / "ImagePacks2" / "sprite_interface2_profile.NPK"
+        npk_path = args.client / "ImagePacks2" / "sprite_interface2_profile.NPK"
 
     with open(npk_path, "rb") as f:
         npk = NPK.open(f)

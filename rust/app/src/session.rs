@@ -1092,12 +1092,16 @@ impl GameSession {
                 match step_town_motion(&mut self.town, dx, dz, dt) {
                     TownStepEvent::OpenRegion => {
                         self.town_map_open = false;
+                        self.reset_shop_session();
                         self.mode = ScreenMode::Region;
                     }
                     TownStepEvent::BlockedUnopened(msg) => {
                         self.active_hint = Some((msg.to_string(), 2.2));
                     }
-                    TownStepEvent::None | TownStepEvent::ZoneSwitched(_) => {}
+                    TownStepEvent::ZoneSwitched(_) => {
+                        self.reset_shop_session();
+                    }
+                    TownStepEvent::None => {}
                 }
                 self.state.door_dwell_dir = self.town.door_dwell_dir;
                 self.state.door_dwell_timer = self.town.door_dwell_timer;
@@ -1464,6 +1468,9 @@ impl GameSession {
     fn apply_town_npc_action(&mut self, action: TownNpcAction, effects: &mut Vec<SessionEffect>) {
         self.panel_offset = (0.0, 0.0);
         self.confirm_repair_all = false;
+        if action != TownNpcAction::Shop {
+            self.reset_shop_session();
+        }
         match action {
             TownNpcAction::Quest => {
                 self.progress_panel = ProgressPanelKind::Quest;

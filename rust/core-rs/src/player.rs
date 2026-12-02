@@ -1275,22 +1275,15 @@ fn is_enemy_grabbable(e: &Enemy) -> bool {
     !e.dead && !e.super_armor && e.behavior != "building"
 }
 
-fn push_wave_wheel_cue(state: &mut State, kind: &str) {
-    if state.sounds.len() >= 64 {
-        state.sounds.remove(0);
-    }
-    state.sounds.push(SoundEvent {
-        kind: kind.to_string(),
-        x: state.player.x,
-        z: state.player.z,
-        t: state.time,
-        enemy_type: None,
-        attack_kind: None,
-        skill_id: Some("waveWheelSlasher".to_string()),
-        stage: None,
-        native_object: None,
-        enemy_id: None,
-    });
+fn skill_base_damage(player: &Player, active: &SkillSpec) -> f64 {
+    ((active.damage
+        + f64::from(player.level - 1) * active.growth
+        + player.attack_bonus
+        + player.equip_attack_bonus)
+        * player.skill_power
+        * buff_scale(player, "attackPower")
+        + 0.5)
+        .floor()
 }
 
 fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
@@ -1300,14 +1293,7 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
         return;
     };
 
-    let base_damage = ((active.damage
-        + f64::from(state.player.level - 1) * active.growth
-        + state.player.attack_bonus
-        + state.player.equip_attack_bonus)
-        * state.player.skill_power
-        * buff_scale(&state.player, "attackPower")
-        + 0.5)
-        .floor();
+    let base_damage = skill_base_damage(&state.player, active);
 
     if state.player.wave_wheel_phase == 0 {
         let skill_elapsed = active.duration - state.player.skill_timer;
@@ -1391,7 +1377,7 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
                 eff.z = pz;
                 eff.radius = WAVE_WHEEL_AOE_RADIUS;
                 state.effects.push(eff);
-                push_wave_wheel_cue(state, "waveWheelSpin");
+                push_skill_cue(state, "waveWheelSpin", "waveWheelSlasher");
                 return;
             } else {
                 // Grab-immune / super-armor / whiff fallback: resolve initial forward slash only
@@ -1486,9 +1472,9 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
 
         if is_finisher {
             crate::trigger_screen_shake(state, 7.5, 0.24);
-            push_wave_wheel_cue(state, "waveWheelFinish");
+            push_skill_cue(state, "waveWheelFinish", "waveWheelSlasher");
         } else {
-            push_wave_wheel_cue(state, "waveWheelHit");
+            push_skill_cue(state, "waveWheelHit", "waveWheelSlasher");
         }
     }
 
@@ -1547,14 +1533,7 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
 
         let skill_elapsed = active.duration - state.player.skill_timer;
         let hit_count = active.hits.unwrap_or(2).max(1);
-        let skill_damage = ((active.damage
-            + f64::from(state.player.level - 1) * active.growth
-            + state.player.attack_bonus
-            + state.player.equip_attack_bonus)
-            * state.player.skill_power
-            * buff_scale(&state.player, "attackPower")
-            + 0.5)
-            .floor();
+        let skill_damage = skill_base_damage(&state.player, active);
 
         while state.player.skill_hits_done < hit_count
             && skill_elapsed >= hit_time(active, state.player.skill_hits_done, &state.player)
@@ -1651,14 +1630,7 @@ fn step_silver_fall(state: &mut State, dt: f64) {
             let depth_reach = active.depth_reach.unwrap_or(DEPTH_REACH_MELEE);
             let px = state.player.x;
             let pz = state.player.z;
-            let plunge_damage = ((active.damage
-                + f64::from(state.player.level - 1) * active.growth
-                + state.player.attack_bonus
-                + state.player.equip_attack_bonus)
-                * state.player.skill_power
-                * buff_scale(&state.player, "attackPower")
-                + 0.5)
-                .floor();
+            let plunge_damage = skill_base_damage(&state.player, active);
             let mut hit_any = false;
             for e_idx in 0..state.enemies.len() {
                 if state.enemies[e_idx].dead {

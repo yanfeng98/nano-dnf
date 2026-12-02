@@ -3273,6 +3273,25 @@ pub fn draw_progress_panel_with_state(
     );
 }
 
+fn clamp_live_stat(value: f64, max: u32) -> u32 {
+    if !value.is_finite() {
+        return max;
+    }
+    value.round().clamp(0.0, f64::from(max)) as u32
+}
+
+pub(crate) fn format_character_info_hp_mp(
+    live_hp_mp: Option<(f64, f64)>,
+    max_hp: u32,
+    max_mp: u32,
+) -> (String, String) {
+    let (cur_hp, cur_mp) = match live_hp_mp {
+        Some((hp, mp)) => (clamp_live_stat(hp, max_hp), clamp_live_stat(mp, max_mp)),
+        None => (max_hp, max_mp),
+    };
+    (format!("{cur_hp}/{max_hp}"), format!("{cur_mp}/{max_mp}"))
+}
+
 fn draw_character_info_panel(
     c: &mut Canvas<'_>,
     sprites: &SpriteStore,
@@ -3289,6 +3308,7 @@ fn draw_character_info_panel(
         0,
         fallback_lvl,
         "鬼剑士",
+        None,
         hover_pos,
         false,
         offset,
@@ -3303,6 +3323,7 @@ pub fn draw_character_info_panel_full(
     active_tab: usize,
     player_level: u32,
     player_name: &str,
+    live_hp_mp: Option<(f64, f64)>,
     hover_pos: Option<(f32, f32)>,
     side_by_side_with_bag: bool,
     offset: (f32, f32),
@@ -3606,11 +3627,10 @@ pub fn draw_character_info_panel_full(
             // Middle 16-stat 2-column grid (8 rows x 2 cols, native 15x15 icons from profile_icon.img)
             type StatCell<'a> = (usize, &'a str, String);
             let stats = progress_rs::compute_character_stats(progress, lv);
+            let (hp_text, mp_text) =
+                format_character_info_hp_mp(live_hp_mp, stats.max_hp, stats.max_mp);
             let stat_rows: [(StatCell<'_>, StatCell<'_>); 8] = [
-                (
-                    (0, "HP", format!("{}/{}", stats.max_hp, stats.max_hp)),
-                    (1, "MP", format!("{}/{}", stats.max_mp, stats.max_mp)),
-                ),
+                ((0, "HP", hp_text), (1, "MP", mp_text)),
                 (
                     (2, "力量", format!("{}", stats.strength)),
                     (3, "智力", format!("{}", stats.intelligence)),
