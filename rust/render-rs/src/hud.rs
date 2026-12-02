@@ -24,6 +24,7 @@ pub enum ProgressPanelKind {
     DanjiMenu,
     SystemMenu,
     Mail,
+    NpcDialogue(&'static str),
 }
 
 /// Live audio toggle state displayed by [`ProgressPanelKind::SystemMenu`].
@@ -245,7 +246,8 @@ pub fn resolve_panel_slot(
         ProgressPanelKind::None
         | ProgressPanelKind::DanjiMenu
         | ProgressPanelKind::SystemMenu
-        | ProgressPanelKind::Mail => None,
+        | ProgressPanelKind::Mail
+        | ProgressPanelKind::NpcDialogue(_) => None,
     }
 }
 
@@ -1709,6 +1711,14 @@ const DANJI_MENU_BUTTONS: [(&str, PanelAction); 4] = [
     ("关闭", PanelAction::Close),
 ];
 
+// Classic compact DNF flavor dialogue popup for Hendon Myre / West Coast NPCs
+const NPC_DIALOGUE_W: f32 = 320.0;
+const NPC_DIALOGUE_H: f32 = 164.0;
+const NPC_DIALOGUE_CLOSE_X: f32 = 100.0;
+const NPC_DIALOGUE_CLOSE_Y: f32 = 126.0;
+const NPC_DIALOGUE_CLOSE_W: f32 = 120.0;
+const NPC_DIALOGUE_CLOSE_H: f32 = 24.0;
+
 // Lightweight 60/70-style System Menu (reusing `assets/gui.png` 291x380 frame)
 const SYS_MENU_BTN_X: f32 = 28.0;
 const SYS_MENU_BTN_W: f32 = 235.0;
@@ -2875,6 +2885,20 @@ pub fn hit_test_progress_panel_with_offset(
                 if point_in_rect(ax, ay, bx, by, DANJI_MENU_BTN_W, DANJI_MENU_BTN_H) {
                     return Some(action);
                 }
+            }
+            None
+        }
+        ProgressPanelKind::NpcDialogue(_) => {
+            let (ox, oy) = panel_origin(NPC_DIALOGUE_W, NPC_DIALOGUE_H);
+            if point_in_rect(
+                ax,
+                ay,
+                ox + NPC_DIALOGUE_CLOSE_X,
+                oy + NPC_DIALOGUE_CLOSE_Y,
+                NPC_DIALOGUE_CLOSE_W,
+                NPC_DIALOGUE_CLOSE_H,
+            ) {
+                return Some(PanelAction::Close);
             }
             None
         }
@@ -5129,6 +5153,100 @@ pub fn draw_progress_panel_with_shop(
                     hovered,
                 );
             }
+        }
+        ProgressPanelKind::NpcDialogue(npc_id) => {
+            let (ox, oy) = panel_origin(NPC_DIALOGUE_W, NPC_DIALOGUE_H);
+            let flavor = core_rs::town::town_npc_flavor(npc_id);
+            let name = flavor.map_or(npc_id, |f| f.name);
+            let title = flavor.map_or("赫顿玛尔居民", |f| f.title);
+            let greeting = flavor.map_or("你好，冒险家！", |f| f.greeting);
+
+            c.fill_round_rect(
+                ox,
+                oy,
+                NPC_DIALOGUE_W,
+                NPC_DIALOGUE_H,
+                6.0,
+                Rgba::new(16, 19, 28, 246),
+            );
+            c.stroke_round_rect(
+                ox,
+                oy,
+                NPC_DIALOGUE_W,
+                NPC_DIALOGUE_H,
+                6.0,
+                Rgba::new(210, 176, 100, 240),
+                1.8,
+            );
+            c.stroke_round_rect(
+                ox + 3.0,
+                oy + 3.0,
+                NPC_DIALOGUE_W - 6.0,
+                NPC_DIALOGUE_H - 6.0,
+                4.0,
+                Rgba::new(92, 76, 46, 200),
+                1.0,
+            );
+            c.fill_round_rect(
+                ox + 8.0,
+                oy + 7.0,
+                NPC_DIALOGUE_W - 16.0,
+                24.0,
+                3.0,
+                Rgba::new(36, 29, 19, 242),
+            );
+            c.fill_text(
+                &format!("{name}  ·  {title}"),
+                ox + NPC_DIALOGUE_W * 0.5,
+                oy + 23.0,
+                11.5,
+                Rgba::new(255, 224, 138, 255),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, 230)),
+            );
+            c.fill_round_rect(
+                ox + 12.0,
+                oy + 38.0,
+                NPC_DIALOGUE_W - 24.0,
+                78.0,
+                3.0,
+                Rgba::new(10, 13, 20, 235),
+            );
+            c.stroke_round_rect(
+                ox + 12.0,
+                oy + 38.0,
+                NPC_DIALOGUE_W - 24.0,
+                78.0,
+                3.0,
+                Rgba::new(112, 96, 66, 185),
+                1.0,
+            );
+            // Wrap CJK greeting cleanly into up to 3 lines of ~21 chars
+            let chars: Vec<char> = greeting.chars().collect();
+            for (line_idx, chunk) in chars.chunks(21).take(3).enumerate() {
+                let line: String = chunk.iter().collect();
+                c.fill_text(
+                    &line,
+                    ox + 22.0,
+                    oy + 60.0 + line_idx as f32 * 20.0,
+                    11.0,
+                    Rgba::new(238, 228, 200, 255),
+                    TextAlign::Left,
+                    Some(Rgba::new(0, 0, 0, 220)),
+                );
+            }
+            let bx = ox + NPC_DIALOGUE_CLOSE_X;
+            let by = oy + NPC_DIALOGUE_CLOSE_Y;
+            let hovered = is_hovered(bx, by, NPC_DIALOGUE_CLOSE_W, NPC_DIALOGUE_CLOSE_H);
+            draw_gui_button(
+                c,
+                bx,
+                by,
+                NPC_DIALOGUE_CLOSE_W,
+                NPC_DIALOGUE_CLOSE_H,
+                "关闭",
+                hovered,
+            );
         }
         ProgressPanelKind::SystemMenu => {
             let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);

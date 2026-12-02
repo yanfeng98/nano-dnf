@@ -1923,9 +1923,16 @@ mod tests {
         let pix_base = render_buf(&base_state, &mut fonts);
         let pix_buff = render_buf(&buffed_state, &mut fonts);
 
-        // Compare right-side buff slot region (x=558..590, y=531..552).
+        // Compare right-side buff slot region cleanly above the upper Q..Y skill row.
+        let buff0 = hud_classic::BUFF_SLOT_RECTS[0];
+        let q_top = hud_classic::SKILL_SLOT_RECTS[6][1];
+        assert!(
+            buff0[1] + buff0[3] <= q_top - 2.0,
+            "active buff slot must sit cleanly above upper Q..Y row (buff bottom={}, Q..Y top={q_top})",
+            buff0[1] + buff0[3]
+        );
         let mut diff_pixels = 0usize;
-        for y in 531..552 {
+        for y in 494..516 {
             for x in 558..590 {
                 let i = ((y * RENDER_WIDTH + x) * 4) as usize;
                 if pix_base.data()[i..i + 3] != pix_buff.data()[i..i + 3] {
@@ -2463,24 +2470,28 @@ mod tests {
             Some(HudBottomButton::SystemMenu)
         );
 
-        // Right-side Quest bar: BOTH "任务" button AND the orange quest-tracker icon next to it
-        let (qx, qy) = to_view(528.0, 542.0);
+        // Relocated Quest & Mail buttons tucked cleanly into the center hub cluster shoulders
+        let (qx, qy) = to_view(346.0, 522.0);
         assert_eq!(
             hit_test_hud_bottom_button(qx, qy),
             Some(HudBottomButton::Quest)
         );
-        let (ox, oy) = to_view(624.0, 542.0);
-        assert_eq!(
-            hit_test_hud_bottom_button(ox, oy),
-            Some(HudBottomButton::Quest)
-        );
-
-        // Right-side Mail envelope above the quest bar
-        let (mx, my) = to_view(696.0, 521.0);
+        let (mx, my) = to_view(454.0, 522.0);
         assert_eq!(
             hit_test_hud_bottom_button(mx, my),
             Some(HudBottomButton::Mail)
         );
+
+        // Former right-side Quest/Mail band above A..H is now occupied by Q..Y skill slots
+        // and must NOT trigger Quest or Mail bottom buttons.
+        for &(nx, ny) in &[(528.0, 542.0), (624.0, 542.0), (696.0, 521.0)] {
+            let (vx, vy) = to_view(nx, ny);
+            assert_eq!(
+                hit_test_hud_bottom_button(vx, vy),
+                None,
+                "old right-side Quest/Mail point ({nx}, {ny}) must not hit bottom buttons"
+            );
+        }
 
         // Non-button areas (fatigue counter, skill slot A, consumable slot 1, arena center) return None
         for &(nx, ny) in &[
@@ -3376,11 +3387,37 @@ mod tests {
             );
         }
         for col in 0..6 {
-            assert!(
-                hud_classic::SKILL_SLOT_RECTS[col + 6][1] < hud_classic::SKILL_SLOT_RECTS[col][1],
-                "Upper row slot {} must sit above lower row slot {}",
+            let lower = hud_classic::SKILL_SLOT_RECTS[col];
+            let upper = hud_classic::SKILL_SLOT_RECTS[col + 6];
+            assert_eq!(
+                upper[0],
+                lower[0],
+                "Upper row slot {} must share exact X column with lower slot {}",
                 col + 6,
                 col
+            );
+            assert_eq!(
+                upper[2],
+                lower[2],
+                "Upper row slot {} must share exact width with lower slot {}",
+                col + 6,
+                col
+            );
+            let gap = lower[1] - (upper[1] + upper[3]);
+            assert!(
+                (1.0..=5.0).contains(&gap),
+                "Upper row slot {} must sit flush directly above lower slot {} (gap={gap}px, expected 1..=5px)",
+                col + 6,
+                col
+            );
+        }
+        // Active buff slots must sit cleanly above upper row Q..Y with no overlap
+        let upper_top = hud_classic::SKILL_SLOT_RECTS[6][1];
+        for (idx, b) in hud_classic::BUFF_SLOT_RECTS.iter().enumerate() {
+            assert!(
+                b[1] + b[3] <= upper_top - 2.0,
+                "Buff slot {idx} bottom ({}) must stay cleanly above Q..Y top ({upper_top})",
+                b[1] + b[3]
             );
         }
 
@@ -3481,6 +3518,39 @@ mod tests {
             q_non_zero > 200,
             "empty upper row slot Q must still render its translucent slot frame + key badge"
         );
+
+        // Verify no stray old Mail tab protrudes above Y slot (x=678..714, y=508..516)
+        let mut stray_mail_px = 0usize;
+        for py in 508u32..516 {
+            for px in 678u32..714 {
+                if pix_ready.pixel(px, py).expect("px").alpha() > 32 {
+                    stray_mail_px += 1;
+                }
+            }
+        }
+        assert_eq!(
+            stray_mail_px, 0,
+            "old Mail tab above Y slot must be removed so Q..Y sits cleanly (found {stray_mail_px} opaque px)"
+        );
+
+        // Verify relocated center-cluster Quest & Mail buttons render visible pixels
+        for (label, rx, ry, rw, rh) in [
+            ("Quest", 334u32, 510u32, 24u32, 24u32),
+            ("Mail", 442u32, 510u32, 24u32, 24u32),
+        ] {
+            let mut btn_px = 0usize;
+            for py in ry..(ry + rh) {
+                for px in rx..(rx + rw) {
+                    if pix_ready.pixel(px, py).expect("px").alpha() > 128 {
+                        btn_px += 1;
+                    }
+                }
+            }
+            assert!(
+                btn_px > 180,
+                "center-cluster {label} button must render a visible native icon (got {btn_px} opaque px)"
+            );
+        }
     }
 
     #[test]
@@ -3511,6 +3581,188 @@ mod tests {
         assert_eq!(
             hit_test_loadout_panel(ox + 240.0, oy + 104.0),
             Some(PanelAction::CycleLoadoutSkill(1))
+        );
+    }
+
+    #[test]
+    fn test_sunderlandpoison_poison_flower_renders_and_depth_occludes_player_legs() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+
+        let init = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let boss_cell = init
+            .dungeon
+            .as_ref()
+            .expect("dungeon")
+            .cells
+            .iter()
+            .position(|c| c.col == 2 && c.row == 0)
+            .expect("boss cell (2,0)");
+
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            cell: Some(boss_cell),
+            ..Default::default()
+        });
+        state.intro_t = None;
+        state.transition = 0.0;
+        state.enemies.clear();
+
+        let flower_idx = state
+            .props
+            .iter()
+            .position(|p| p.piece == "poisonFlower" && !p.gone)
+            .expect("boss room must contain poisonFlower");
+        let fx = state.props[flower_idx].x;
+        let fz = state.props[flower_idx].z;
+        // Isolate this single poisonFlower so no other prop interferes with the pixel check
+        for (i, p) in state.props.iter_mut().enumerate() {
+            if i != flower_idx {
+                p.gone = true;
+            }
+        }
+        state.camera_x = (fx - (VIEW_WIDTH * 0.5 / CAMERA_ZOOM)).max(0.0);
+        state.camera_y = 0.0;
+
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let render_once = |st: &core_rs::State, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fonts);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: st,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: "sunderlandpoison",
+                    map_mode: MapMode::Radar,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        shop_view: ShopView::default(),
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, &sprites, &frame);
+            }
+            pix
+        };
+
+        // Screen-space bounding box of the isolated poisonFlower on the 800x600 Pixmap
+        let world_foot_y = core_rs::ARENA_GROUND_Y - fz * core_rs::DEPTH_SCALE;
+        let vscale = VIEW_TO_RENDER_SCALE as f64;
+        let screen_x = ((fx - state.camera_x) * CAMERA_ZOOM * vscale).round() as i32;
+        let screen_y_foot = ((core_rs::ARENA_GROUND_Y
+            + (world_foot_y - state.camera_y - core_rs::ARENA_GROUND_Y) * CAMERA_ZOOM)
+            * vscale)
+            .round() as i32;
+        let half_w = (22.0 * CAMERA_ZOOM * vscale).ceil() as i32;
+        let flower_h = (58.0 * CAMERA_ZOOM * vscale).ceil() as i32;
+        let x0 = (screen_x - half_w).clamp(0, RENDER_WIDTH as i32 - 1) as u32;
+        let x1 = (screen_x + half_w).clamp(0, RENDER_WIDTH as i32 - 1) as u32;
+        let y0 = (screen_y_foot - flower_h).clamp(0, RENDER_HEIGHT as i32 - 1) as u32;
+        let y1 = (screen_y_foot + 2).clamp(0, RENDER_HEIGHT as i32 - 1) as u32;
+
+        let count_red_purple = |pix: &Pixmap| -> usize {
+            let mut n = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let p = pix.pixel(px, py).expect("pixel");
+                    let r = p.red();
+                    let g = p.green();
+                    if r > 125 && r > g.saturating_add(35) {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+
+        let diff_box = |a: &Pixmap, b: &Pixmap| -> usize {
+            let mut n = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    if a.pixel(px, py) != b.pixel(px, py) {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+
+        // 1. Flower visibly renders native red-purple blossom pixels when player is away
+        state.player.x = (fx - 260.0).max(60.0);
+        state.player.z = fz;
+        state.player.y = core_rs::ARENA_GROUND_Y;
+        let pix_flower_only = render_once(&state, &mut fonts);
+        state.props[flower_idx].gone = true;
+        let pix_no_flower = render_once(&state, &mut fonts);
+        state.props[flower_idx].gone = false;
+
+        let flower_diff = diff_box(&pix_flower_only, &pix_no_flower);
+        assert!(
+            flower_diff > 200,
+            "poisonFlower must visibly render in sunderlandpoison room, got {flower_diff} diff px"
+        );
+        let solo_red_purple = count_red_purple(&pix_flower_only);
+        assert!(
+            solo_red_purple >= 60,
+            "poisonFlower must render native red-purple cryplant petals, got only {solo_red_purple} red-purple px"
+        );
+
+        // 2. Depth-sorted leg occlusion:
+        //    - Player BEHIND flower (player.z > flower.z): flower draws IN FRONT of player legs -> blossom stays visible!
+        //    - Player IN FRONT of flower (player.z < flower.z): player draws IN FRONT of flower -> player covers blossom!
+        state.player.x = fx;
+        state.player.y = core_rs::ARENA_GROUND_Y;
+        state.player.facing = 1;
+        state.player.z = fz + 4.0;
+        let pix_behind = render_once(&state, &mut fonts);
+
+        state.player.z = (fz - 4.0).max(0.0);
+        let pix_front = render_once(&state, &mut fonts);
+
+        let behind_red_purple = count_red_purple(&pix_behind);
+        let front_red_purple = count_red_purple(&pix_front);
+        assert!(
+            behind_red_purple >= 60,
+            "when player stands behind poisonFlower (z={:.1} > {:.1}), flower must occlude player legs with >=60 red-purple px, got {behind_red_purple}",
+            fz + 4.0,
+            fz
+        );
+        assert!(
+            behind_red_purple > front_red_purple + 25,
+            "poisonFlower must occlude player when behind (behind={behind_red_purple}) and be occluded by player when in front (front={front_red_purple})"
         );
     }
 }

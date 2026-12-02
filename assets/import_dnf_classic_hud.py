@@ -12,10 +12,14 @@ to produce a pixel-accurate `800x200` RGBA sprite sheet:
 
 - `(0, 0, 800, 100)`: Base 800x100 bottom HUD frame (`y = 500..600`) with
   transparent top silhouette, dark empty HP/MP capsule interiors, clean empty
-  `Lv.` / XP track / fatigue box, and clean empty `1-6` & `A-H` sockets.
-- `(0, 100, 42, 79)`: Full red HP capsule liquid (rounded capsule alpha mask).
-- `(44, 100, 42, 79)`: Full blue MP capsule liquid (rounded capsule alpha mask).
-- `(88, 100, 183, 10)`: Classic green XP fill bar texture.
+  `Lv.` / XP track / fatigue box, clean empty `1-6` & `A-H` sockets, and the
+  right-side Quest/Mail strip cleared so upper-row `Q-Y` sits flush above `A-H`.
+- `(0, 100, 48, 83)`: Full red HP capsule liquid (rounded capsule alpha mask).
+- `(50, 100, 48, 83)`: Full blue MP capsule liquid (rounded capsule alpha mask).
+- `(100, 100, 183, 10)`: Classic green XP fill bar texture.
+- `(100, 120, 28, 28)`: Native `.NPK` upper-row quickslot socket (`exskillquickslot.img` f0).
+- `(132, 120, 20, 19)`: Native `.NPK` Quest scroll icon (`mainhud.img` f41).
+- `(156, 120, 20, 19)`: Native `.NPK` Mail envelope icon (`mainhud.img` f51).
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import subprocess
+import sys
 import tempfile
 from collections import deque
 
@@ -31,6 +36,10 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "hud-classic.png"
+DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from import_dnf_ui import decode_run  # noqa: E402
 
 DEFAULT_VIDEOS = [
     (
@@ -266,7 +275,7 @@ def extract_capsule_liquid(
     return rgba
 
 
-def build_classic_hud(cache_dir: pathlib.Path, out_path: pathlib.Path) -> None:
+def build_classic_hud(cache_dir: pathlib.Path, out_path: pathlib.Path, client_dir: pathlib.Path = DEFAULT_CLIENT) -> None:
     stack, full_hp_crops = sample_video_frames(cache_dir)
     med = np.median(stack, axis=0)
     full_med = np.median(np.stack(full_hp_crops, axis=0).astype(np.float32), axis=0)
@@ -327,30 +336,90 @@ def build_classic_hud(cache_dir: pathlib.Path, out_path: pathlib.Path) -> None:
         patch = empty_socket if (sw == gw and sh == gh) else empty_socket.resize((sw, sh), Image.Resampling.BILINEAR)
         base[sy : sy + sh, sx : sx + sw, :3] = np.array(patch)
 
+    # 6. Clear the old right-side Quest/Mail strip above A..H (y=0..53, x=472..rim)
+    #    so compact upper-row Q..Y sits flush directly on top of A..H's metallic rail.
+    clear_right_quest_mail_strip(base)
+
     # Assemble final 800x200 sprite sheet
     sheet = np.zeros((200, 800, 4), dtype=np.uint8)
     sheet[0:HUD_H, 0:HUD_W, :] = base
     sheet[100 : 100 + HP_BOX[3], 0 : HP_BOX[2], :] = hp_liquid
     sheet[100 : 100 + MP_BOX[3], 50 : 50 + MP_BOX[2], :] = mp_liquid
     sheet[100 : 100 + XP_BOX[3], 100 : 100 + XP_BOX[2], :] = xp_fill
+    pack_native_compact_pieces(sheet, client_dir)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(sheet, mode="RGBA").save(out_path)
     print(f"Wrote {out_path} ({sheet.shape[1]}x{sheet.shape[0]} RGBA)")
 
 
+def clear_right_quest_mail_strip(base: np.ndarray) -> None:
+    """Erase the baked-in right-side Quest bar & Mail tab (y=0..53) while preserving the MP capsule rim."""
+    # Measured left boundary of the MP capsule's gold outer rim per row y=0..53
+    rim_knots = [
+        (0, 746),
+        (10, 746),
+        (13, 741),
+        (15, 737),
+        (20, 732),
+        (25, 728),
+        (30, 725),
+        (35, 722),
+        (40, 720),
+        (45, 719),
+        (53, 718),
+    ]
+    ys = [k[0] for k in rim_knots]
+    xs = [k[1] for k in rim_knots]
+    for y in range(0, 54):
+        rim_x = int(round(float(np.interp(y, ys, xs))))
+        base[y, 472:rim_x, :] = 0
+
+
+def pack_native_compact_pieces(sheet: np.ndarray, client_dir: pathlib.Path) -> None:
+    """Pack native `.NPK` upper-row socket + Quest/Mail icons into the spare lower region of hud-classic.png."""
+    pack = "../ImagePacks2_70/sprite_interface.NPK"
+    ex_slot = decode_run(client_dir, pack, "sprite/interface/exskillquickslot.img", 0, 1)[0][0]
+    quest_icon = decode_run(client_dir, pack, "sprite/interface/mainhud.img", 41, 1)[0][0]
+    mail_icon = decode_run(client_dir, pack, "sprite/interface/mainhud.img", 51, 1)[0][0]
+
+    def blit(img: Image.Image, dst_x: int, dst_y: int) -> None:
+        arr = np.array(img.convert("RGBA"), dtype=np.uint8)
+        h, w = arr.shape[:2]
+        sheet[dst_y : dst_y + h, dst_x : dst_x + w, :] = arr
+
+    blit(ex_slot, 100, 120)     # 28x28 native upper quickbar socket
+    blit(quest_icon, 132, 120)  # 20x19 native golden Quest scroll icon
+    blit(mail_icon, 156, 120)   # 20x19 native white Mail envelope icon
+
+
+def patch_existing_classic_hud(out_path: pathlib.Path, client_dir: pathlib.Path) -> None:
+    """Apply the compact 2-row right-strip cleanup and native `.NPK` piece packing in-place."""
+    sheet = np.array(Image.open(out_path).convert("RGBA"), dtype=np.uint8)
+    clear_right_quest_mail_strip(sheet[0:HUD_H, 0:HUD_W, :])
+    pack_native_compact_pieces(sheet, client_dir)
+    Image.fromarray(sheet, mode="RGBA").save(out_path)
+    print(f"Patched {out_path} ({sheet.shape[1]}x{sheet.shape[0]} RGBA)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cache", type=pathlib.Path, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=OUT)
+    ap.add_argument("--client", type=pathlib.Path, default=DEFAULT_CLIENT)
+    ap.add_argument("--patch", action="store_true", help="Patch existing hud-classic.png without re-sampling videos")
     args = ap.parse_args()
+
+    if args.patch:
+        patch_existing_classic_hud(args.out, args.client)
+        return
 
     if args.cache is not None:
         args.cache.mkdir(parents=True, exist_ok=True)
-        build_classic_hud(args.cache, args.out)
+        build_classic_hud(args.cache, args.out, args.client)
     else:
         with tempfile.TemporaryDirectory() as tmp:
-            build_classic_hud(pathlib.Path(tmp), args.out)
+            build_classic_hud(pathlib.Path(tmp), args.out, args.client)
 
 
 if __name__ == "__main__":
