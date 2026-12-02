@@ -12,7 +12,7 @@
 | `bossRoom` / Boss 房 | Room index vs `dungeon.boss` cell index | `Dungeon::boss` |
 | `poison swamp` / 毒潭 | Non-blocking purple ground hazard in `sunderlandpoison` that slows grounded players and inflicts `poison`; local dungeon monsters are immune | `poisonSwampLarge` / `poisonSwampMedium` / `poisonSwampSmall`, `dungeon::player_in_poison_swamp` |
 | `poison` / 中毒 | Player status ailment with purple-green tint and rising bubbles that deals periodic lethal damage for ~6s and refreshes on re-application | `Player::poison_timer`, `combat::apply_poison` |
-| `loadout` / 技能配置 | Quickbar 6 slots (`A,S,D,F,G,H`) + skill rank & cooldowns | `loadout` crate |
+| `loadout` / 技能配置 | Classic 2-row 12-slot quickbar (lower `A,S,D,F,G,H` + upper `Q,W,E,R,T,Y`) + skill rank & cooldowns | `loadout` crate |
 | `records` / 战绩 | Per-stage & per-seed best clear time & run count | `records` crate |
 | `progress` / 进度与背包 | Persistent XP, level, gold, inventory, equipped weapon | `progress` crate |
 | `summary` / 结算汇总 | Run summary table, pace comparison, share URL | `summary` crate |

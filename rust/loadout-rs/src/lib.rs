@@ -1,16 +1,26 @@
 //! Skill loadout hotbar rules (`src/loadout.js`).
 
-pub const SLOT_COUNT: usize = 6;
+pub const SLOT_COUNT: usize = 12;
 pub const SLOT_ROW_SIZE: usize = 6;
-pub const SLOT_KEYS: [&str; SLOT_COUNT] = ["A", "S", "D", "F", "G", "H"];
+/// Lower row (`0..6`): `A..H`; upper row (`6..12`): `Q..Y`.
+pub const SLOT_KEYS: [&str; SLOT_COUNT] =
+    ["A", "S", "D", "F", "G", "H", "Q", "W", "E", "R", "T", "Y"];
 
+/// Default 12-slot quickbar layout matching `00006-猛毒雷鸣废墟.mp4`
+/// (lower row `A/S/D/F/G/H`, upper row `Q/W/E/R/T/Y`; `Q` = 裂波斩 in #18, `E` = 银光落刃 in #19).
 pub const DEFAULT_SLOTS: [&str; SLOT_COUNT] = [
-    "ghostSlash",
+    "tripleSlash",
     "upSlash",
+    "ghostSlash",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     "crossSlash",
-    "bloodSword",
-    "graspHead",
-    "mountainRift",
+    "",
+    "",
 ];
 
 pub type Loadout = Vec<Option<String>>;
@@ -33,19 +43,21 @@ pub fn shortcut_for_skill(skill_id: &str) -> Option<&'static str> {
     }
 }
 
-/// Build the initial 6-slot loadout filtered by valid skill IDs and stage.
+/// Build the initial 12-slot loadout filtered by valid skill IDs and stage.
 pub fn create(valid_skill_ids: &[&str], stage_id: Option<&str>) -> Loadout {
     let mut defaults: [&str; SLOT_COUNT] = DEFAULT_SLOTS;
     if stage_id == Some("mirkwooddeep") {
         defaults[2] = "normalWave";
     } else if stage_id == Some("sunderland") {
+        defaults[0] = "ghostSlash";
         defaults[1] = "tripleSlash";
+        defaults[2] = "upSlash";
         defaults[4] = "kazan";
     }
     defaults
         .iter()
         .map(|&id| {
-            if valid_skill_ids.contains(&id) {
+            if !id.is_empty() && valid_skill_ids.contains(&id) {
                 Some(id.to_string())
             } else {
                 None
@@ -134,45 +146,98 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_twelve_slot_constants_and_key_codes() {
+        assert_eq!(SLOT_COUNT, 12);
+        assert_eq!(SLOT_ROW_SIZE, 6);
+        assert_eq!(
+            SLOT_KEYS,
+            ["A", "S", "D", "F", "G", "H", "Q", "W", "E", "R", "T", "Y"]
+        );
+        assert_eq!(slot_for_code("KeyA"), Some(0));
+        assert_eq!(slot_for_code("KeyH"), Some(5));
+        assert_eq!(slot_for_code("KeyQ"), Some(6));
+        assert_eq!(slot_for_code("KeyR"), Some(9));
+        assert_eq!(slot_for_code("KeyY"), Some(11));
+        assert_eq!(slot_for_code("KeyZ"), None);
+    }
+
+    #[test]
     fn test_create_and_stage_override() {
         let valid = [
-            "ghostSlash",
+            "tripleSlash",
             "upSlash",
+            "ghostSlash",
             "crossSlash",
             "normalWave",
+            "kazan",
             "bloodSword",
         ];
-        let l1 = create(&valid, Some("mirkwood"));
-        assert_eq!(l1[2].as_deref(), Some("crossSlash"));
-        assert_eq!(l1[4], None);
+        let l1 = create(&valid, Some("sunderlandpoison"));
+        assert_eq!(l1.len(), 12);
+        assert_eq!(l1[0].as_deref(), Some("tripleSlash")); // A
+        assert_eq!(l1[1].as_deref(), Some("upSlash")); // S
+        assert_eq!(l1[2].as_deref(), Some("ghostSlash")); // D
+        assert_eq!(l1[3], None); // F
+        assert_eq!(l1[9].as_deref(), Some("crossSlash")); // R
+        assert_eq!(l1[11], None); // Y
 
         let l2 = create(&valid, Some("mirkwooddeep"));
         assert_eq!(l2[2].as_deref(), Some("normalWave"));
+
+        let l3 = create(&valid, Some("sunderland"));
+        assert_eq!(l3[0].as_deref(), Some("ghostSlash"));
+        assert_eq!(l3[1].as_deref(), Some("tripleSlash"));
+        assert_eq!(l3[4].as_deref(), Some("kazan"));
     }
 
     #[test]
-    fn test_assign_swaps_existing() {
-        let valid = ["ghostSlash", "upSlash", "crossSlash"];
+    fn test_assign_swap_and_clear_across_both_rows() {
+        let valid = ["tripleSlash", "upSlash", "ghostSlash", "crossSlash"];
         let l = create(&valid, None);
-        let l2 = assign(&l, 0, Some("upSlash"));
-        assert_eq!(l2[0].as_deref(), Some("upSlash"));
-        assert_eq!(l2[1].as_deref(), Some("ghostSlash"));
+        // Assign an existing upper-row skill (R=9, crossSlash) onto lower-row slot A=0 -> swaps!
+        let l2 = assign(&l, 0, Some("crossSlash"));
+        assert_eq!(l2[0].as_deref(), Some("crossSlash"));
+        assert_eq!(l2[9].as_deref(), Some("tripleSlash"));
+
+        // Swap lower-row S=1 with upper-row Q=6 (empty)
+        let l3 = swap(&l2, 1, 6);
+        assert_eq!(l3[1], None);
+        assert_eq!(l3[6].as_deref(), Some("upSlash"));
+
+        // Clear upper-row slot Q=6
+        let l4 = clear_slot(&l3, 6);
+        assert_eq!(l4[6], None);
     }
 
     #[test]
-    fn test_serialize_roundtrip() {
-        let valid = ["ghostSlash", "upSlash", "crossSlash"];
+    fn test_serialize_roundtrip_and_legacy_six_slot_upgrade() {
+        let valid = [
+            "tripleSlash",
+            "upSlash",
+            "ghostSlash",
+            "crossSlash",
+            "bloodSword",
+            "graspHead",
+            "mountainRift",
+        ];
         let l = create(&valid, None);
         let s = serialize(&l);
-        assert_eq!(s, "ghostSlash,upSlash,crossSlash,,,");
+        assert_eq!(s.split(',').count(), 12);
         let l2 = deserialize(&s, &valid);
         assert_eq!(l, l2);
-    }
 
-    #[test]
-    fn test_slot_for_code() {
-        assert_eq!(slot_for_code("KeyA"), Some(0));
-        assert_eq!(slot_for_code("KeyH"), Some(5));
-        assert_eq!(slot_for_code("KeyZ"), None);
+        // Legacy 6-slot save maps cleanly to lower row A..H (0..6), upper row Q..Y (6..12) empty
+        let legacy = "ghostSlash,upSlash,crossSlash,bloodSword,graspHead,mountainRift";
+        let upgraded = deserialize(legacy, &valid);
+        assert_eq!(upgraded.len(), 12);
+        assert_eq!(upgraded[0].as_deref(), Some("ghostSlash"));
+        assert_eq!(upgraded[1].as_deref(), Some("upSlash"));
+        assert_eq!(upgraded[2].as_deref(), Some("crossSlash"));
+        assert_eq!(upgraded[3].as_deref(), Some("bloodSword"));
+        assert_eq!(upgraded[4].as_deref(), Some("graspHead"));
+        assert_eq!(upgraded[5].as_deref(), Some("mountainRift"));
+        for slot in &upgraded[6..12] {
+            assert_eq!(*slot, None);
+        }
     }
 }
