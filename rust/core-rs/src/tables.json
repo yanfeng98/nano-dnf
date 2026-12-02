@@ -10684,8 +10684,17 @@
           ],
           "props": [
             {
-              "piece": "treeLeafy",
-              "x": 95,
+              "piece": "stump",
+              "x": 85,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeDeadTall",
+              "x": 215,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10694,7 +10703,7 @@
             },
             {
               "piece": "treeLeafy",
-              "x": 195,
+              "x": 355,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10702,8 +10711,8 @@
               ]
             },
             {
-              "piece": "trunkTall",
-              "x": 335,
+              "piece": "treeLeafy",
+              "x": 470,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10711,8 +10720,8 @@
               ]
             },
             {
-              "piece": "trunkBent",
-              "x": 515,
+              "piece": "treeDeadTall",
+              "x": 615,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10720,16 +10729,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
-              "x": 630,
-              "depth": 1.0,
-              "scale": [
-                0.7132,
-                0.7132
-              ]
-            },
-            {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 745,
               "depth": 1.0,
               "scale": [
@@ -10944,7 +10944,7 @@
           ],
           "props": [
             {
-              "piece": "trunkBent",
+              "piece": "treeLeafy",
               "x": 215,
               "depth": 1.0,
               "scale": [
@@ -10953,8 +10953,8 @@
               ]
             },
             {
-              "piece": "trunkTall",
-              "x": 475,
+              "piece": "treeDead",
+              "x": 465,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10962,8 +10962,8 @@
               ]
             },
             {
-              "piece": "trunkMossy",
-              "x": 635,
+              "piece": "treeDeadTall",
+              "x": 620,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -10971,7 +10971,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 865,
               "depth": 1.0,
               "scale": [
@@ -11197,7 +11197,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 110,
               "depth": 1.0,
               "scale": [
@@ -11206,7 +11206,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 275,
               "depth": 1.0,
               "scale": [
@@ -11215,7 +11215,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 435,
               "depth": 1.0,
               "scale": [
@@ -11224,7 +11224,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 895,
               "depth": 1.0,
               "scale": [
@@ -11412,7 +11412,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 230,
               "depth": 1.0,
               "scale": [
@@ -11421,7 +11421,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDeadTall",
               "x": 410,
               "depth": 1.0,
               "scale": [
@@ -11430,7 +11430,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeDead",
               "x": 775,
               "depth": 1.0,
               "scale": [
@@ -11636,7 +11636,7 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
+              "piece": "treeLeafy",
               "x": 225,
               "depth": 1.0,
               "scale": [
@@ -11645,7 +11645,7 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeDead",
               "x": 415,
               "depth": 1.0,
               "scale": [
@@ -11654,7 +11654,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeDeadTall",
               "x": 630,
               "depth": 1.0,
               "scale": [
@@ -11871,7 +11871,7 @@
           ],
           "props": [
             {
-              "piece": "trunkBent",
+              "piece": "treeDead",
               "x": 240,
               "depth": 1.0,
               "scale": [
@@ -11880,7 +11880,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 440,
               "depth": 1.0,
               "scale": [
@@ -11889,8 +11889,8 @@
               ]
             },
             {
-              "piece": "trunkMossy",
-              "x": 630,
+              "piece": "treeDead",
+              "x": 615,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -11898,7 +11898,7 @@
               ]
             },
             {
-              "piece": "trunkTall",
+              "piece": "treeDeadTall",
               "x": 865,
               "depth": 1.0,
               "scale": [
@@ -12070,8 +12070,8 @@
           ],
           "props": [
             {
-              "piece": "trunkTall",
-              "x": 120,
+              "piece": "treeDeadTall",
+              "x": 125,
               "depth": 1.0,
               "scale": [
                 0.7132,
@@ -12079,7 +12079,16 @@
               ]
             },
             {
-              "piece": "trunkBent",
+              "piece": "treeLeafy",
+              "x": 385,
+              "depth": 1.0,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "treeDeadTall",
               "x": 620,
               "depth": 1.0,
               "scale": [
@@ -12088,7 +12097,7 @@
               ]
             },
             {
-              "piece": "trunkMossy",
+              "piece": "treeLeafy",
               "x": 995,
               "depth": 1.0,
               "scale": [

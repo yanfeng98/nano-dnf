@@ -41,14 +41,23 @@ pub const CONSUMABLE_SLOT_RECTS: [[f32; 4]; 6] = [
     [288.0, 557.0, 36.0, 34.0],
 ];
 
-/// Native 800x600 `[x, y, w, h]` interiors of the 6 right skill quickbar slots (`A..H`).
-pub const SKILL_SLOT_RECTS: [[f32; 4]; 6] = [
+/// Native 800x600 `[x, y, w, h]` interiors of the 12 right skill quickbar slots:
+/// lower row `0..6` (`A..H`) inside the classic bar, upper row `6..12` (`Q..Y`) floating above.
+pub const SKILL_SLOT_RECTS: [[f32; 4]; 12] = [
+    // Lower row: A, S, D, F, G, H
     [476.0, 557.0, 36.0, 34.0],
     [515.0, 557.0, 35.0, 34.0],
     [553.0, 557.0, 36.0, 34.0],
     [592.0, 557.0, 36.0, 34.0],
     [631.0, 557.0, 35.0, 34.0],
     [669.0, 557.0, 36.0, 34.0],
+    // Upper row: Q, W, E, R, T, Y
+    [476.0, 476.0, 36.0, 34.0],
+    [515.0, 476.0, 35.0, 34.0],
+    [553.0, 476.0, 36.0, 34.0],
+    [592.0, 476.0, 36.0, 34.0],
+    [631.0, 476.0, 35.0, 34.0],
+    [669.0, 476.0, 36.0, 34.0],
 ];
 
 /// Native 800x600 `[x, y, w, h]` of the 3 right-side active buff slots above the skill quickbar.
@@ -508,83 +517,126 @@ fn draw_skill_quickbar(
     sprites: &SpriteStore,
     meta: &RenderMeta<'_>,
 ) {
-    for (idx, _key_label) in SLOT_KEYS.iter().enumerate() {
+    for (idx, key_label) in SLOT_KEYS.iter().enumerate() {
         let slot = SKILL_SLOT_RECTS[idx];
-        let Some(Some(skill_id)) = meta.loadout.get(idx) else {
-            continue;
-        };
-        let cd = state
-            .player
-            .skill_cooldowns
-            .get(skill_id)
-            .copied()
-            .unwrap_or(0.0);
-        let mp_cost = core_rs::TABLES
-            .skills
-            .get(skill_id)
-            .map(|sk| sk.mp)
-            .unwrap_or(0.0);
-        let disabled = cd > 0.0 || state.player.mp < mp_cost;
+        let is_upper = idx >= loadout_rs::SLOT_ROW_SIZE;
 
-        if let Some(s_idx) = core_rs::TABLES
-            .skill_order
-            .iter()
-            .position(|id| id == skill_id)
-        {
-            let sheet_opt = if disabled {
-                sprites
-                    .get("skillsDisabled")
-                    .or_else(|| sprites.get("skills"))
-            } else {
-                sprites.get("skills")
-            };
-            if let Some(sheet) = sheet_opt {
-                let iw = 32u32;
-                let ih = 32u32;
-                c.draw_image(
-                    sheet,
-                    (s_idx as u32) * iw,
-                    0,
-                    iw,
-                    ih,
-                    native_x(slot[0]),
-                    native_y(slot[1]),
-                    native_size(slot[2]),
-                    native_size(slot[3]),
-                    false,
-                    1.0,
-                    0.0,
-                );
-            }
-        }
-
-        if cd > 0.0 {
+        if is_upper {
+            // Classic floating upper-row socket (Q..Y): translucent dark fill + metallic bevel frame
             c.fill_rect(
                 native_x(slot[0]),
                 native_y(slot[1]),
                 native_size(slot[2]),
                 native_size(slot[3]),
-                Rgba::new(0, 0, 0, 145),
+                Rgba::new(10, 14, 22, 175),
             );
-            c.fill_text(
-                &format!("{cd:.1}"),
-                native_x(slot[0] + slot[2] * 0.5),
-                native_y(slot[1] + slot[3] * 0.68),
-                native_size(11.0),
-                Rgba::new(255, 225, 130, 255),
-                TextAlign::Center,
-                Some(Rgba::new(0, 0, 0, 220)),
+            c.stroke_rect(
+                native_x(slot[0]),
+                native_y(slot[1]),
+                native_size(slot[2]),
+                native_size(slot[3]),
+                Rgba::new(132, 128, 114, 215),
+                1.0,
             );
         }
 
-        if let Some(&rank) = state.player.skill_ranks.get(skill_id) {
-            draw_skill_rank_badge(
-                c,
-                sprites,
-                rank,
-                slot[0] + slot[2] - 1.0,
-                slot[1] + 2.0,
-                disabled,
+        if let Some(Some(skill_id)) = meta.loadout.get(idx) {
+            let cd = state
+                .player
+                .skill_cooldowns
+                .get(skill_id)
+                .copied()
+                .unwrap_or(0.0);
+            let mp_cost = core_rs::TABLES
+                .skills
+                .get(skill_id)
+                .map(|sk| sk.mp)
+                .unwrap_or(0.0);
+            let disabled = cd > 0.0 || state.player.mp < mp_cost;
+
+            if let Some(s_idx) = core_rs::TABLES
+                .skill_order
+                .iter()
+                .position(|id| id == skill_id)
+            {
+                let sheet_opt = if disabled {
+                    sprites
+                        .get("skillsDisabled")
+                        .or_else(|| sprites.get("skills"))
+                } else {
+                    sprites.get("skills")
+                };
+                if let Some(sheet) = sheet_opt {
+                    let iw = 32u32;
+                    let ih = 32u32;
+                    let pad = if is_upper { 1.0 } else { 0.0 };
+                    c.draw_image(
+                        sheet,
+                        (s_idx as u32) * iw,
+                        0,
+                        iw,
+                        ih,
+                        native_x(slot[0] + pad),
+                        native_y(slot[1] + pad),
+                        native_size(slot[2] - pad * 2.0),
+                        native_size(slot[3] - pad * 2.0),
+                        false,
+                        1.0,
+                        0.0,
+                    );
+                }
+            }
+
+            if cd > 0.0 {
+                c.fill_rect(
+                    native_x(slot[0]),
+                    native_y(slot[1]),
+                    native_size(slot[2]),
+                    native_size(slot[3]),
+                    Rgba::new(0, 0, 0, 145),
+                );
+                c.fill_text(
+                    &format!("{cd:.1}"),
+                    native_x(slot[0] + slot[2] * 0.5),
+                    native_y(slot[1] + slot[3] * 0.68),
+                    native_size(11.0),
+                    Rgba::new(255, 225, 130, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 220)),
+                );
+            }
+
+            if let Some(&rank) = state.player.skill_ranks.get(skill_id) {
+                draw_skill_rank_badge(
+                    c,
+                    sprites,
+                    rank,
+                    slot[0] + slot[2] - 1.0,
+                    slot[1] + 2.0,
+                    disabled,
+                );
+            }
+        }
+
+        if is_upper {
+            // Classic red-backed bottom-right key badge (`Q..Y`) matching 00006 reference
+            let bx = slot[0] + slot[2] - 11.0;
+            let by = slot[1] + slot[3] - 11.0;
+            c.fill_rect(
+                native_x(bx),
+                native_y(by),
+                native_size(10.0),
+                native_size(10.0),
+                Rgba::new(165, 24, 24, 230),
+            );
+            c.fill_text(
+                key_label,
+                native_x(bx + 5.0),
+                native_y(by + 8.5),
+                native_size(9.0),
+                Rgba::new(255, 250, 240, 255),
+                TextAlign::Center,
+                Some(Rgba::new(0, 0, 0, 210)),
             );
         }
     }

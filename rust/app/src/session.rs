@@ -65,6 +65,7 @@ pub enum SessionKey {
     KeyB,
     KeyC,
     KeyD,
+    KeyE,
     KeyF,
     KeyG,
     KeyH,
@@ -74,10 +75,15 @@ pub enum SessionKey {
     KeyM,
     KeyN,
     KeyP,
+    KeyQ,
+    KeyR,
     KeyS,
+    KeyT,
     KeyU,
     KeyV,
+    KeyW,
     KeyX,
+    KeyY,
     KeyZ,
     Digit1,
     Digit2,
@@ -283,7 +289,7 @@ impl GameSession {
                 return effects;
             }
             if let Some(slot_idx) = render_rs::hit_test_loadout_slot(ax, ay) {
-                if slot_idx < 6 {
+                if slot_idx < loadout_rs::SLOT_COUNT {
                     self.loadout_slot = slot_idx;
                     if let Some(skill_id) = self.loadout.get(slot_idx).and_then(|s| s.clone()) {
                         self.drag_payload =
@@ -1483,7 +1489,7 @@ impl GameSession {
                 self.progress_panel = ProgressPanelKind::Quest;
             }
             PanelAction::SelectLoadoutSlot(slot) => {
-                if slot < 6 {
+                if slot < loadout_rs::SLOT_COUNT {
                     self.loadout_slot = slot;
                 }
             }
@@ -1672,7 +1678,7 @@ impl GameSession {
             }
         }
         if self.loadout_open {
-            if idx < 6 {
+            if idx < loadout_rs::SLOT_COUNT {
                 self.loadout_slot = idx;
             }
             return;
@@ -1794,12 +1800,20 @@ impl GameSession {
             ..Input::default()
         };
         let slot_keys = [
+            // Lower row 0..6: A, S, D, F, G, H
             SessionKey::KeyA,
             SessionKey::KeyS,
             SessionKey::KeyD,
             SessionKey::KeyF,
             SessionKey::KeyG,
             SessionKey::KeyH,
+            // Upper row 6..12: Q, W, E, R, T, Y
+            SessionKey::KeyQ,
+            SessionKey::KeyW,
+            SessionKey::KeyE,
+            SessionKey::KeyR,
+            SessionKey::KeyT,
+            SessionKey::KeyY,
         ];
         for (i, key) in slot_keys.iter().enumerate() {
             if self.held_keys.contains(key) {
@@ -2295,11 +2309,11 @@ mod tests {
         let ox = 334.0f32;
         let oy = 80.0f32;
 
-        // 1. Drag skill_order[0] from library onto slot 2 (D)
+        // 1. Drag skill_order[0] from library onto lower-row slot 2 (D)
         let lib0_x = ox + 27.0 + 10.0;
         let lib0_y = oy + 134.0 + 10.0;
-        let slot2_x = ox + 32.0 + 2.0 * 38.0 + 16.0;
-        let slot2_y = oy + 34.0 + 16.0;
+        let slot2_x = ox + 32.0 + 2.0 * 38.0 + 15.0;
+        let slot2_y = oy + 60.0 + 15.0;
         let expected_skill = TABLES.skill_order[0].clone();
 
         s.on_mouse_down(lib0_x, lib0_y);
@@ -3472,7 +3486,7 @@ mod tests {
         let _ = session.on_key(SessionKey::KeyA, true);
         let _ = session.tick(DT);
         let _ = session.on_key(SessionKey::KeyA, false);
-        for _ in 0..10 {
+        for _ in 0..45 {
             let _ = session.tick(DT);
         }
         assert!(
@@ -4436,5 +4450,128 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::Equip);
         let fx_play_f3 = s.on_key(SessionKey::F3, true);
         assert!(fx_play_f3.contains(&SessionEffect::ToggleMute));
+    }
+
+    #[test]
+    fn test_twelve_slot_quickbar_casting_empty_guard_and_panel_drag_drop() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 42);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        assert_eq!(s.loadout.len(), loadout_rs::SLOT_COUNT);
+        assert_eq!(s.loadout[0].as_deref(), Some("tripleSlash")); // A
+        assert_eq!(s.loadout[1].as_deref(), Some("upSlash")); // S
+        assert_eq!(s.loadout[2].as_deref(), Some("ghostSlash")); // D
+        assert_eq!(s.loadout[9].as_deref(), Some("crossSlash")); // R
+
+        // 1. Empty slots (W=7, F=3) must not misfire or spend MP
+        let mp_before_empty = s.state.player.mp;
+        for empty_key in [SessionKey::KeyW, SessionKey::KeyF] {
+            let _ = s.on_key(empty_key, true);
+            let _ = s.tick(DT);
+            let _ = s.on_key(empty_key, false);
+            let _ = s.tick(DT);
+        }
+        assert_eq!(
+            s.state.player.mp, mp_before_empty,
+            "pressing empty quickbar slots must not spend MP"
+        );
+        assert!(
+            s.state.player.skill_cooldowns.values().all(|&cd| cd <= 0.0),
+            "pressing empty quickbar slots must not trigger any skill cooldown"
+        );
+
+        // 2. Upper-row key R (slot 9 = crossSlash) casts and puts crossSlash on cooldown
+        let _ = s.on_key(SessionKey::KeyR, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyR, false);
+        for _ in 0..10 {
+            let _ = s.tick(DT);
+        }
+        assert!(
+            s.state
+                .player
+                .skill_cooldowns
+                .get("crossSlash")
+                .copied()
+                .unwrap_or(0.0)
+                > 0.0,
+            "KeyR must trigger upper-row slot 9 (crossSlash)"
+        );
+
+        // 3. Verify all upper-row keys Q/W/E/T/Y can cast bound skills
+        let upper_tests = [
+            (6usize, SessionKey::KeyQ, "normalWave"),
+            (7usize, SessionKey::KeyW, "kazan"),
+            (8usize, SessionKey::KeyE, "mountainBreaker"),
+            (10usize, SessionKey::KeyT, "bloodSword"),
+            (11usize, SessionKey::KeyY, "backstep"),
+        ];
+        for (slot_idx, key, skill_id) in upper_tests {
+            s.restart_run("sunderlandpoison", 42);
+            for _ in 0..30 {
+                let _ = s.tick(DT);
+            }
+            s.state.player.mp = s.state.player.max_mp;
+            s.loadout = loadout_rs::assign(&s.loadout, slot_idx, Some(skill_id));
+            let _ = s.on_key(key, true);
+            let _ = s.tick(DT);
+            let _ = s.on_key(key, false);
+            for _ in 0..6 {
+                let _ = s.tick(DT);
+            }
+            assert!(
+                s.state
+                    .player
+                    .skill_cooldowns
+                    .get(skill_id)
+                    .copied()
+                    .unwrap_or(0.0)
+                    > 0.0,
+                "pressing {key:?} on upper-row slot {slot_idx} must cast `{skill_id}`"
+            );
+        }
+
+        // 4. Open K loadout panel, select upper-row slot Q (6), click library skill 0, then
+        // close panel and drag-swap Q (6) -> F (3) directly on the bottom HUD, then drag off to clear.
+        let _ = s.on_key(SessionKey::KeyK, true);
+        let _ = s.on_key(SessionKey::KeyK, false);
+        assert!(s.loadout_open);
+
+        // Click Q slot (idx 6) in K panel: ox=334, oy=80 -> (334+32+15, 80+26+15) = (381, 121)
+        let _ = s.on_mouse_down(381.0, 121.0);
+        let _ = s.on_mouse_up(381.0, 121.0);
+        assert_eq!(s.loadout_slot, 6);
+
+        // Click library skill 0 (`upSlash`) at (370, 224) -> assigns to slot 6 (swapping from S=1)
+        let _ = s.on_mouse_down(370.0, 224.0);
+        let fx = s.on_mouse_up(370.0, 224.0);
+        assert!(fx.contains(&SessionEffect::Save));
+        assert_eq!(s.loadout[6].as_deref(), Some("upSlash"));
+
+        // Close panel and drag-swap directly on the bottom HUD from Q (6) to F (3)
+        let _ = s.on_key(SessionKey::KeyK, true);
+        let _ = s.on_key(SessionKey::KeyK, false);
+        assert!(!s.loadout_open);
+
+        let q_r = render_rs::hud_classic::SKILL_SLOT_RECTS[6];
+        let f_r = render_rs::hud_classic::SKILL_SLOT_RECTS[3];
+        let qx = render_rs::hud_classic::native_x(q_r[0] + q_r[2] * 0.5);
+        let qy = render_rs::hud_classic::native_y(q_r[1] + q_r[3] * 0.5);
+        let fx_x = render_rs::hud_classic::native_x(f_r[0] + f_r[2] * 0.5);
+        let fx_y = render_rs::hud_classic::native_y(f_r[1] + f_r[3] * 0.5);
+
+        let _ = s.on_mouse_down(qx, qy);
+        let swap_fx = s.on_mouse_up(fx_x, fx_y);
+        assert!(swap_fx.contains(&SessionEffect::Save));
+        assert_eq!(s.loadout[3].as_deref(), Some("upSlash"));
+        assert_eq!(s.loadout[6], None);
+
+        // Drag F (3) off the HUD to clear it
+        let _ = s.on_mouse_down(fx_x, fx_y);
+        let clear_fx = s.on_mouse_up(300.0, 200.0);
+        assert!(clear_fx.contains(&SessionEffect::Save));
+        assert_eq!(s.loadout[3], None);
     }
 }

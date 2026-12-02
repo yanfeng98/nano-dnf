@@ -204,33 +204,71 @@ pub fn draw_backdrop(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
         if is_set03_stage(&state.stage_id) {
-            // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
-            // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
-            const TILE_PATTERNS: [[&str; 6]; 4] = [
-                ["tile0", "tile2", "tile3", "tile0", "tile2", "tile1"],
-                ["tile3", "tile0", "tile0", "tile0", "tile2", "tile1"],
-                ["tile0", "tile0", "tile2", "tile1", "tile3", "tile0"],
-                ["tile2", "tile3", "tile0", "tile2", "tile3", "tile1"],
-            ];
-            let pat = &TILE_PATTERNS[state.cell % TILE_PATTERNS.len()];
             let tile_scale = NATIVE_SCALE as f32;
-            let mut x = 0.0f32;
-            let mut idx = 0usize;
-            while x < rw {
-                let piece = pat[idx % pat.len()];
-                let rect =
-                    scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
-                if let Some([sx, sy, sw, sh]) = rect {
-                    let dw = sw as f32 * tile_scale;
-                    let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32 * tile_scale);
-                    c.draw_image(
-                        sheet, sx, sy, sw, sh, x, back_y, dw, ground_h, false, 1.0, 0.0,
-                    );
-                    x += dw;
-                } else {
-                    break;
+            if state.stage_id == "sunderlandpoison" {
+                // Script_70.pvf Set 03 adjacency: `tile0` (low-low, 203px) & `tile2` (high-low, 233px)
+                // connect on the right to `tile0` or `tile1` (low-high, 233px); `tile1` & `tile3`
+                // (high-high, 235px) connect on the right to `tile2` or `tile3`. All patterns are
+                // cyclically valid and bottom-aligned at a uniform vertical scale so the upper
+                // grass silhouette rolls smoothly with zero vertical step at tile seams.
+                const POISON_TILE_PATTERNS: [[&str; 6]; 4] = [
+                    ["tile0", "tile1", "tile3", "tile2", "tile0", "tile0"],
+                    ["tile3", "tile2", "tile0", "tile1", "tile2", "tile1"],
+                    ["tile1", "tile2", "tile0", "tile1", "tile3", "tile2"],
+                    ["tile0", "tile1", "tile2", "tile1", "tile3", "tile2"],
+                ];
+                let pat = &POISON_TILE_PATTERNS[state.cell % POISON_TILE_PATTERNS.len()];
+                let base_h = scene_piece_rect(state, "tile0")
+                    .map(|r| r[3] as f32)
+                    .unwrap_or(203.0);
+                let base_ground_h = (ARENA_HEIGHT as f32 - back_y).max(base_h * tile_scale);
+                let v_scale = base_ground_h / base_h;
+                let ground_bottom = back_y + base_ground_h;
+                let mut x = 0.0f32;
+                let mut idx = 0usize;
+                while x < rw {
+                    let piece = pat[idx % pat.len()];
+                    let rect =
+                        scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
+                    if let Some([sx, sy, sw, sh]) = rect {
+                        let dw = sw as f32 * tile_scale;
+                        let dh = sh as f32 * v_scale;
+                        let dy = ground_bottom - dh;
+                        c.draw_image(sheet, sx, sy, sw, sh, x, dy, dw, dh, false, 1.0, 0.0);
+                        x += dw;
+                    } else {
+                        break;
+                    }
+                    idx += 1;
                 }
-                idx += 1;
+            } else {
+                // 00005-雷鸣废墟.mp4 & Script_70.pvf Set 03: cycle ForestOver/Under/OverUnder/UnderOver
+                // (`tile0..3`) per room cell so grass & winding forest dirt paths vary authentically.
+                const TILE_PATTERNS: [[&str; 6]; 4] = [
+                    ["tile0", "tile2", "tile3", "tile0", "tile2", "tile1"],
+                    ["tile3", "tile0", "tile0", "tile0", "tile2", "tile1"],
+                    ["tile0", "tile0", "tile2", "tile1", "tile3", "tile0"],
+                    ["tile2", "tile3", "tile0", "tile2", "tile3", "tile1"],
+                ];
+                let pat = &TILE_PATTERNS[state.cell % TILE_PATTERNS.len()];
+                let mut x = 0.0f32;
+                let mut idx = 0usize;
+                while x < rw {
+                    let piece = pat[idx % pat.len()];
+                    let rect =
+                        scene_piece_rect(state, piece).or_else(|| scene_piece_rect(state, "tile0"));
+                    if let Some([sx, sy, sw, sh]) = rect {
+                        let dw = sw as f32 * tile_scale;
+                        let ground_h = (ARENA_HEIGHT as f32 - back_y).max(sh as f32 * tile_scale);
+                        c.draw_image(
+                            sheet, sx, sy, sw, sh, x, back_y, dw, ground_h, false, 1.0, 0.0,
+                        );
+                        x += dw;
+                    } else {
+                        break;
+                    }
+                    idx += 1;
+                }
             }
             // Native client ground mist (`sprite/map/fog.img`, from `../CommonAnimation/fog.ani`
             // for `sunderland`, or `pfog.ani` tinted `RGBA(120, 0, 150, 255)` for `sunderlandpoison`).

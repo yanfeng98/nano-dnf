@@ -2503,12 +2503,23 @@ pub fn hit_test_progress_panel_with_offset(
     }
 }
 
+fn loadout_panel_slot_rect(ox: f32, oy: f32, slot_idx: usize) -> [f32; 4] {
+    let col = slot_idx % loadout_rs::SLOT_ROW_SIZE;
+    let sx = ox + 32.0 + col as f32 * 38.0;
+    // Upper row Q..Y (6..12) on top, lower row A..H (0..6) on bottom to mirror the HUD
+    let sy = if slot_idx >= loadout_rs::SLOT_ROW_SIZE {
+        oy + 26.0
+    } else {
+        oy + 60.0
+    };
+    [sx, sy, 30.0, 30.0]
+}
+
 pub fn hit_test_loadout_slot(ax: f32, ay: f32) -> Option<usize> {
     let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
-    for i in 0..6usize {
-        let sx = ox + 32.0 + i as f32 * 38.0;
-        let sy = oy + 34.0;
-        if point_in_rect(ax, ay, sx, sy, 32.0, 32.0) {
+    for i in 0..loadout_rs::SLOT_COUNT {
+        let r = loadout_panel_slot_rect(ox, oy, i);
+        if point_in_rect(ax, ay, r[0], r[1], r[2], r[3]) {
             return Some(i);
         }
     }
@@ -2732,16 +2743,15 @@ pub fn hit_test_loadout_panel(ax: f32, ay: f32) -> Option<PanelAction> {
     if point_in_rect(ax, ay, ox + 138.0, oy + 331.0, 46.0, 22.0) {
         return Some(PanelAction::Close);
     }
-    if point_in_rect(ax, ay, ox + 32.0, oy + 76.0, 24.0, 20.0) {
+    if point_in_rect(ax, ay, ox + 32.0, oy + 96.0, 24.0, 20.0) {
         return Some(PanelAction::CycleLoadoutSkill(-1));
     }
-    if point_in_rect(ax, ay, ox + 230.0, oy + 76.0, 24.0, 20.0) {
+    if point_in_rect(ax, ay, ox + 230.0, oy + 96.0, 24.0, 20.0) {
         return Some(PanelAction::CycleLoadoutSkill(1));
     }
-    for i in 0..6usize {
-        let sx = ox + 32.0 + i as f32 * 38.0;
-        let sy = oy + 34.0;
-        if point_in_rect(ax, ay, sx, sy, 32.0, 32.0) {
+    for i in 0..loadout_rs::SLOT_COUNT {
+        let r = loadout_panel_slot_rect(ox, oy, i);
+        if point_in_rect(ax, ay, r[0], r[1], r[2], r[3]) {
             return Some(PanelAction::SelectLoadoutSlot(i));
         }
     }
@@ -4806,12 +4816,12 @@ pub fn draw_loadout_panel(
         28.0,
         Rgba::new(28, 26, 22, 255),
     );
-    // Dark backing across top box so quickbar slots are crisp
+    // Dark backing across top box so 2-row 12-slot quickbar is crisp
     c.fill_rect(
         ox + 26.0,
         oy + 23.0,
-        228.0,
-        81.0,
+        234.0,
+        98.0,
         Rgba::new(16, 19, 28, 245),
     );
 
@@ -4829,13 +4839,12 @@ pub fn draw_loadout_panel(
         None,
     );
 
-    let keys = ["A", "S", "D", "F", "G", "H"];
-    for (i, key_label) in keys.iter().enumerate() {
-        let sx = ox + 32.0 + i as f32 * 38.0;
-        let sy = oy + 34.0;
+    for (i, key_label) in loadout_rs::SLOT_KEYS.iter().enumerate() {
+        let r = loadout_panel_slot_rect(ox, oy, i);
+        let (sx, sy, sw, sh) = (r[0], r[1], r[2], r[3]);
         let is_sel = i == selected_slot;
-        let hov = is_hovered(sx, sy, 32.0, 32.0);
-        c.fill_rect(sx, sy, 32.0, 32.0, Rgba::new(22, 26, 36, 240));
+        let hov = is_hovered(sx, sy, sw, sh);
+        c.fill_rect(sx, sy, sw, sh, Rgba::new(22, 26, 36, 240));
         if let Some(skill_id) = loadout.get(i).and_then(|s| s.as_deref()) {
             if let Some(s_idx) = core_rs::TABLES
                 .skill_order
@@ -4851,8 +4860,8 @@ pub fn draw_loadout_panel(
                         32,
                         sx + 2.0,
                         sy + 2.0,
-                        28.0,
-                        28.0,
+                        sw - 4.0,
+                        sh - 4.0,
                         false,
                         1.0,
                         0.0,
@@ -4867,15 +4876,15 @@ pub fn draw_loadout_panel(
         } else {
             Rgba::new(110, 96, 70, 200)
         };
-        c.stroke_rect(sx, sy, 32.0, 32.0, border, if is_sel { 2.0 } else { 1.0 });
+        c.stroke_rect(sx, sy, sw, sh, border, if is_sel { 2.0 } else { 1.0 });
         c.fill_text(
             key_label,
             sx + 3.0,
-            sy + 11.0,
-            9.5,
+            sy + 10.5,
+            9.0,
             Rgba::new(255, 235, 160, 255),
             TextAlign::Left,
-            None,
+            Some(Rgba::new(0, 0, 0, 210)),
         );
     }
 
@@ -4883,22 +4892,25 @@ pub fn draw_loadout_panel(
     draw_gui_button(
         c,
         ox + 32.0,
-        oy + 76.0,
+        oy + 96.0,
         24.0,
         20.0,
         "<",
-        is_hovered(ox + 32.0, oy + 76.0, 24.0, 20.0),
+        is_hovered(ox + 32.0, oy + 96.0, 24.0, 20.0),
     );
     draw_gui_button(
         c,
         ox + 230.0,
-        oy + 76.0,
+        oy + 96.0,
         24.0,
         20.0,
         ">",
-        is_hovered(ox + 230.0, oy + 76.0, 24.0, 20.0),
+        is_hovered(ox + 230.0, oy + 96.0, 24.0, 20.0),
     );
-    let sel_key = keys.get(selected_slot).copied().unwrap_or("A");
+    let sel_key = loadout_rs::SLOT_KEYS
+        .get(selected_slot)
+        .copied()
+        .unwrap_or("A");
     let sel_skill_id = loadout.get(selected_slot).and_then(|s| s.as_deref());
     let sel_name = sel_skill_id
         .and_then(|id| {
@@ -4912,7 +4924,7 @@ pub fn draw_loadout_panel(
     c.fill_text(
         &format!("[{sel_key}] {sel_name}"),
         ox + 143.0,
-        oy + 90.0,
+        oy + 110.0,
         11.0,
         Rgba::new(255, 230, 145, 255),
         TextAlign::Center,
