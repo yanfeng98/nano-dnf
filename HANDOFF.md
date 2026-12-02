@@ -46,7 +46,7 @@
 
 ## 接手顺序
 
-1. 先看 `git status --short` 和最近提交，再读 [CLAUDE.md](CLAUDE.md)、[CONTEXT.md](CONTEXT.md) 与 [ADR0068](docs/adr/0068-reference-videos-take-precedence.md)。以当前文件、真实进程和远端状态重新核实本页快照。
+1. 先看 `git status --short` 和最近提交，再读 [CLAUDE.md](CLAUDE.md)、[GLOSSARY.md](GLOSSARY.md) 与 [ADR0068](docs/adr/0068-reference-videos-take-precedence.md)。以当前文件、真实进程和远端状态重新核实本页快照。
 2. 保护现有的 42 个用户改动。确认资源路径与测试进程，再选一个有证据支撑的问题继续。通过条件是能指出旧实现的具体错误及可重复的验证路径。
 3. 动手前按问题查 [录像审计总账](docs/reference-video-audit.md) 的最新批次及对应证据。历史结论有撤回，优先读后面的更正。
 4. 每项修复完成本地回归、独立提交/push/部署和线上核验，再处理下一项。业主已授权这些推送和部署；整体完成还需要业主实际玩过并认可。

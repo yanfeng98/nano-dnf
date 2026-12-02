@@ -49,7 +49,7 @@ DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 CLIPS = ROOT / "dnf_src" / "bilibili" / "skill-clips"
 
 SLAYER_REF_HEIGHT = 218.0      # the clip's own Slayer, in the clip's own pixels
-SLAYER_CLIENT_HEIGHT = 84.0    # ours, in client px  (see CONTEXT.md, 身位)
+SLAYER_CLIENT_HEIGHT = 84.0    # ours, in client px  (see GLOSSARY.md, 身位)
 SCALE = SLAYER_CLIENT_HEIGHT / SLAYER_REF_HEIGHT
 
 

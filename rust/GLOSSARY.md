@@ -1,6 +1,6 @@
 # Domain Glossary (nano-dnf -> Rust)
 
-| Original Term (JS / CONTEXT.md) | Meaning | Rust Name (Module / Type / Fn) |
+| Original Term (JS / GLOSSARY.md) | Meaning | Rust Name (Module / Type / Fn) |
 | --- | --- | --- |
 | `ARENA` / 地面带 | Playable 960x540 viewport & ground band (`minY`, `maxY`, `width`, `height`) | `core::ARENA`, `Arena` |
 | `VIEW` / 世界窗口 | Centered 4:3 world window (`left: 120, width: 720`) inside 960x540 canvas | `core::VIEW`, `ViewWindow` |

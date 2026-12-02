@@ -11,6 +11,7 @@
 mod audio;
 mod save;
 mod session;
+mod training;
 
 use audio::AudioEngine;
 use core_rs::constants::{DEFAULT_STAGE, DT, VIEW_LEFT};
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
+use training::TrainingView;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
@@ -96,10 +98,12 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::F2 => SessionKey::F2,
         KeyCode::F3 => SessionKey::F3,
         KeyCode::F4 => SessionKey::F4,
+        KeyCode::F5 => SessionKey::F5,
         KeyCode::KeyA => SessionKey::KeyA,
         KeyCode::KeyB => SessionKey::KeyB,
         KeyCode::KeyC => SessionKey::KeyC,
         KeyCode::KeyD => SessionKey::KeyD,
+        KeyCode::KeyE => SessionKey::KeyE,
         KeyCode::KeyF => SessionKey::KeyF,
         KeyCode::KeyG => SessionKey::KeyG,
         KeyCode::KeyH => SessionKey::KeyH,
@@ -109,9 +113,12 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::KeyM => SessionKey::KeyM,
         KeyCode::KeyN => SessionKey::KeyN,
         KeyCode::KeyP => SessionKey::KeyP,
+        KeyCode::KeyQ => SessionKey::KeyQ,
+        KeyCode::KeyR => SessionKey::KeyR,
         KeyCode::KeyS => SessionKey::KeyS,
         KeyCode::KeyU => SessionKey::KeyU,
         KeyCode::KeyV => SessionKey::KeyV,
+        KeyCode::KeyW => SessionKey::KeyW,
         KeyCode::KeyX => SessionKey::KeyX,
         KeyCode::KeyZ => SessionKey::KeyZ,
         KeyCode::Digit1 => SessionKey::Digit1,
@@ -324,6 +331,34 @@ impl AppState {
                     ),
                     test_mode: s.test_mode,
                     abyss: s.region_abyss,
+                },
+                ScreenMode::Training
+                    if let Some(inspection) =
+                        s.training.as_ref().and_then(|room| room.inspection) =>
+                {
+                    SceneContent::TrainingInspection {
+                        state: &s.state,
+                        inspection,
+                    }
+                }
+                ScreenMode::Training
+                    if s.training
+                        .as_ref()
+                        .is_some_and(|room| room.view == TrainingView::TwoD) =>
+                {
+                    SceneContent::Training2d { state: &s.state }
+                }
+                ScreenMode::Training => SceneContent::Training {
+                    state: &s.state,
+                    camera: s
+                        .training
+                        .as_ref()
+                        .map(|room| room.camera)
+                        .unwrap_or_default(),
+                    locked_enemy: s
+                        .training
+                        .as_ref()
+                        .and_then(|room| room.locked_enemy(&s.state)),
                 },
                 ScreenMode::Playing => SceneContent::Dungeon {
                     state: &s.state,

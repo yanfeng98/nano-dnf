@@ -1798,7 +1798,7 @@ EXTRA_ROWS = [
     ("bloodyRaveMist", {"stack": [("_bloodyrave", "loop-dodge.img", None, None, None, None, VORTEX_RAMP)]}),
     # 血气之剑: 魔狱血刹 (the Berserker's 一觉) carries a sword of its own behind
     # him for the whole of its 持剑期, and it is **not** the blade in his hand -
-    # see CONTEXT.md's 血气之剑 (血剑 is the equipped blade turned red, 剑气 is a
+    # see GLOSSARY.md's 血气之剑 (血剑 is the equipped blade turned red, 剑气 is a
     # shot). The art is the client's own: `sprite_character_swordman_effect_
     # hellbenter.NPK/sword-normal.img` is **the same sword at three lengths**
     # (43x97 unlit / 43x73 red short / 43x160 red long, all drawn tip-down), so

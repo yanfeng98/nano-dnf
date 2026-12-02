@@ -8,6 +8,7 @@ pub mod region_select;
 pub mod results;
 pub mod sprites;
 pub mod tables;
+pub mod training;
 pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
@@ -200,6 +201,18 @@ pub enum SceneContent<'a> {
         test_mode: bool,
         abyss: bool,
     },
+    Training {
+        state: &'a State,
+        camera: training::TrainingCamera,
+        locked_enemy: Option<&'a core_rs::types::Enemy>,
+    },
+    Training2d {
+        state: &'a State,
+    },
+    TrainingInspection {
+        state: &'a State,
+        inspection: training::CharacterInspection,
+    },
     Dungeon {
         state: &'a State,
         paused: bool,
@@ -317,6 +330,22 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
                 .hover_view
                 .is_some_and(|(ax, ay)| hud::hit_test_title_test_mode(ax, ay));
             hud::draw_title_test_mode_toggle(c, *test_mode, test_hover);
+            let training_hover = ov
+                .hover_view
+                .is_some_and(|(ax, ay)| training::hit_test_training_entry(ax, ay));
+            training::draw_training_entry(c, training_hover);
+        }
+        SceneContent::Training {
+            state,
+            camera,
+            locked_enemy,
+        } => {
+            training::draw_training(c, state, *camera, *locked_enemy);
+            training::draw_view_hint(c, "3D  ·  Tab 切换 2D");
+        }
+        SceneContent::Training2d { state } => training::draw_side_view(c, state, sprites),
+        SceneContent::TrainingInspection { state, inspection } => {
+            training::draw_character_inspection(c, state, inspection);
         }
         SceneContent::Dungeon {
             state,

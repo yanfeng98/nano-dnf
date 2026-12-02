@@ -42,12 +42,18 @@ pub fn boxes_overlap(a: Rect, b: Rect) -> bool {
 }
 
 pub fn attack_box(player: &Player, reach: f64, height_pad: f64, at: Option<f64>) -> Rect {
+    attack_box_facing(player, reach, height_pad, at, player.facing)
+}
+
+pub(crate) fn attack_box_facing(
+    player: &Player,
+    reach: f64,
+    height_pad: f64,
+    at: Option<f64>,
+    facing: i32,
+) -> Rect {
     let root = at.unwrap_or(player.x);
-    let left = if player.facing > 0 {
-        root
-    } else {
-        root - reach
-    };
+    let left = if facing > 0 { root } else { root - reach };
     Rect {
         left,
         right: left + reach,
@@ -780,6 +786,7 @@ pub struct DamageEnemyOptions {
     pub no_blood_orbs: bool,
     pub hit_stop: f64,
     pub knockback_direction: Option<i32>,
+    pub knockback_heading: Option<f64>,
     pub ignore_super_armor: bool,
     pub launch: f64,
     pub juggle: bool,
@@ -960,7 +967,13 @@ pub fn damage_enemy(
                 }
             }
         };
-        state.enemies[enemy_idx].vx = dir * knockback_x;
+        if let Some(heading) = opts.knockback_heading {
+            let (sin, cos) = heading.sin_cos();
+            state.enemies[enemy_idx].vx = sin * knockback_x;
+            state.enemies[enemy_idx].vz = cos * knockback_x;
+        } else {
+            state.enemies[enemy_idx].vx = dir * knockback_x;
+        }
         state.enemies[enemy_idx].hurt_timer = 0.18;
         state.enemies[enemy_idx].attack_timer = 0.0;
     }

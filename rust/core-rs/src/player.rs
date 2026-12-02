@@ -1,9 +1,9 @@
 //! Player movement, normal attack combo, skill casting, channels, and buffs (`src/core.js`).
 
 use crate::combat::{
-    advance_ahead, attack_box, block_props_coords, body_box, boxes_overlap, damage_enemy,
-    heal_player, hit_time, push_banner, spawn_field, spawn_shot, stop_at_horizontal_prop,
-    swing_props, update_stance_drain, DamageEnemyOptions,
+    advance_ahead, attack_box, attack_box_facing, block_props_coords, body_box, boxes_overlap,
+    damage_enemy, heal_player, hit_time, push_banner, spawn_field, spawn_shot,
+    stop_at_horizontal_prop, swing_props, update_stance_drain, DamageEnemyOptions,
 };
 use crate::constants::*;
 use crate::dungeon::{room_left, room_right};
@@ -82,6 +82,39 @@ pub fn attack_speed_of(player: &Player) -> f64 {
 
 pub fn swing_duration(player: &Player) -> f64 {
     PLAYER_ATTACK_DURATION / attack_speed_of(player)
+}
+
+fn capture_swing_direction(state: &mut State, heading: Option<f64>) {
+    let facing = state.player.facing;
+    state.player.swing_direction = if let Some(heading) = heading {
+        let horizontal = heading.sin();
+        let facing = if horizontal > 1e-6 {
+            1
+        } else if horizontal < -1e-6 {
+            -1
+        } else {
+            facing
+        };
+        SwingDirection::Training3D { heading, facing }
+    } else if state.stage_id == crate::training::STAGE_ID {
+        SwingDirection::Training2D { facing }
+    } else {
+        SwingDirection::Campaign
+    };
+}
+
+fn swing_reaches_in_3d(player: &Player, enemy: &Enemy, heading: f64) -> bool {
+    const SWING_HALF_WIDTH: f64 = 24.0;
+
+    // Measure the target against the forward swing in world x/depth coordinates.
+    let (sin, cos) = heading.sin_cos();
+    let dx = enemy.x - player.x;
+    let dz = enemy.z - player.z;
+    let forward = dx * sin + dz * cos;
+    let side = (dx * cos - dz * sin).abs();
+    let beyond_tip = (forward - PLAYER_ATTACK_REACH).max(0.0);
+    let beyond_side = (side - SWING_HALF_WIDTH).max(0.0);
+    forward > 0.0 && beyond_tip.hypot(beyond_side) < enemy.width / 2.0
 }
 
 pub fn channel_tick(state: &mut State, skill: &SkillSpec) {
@@ -231,6 +264,15 @@ pub fn update_player(
         return false;
     }
     let was_on_ground = state.player.on_ground;
+    let ground_move = input.ground_move.map(|[x, z]| {
+        let length = x.hypot(z).max(1.0);
+        [x / length, z / length]
+    });
+    let movement_held = input.left
+        || input.right
+        || input.up
+        || input.down
+        || ground_move.is_some_and(|[x, z]| x != 0.0 || z != 0.0);
     if input.attack
         && state.player.attack_timer > 0.0
         && state.player.skill_timer <= 0.0
@@ -245,14 +287,12 @@ pub fn update_player(
     }
 
     if state.player.freeze_timer > 0.0 {
-        let mash =
-            input.left || input.right || input.up || input.down || input.attack || input.jump;
+        let mash = movement_held || input.attack || input.jump;
         let decay = if mash { dt * 2.5 } else { dt };
         state.player.freeze_timer = (state.player.freeze_timer - decay).max(0.0);
     }
     if state.player.stun_timer > 0.0 {
-        let mash =
-            input.left || input.right || input.up || input.down || input.attack || input.jump;
+        let mash = movement_held || input.attack || input.jump;
         let decay = if mash { dt * 2.2 } else { dt };
         state.player.stun_timer = (state.player.stun_timer - decay).max(0.0);
     }
@@ -458,8 +498,21 @@ pub fn update_player(
             1.0
         };
         let move_scale = buff_scale(&state.player, "moveSpeed") * dash_mult * swamp_mult;
-        state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
-        state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
+        if let Some([x, z]) = ground_move {
+            state.player.vx = x * PHYSICS_MOVE_SPEED * move_scale;
+            state.player.vz = z * PHYSICS_MOVE_SPEED * move_scale;
+            if x != 0.0 || z != 0.0 {
+                if input.ground_aim.is_none() {
+                    state.player.heading = x.atan2(z);
+                }
+                if x.abs() > 1e-6 {
+                    state.player.facing = if x > 0.0 { 1 } else { -1 };
+                }
+            }
+        } else {
+            state.player.vx = f64::from(effective_dir) * PHYSICS_MOVE_SPEED * move_scale;
+            state.player.vz = f64::from(depth_direction) * depth_speed() * move_scale;
+        }
     }
 
     if (input.jump || state.player.jump_buffer > 0.0) && state.player.on_ground && !rooted {
@@ -536,6 +589,14 @@ pub fn update_player(
         state.player.z = pz;
         state.player.vx = vx;
         state.player.vz = vz;
+    }
+
+    if let Some([target_x, target_z]) = input.ground_aim {
+        let x = target_x - state.player.x;
+        let z = target_z - state.player.z;
+        if x != 0.0 || z != 0.0 {
+            state.player.heading = x.atan2(z);
+        }
     }
 
     let moving = state.player.vx.abs() > 1.0 || state.player.vz.abs() > 1.0;
@@ -795,6 +856,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
+        capture_swing_direction(state, ground_move.map(|_| state.player.heading));
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -818,6 +880,7 @@ pub fn update_player(
         let spd = attack_speed_of(&state.player);
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
+        capture_swing_direction(state, ground_move.map(|_| state.player.heading));
         state.swing_seq += 1;
         state.stats.swings += 1;
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
@@ -836,39 +899,48 @@ pub fn update_player(
             && elapsed <= PLAYER_ATTACK_ACTIVE_TO * state.player.attack_duration
         {
             state.player.attack_hit_done = true;
-            let boxed = attack_box(
+            let boxed = attack_box_facing(
                 &state.player,
                 PLAYER_ATTACK_REACH,
                 PLAYER_ATTACK_HEIGHT_PAD,
                 None,
+                state.player.swing_direction.horizontal(state.player.facing),
             );
-            swing_props(state, boxed, None, None, None);
+            let heading = state.player.swing_direction.heading_3d();
+            if heading.is_none() {
+                swing_props(state, boxed, None, None, None);
+            }
             let stage = state.player.combo_index;
             let base_dmg = ATTACK_STAGE_DAMAGES.get(stage).copied().unwrap_or(8.0);
             let damage = ((base_dmg + state.player.attack_bonus + state.player.equip_attack_bonus)
                 * buff_scale(&state.player, "attackPower")
                 + 0.5)
                 .floor();
-            let pz = state.player.z;
-            let px = state.player.x;
+            let player = &state.player;
+            let px = player.x;
             let enemy_count = state.enemies.len();
             for e_idx in 0..enemy_count {
-                if state.enemies[e_idx].dead {
+                let enemy = &state.enemies[e_idx];
+                if enemy.dead {
                     continue;
                 }
-                if !in_reach_of(state.enemies[e_idx].z, pz, DEPTH_REACH_MELEE) {
-                    continue;
-                }
-                let eb = body_box(
-                    state.enemies[e_idx].x,
-                    state.enemies[e_idx].y,
-                    state.enemies[e_idx].width,
-                    state.enemies[e_idx].height,
-                );
-                if boxes_overlap(boxed, eb) {
-                    let was_airborne = !state.enemies[e_idx].on_ground;
+                let body = body_box(enemy.x, enemy.y, enemy.width, enemy.height);
+                let hit = match heading {
+                    Some(heading) => {
+                        boxed.top < body.bottom
+                            && boxed.bottom > body.top
+                            && swing_reaches_in_3d(&state.player, enemy, heading)
+                    }
+                    None => {
+                        in_reach_of(enemy.z, state.player.z, DEPTH_REACH_MELEE)
+                            && boxes_overlap(boxed, body)
+                    }
+                };
+                if hit {
+                    let was_airborne = !enemy.on_ground;
                     let opts = DamageEnemyOptions {
                         juggle: true,
+                        knockback_heading: heading,
                         knockdown: if stage == 2 { 0.6 } else { 0.0 },
                         hit_stop: HIT_STOP_STAGE.get(stage).copied().unwrap_or(0.05),
                         ..Default::default()

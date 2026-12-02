@@ -6,11 +6,13 @@
 //! headless tests cross the exact same seam.
 
 use crate::audio::{ambient_for_scene, AmbientMode};
+use crate::training::{TrainingRoom, TrainingView};
 use attract_rs::{create as create_attract, step_session as step_attract, AttractSession};
 use core_rs::constants::*;
 use core_rs::town::{
     step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent,
 };
+use core_rs::training::create_training_state;
 use core_rs::types::{
     CreateStateOptions, EquipmentLoadout, Input, RunEvent, SoundEvent, StageDifficulty, State,
 };
@@ -41,6 +43,7 @@ pub enum ScreenMode {
     Region,
     Town,
     Playing,
+    Training,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,10 +64,12 @@ pub enum SessionKey {
     F2,
     F3,
     F4,
+    F5,
     KeyA,
     KeyB,
     KeyC,
     KeyD,
+    KeyE,
     KeyF,
     KeyG,
     KeyH,
@@ -74,9 +79,12 @@ pub enum SessionKey {
     KeyM,
     KeyN,
     KeyP,
+    KeyQ,
+    KeyR,
     KeyS,
     KeyU,
     KeyV,
+    KeyW,
     KeyX,
     KeyZ,
     Digit1,
@@ -89,6 +97,15 @@ pub enum SessionKey {
     Digit8,
     Digit9,
 }
+
+pub(crate) const SKILL_SLOT_KEYS: [SessionKey; loadout_rs::SLOT_COUNT] = [
+    SessionKey::KeyA,
+    SessionKey::KeyS,
+    SessionKey::KeyD,
+    SessionKey::KeyF,
+    SessionKey::KeyG,
+    SessionKey::KeyH,
+];
 
 /// Side-effect commands returned by `GameSession` for the host adapter to execute.
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +129,7 @@ pub fn is_fullscreen_toggle(key: SessionKey, held_keys: &HashSet<SessionKey>) ->
 pub struct GameSession {
     pub mode: ScreenMode,
     pub state: State,
+    pub training: Option<TrainingRoom>,
     pub attract: AttractSession,
     pub records: RecordStore,
     pub progress: ProgressProfile,
@@ -168,6 +186,7 @@ impl GameSession {
         let mut session = Self {
             mode: ScreenMode::Title,
             state,
+            training: None,
             attract,
             records,
             progress,
@@ -224,6 +243,9 @@ impl GameSession {
     pub fn on_focus_lost(&mut self) {
         self.held_keys.clear();
         self.drag_payload = None;
+        if let Some(training) = &mut self.training {
+            training.clear_input();
+        }
     }
 
     pub fn set_music_hint(&mut self, enabled: bool) {
@@ -246,6 +268,9 @@ impl GameSession {
     /// Handle left mouse button press in `render_rs` view coordinates `(ax, ay)`.
     pub fn on_mouse_down(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
+        if self.mode == ScreenMode::Training {
+            return effects;
+        }
         self.drag_payload = None;
         self.drag_origin = (ax, ay);
 
@@ -259,7 +284,9 @@ impl GameSession {
                 hit_test_hud_bottom_button(f64::from(ax), f64::from(ay))
                     .filter(|btn| !self.paused || *btn == HudBottomButton::SystemMenu)
             }
-            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region => None,
+            ScreenMode::Playing | ScreenMode::Title | ScreenMode::Region | ScreenMode::Training => {
+                None
+            }
         };
         if let Some(btn) = bottom_hud_btn {
             self.handle_hud_bottom_button(btn, &mut effects);
@@ -377,7 +404,12 @@ impl GameSession {
             }
         }
         match self.mode {
+            ScreenMode::Training => {}
             ScreenMode::Title => {
+                if render_rs::training::hit_test_training_entry(ax, ay) {
+                    self.enter_training();
+                    return effects;
+                }
                 if render_rs::hit_test_title_test_mode(ax, ay) {
                     self.test_mode = !self.test_mode;
                     return effects;
@@ -635,23 +667,25 @@ impl GameSession {
     /// Handle a platform-independent key press or release.
     pub fn on_key(&mut self, key: SessionKey, pressed: bool) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
-        if pressed {
-            let newly_pressed = self.held_keys.insert(key);
-            if newly_pressed && self.mode == ScreenMode::Playing {
-                match key {
-                    SessionKey::ArrowLeft => {
-                        self.pending_tap_left = self.pending_tap_left.saturating_add(1);
-                    }
-                    SessionKey::ArrowRight => {
-                        self.pending_tap_right = self.pending_tap_right.saturating_add(1);
-                    }
-                    _ => {}
-                }
-            }
-        } else {
+        if !pressed {
             self.held_keys.remove(&key);
+            if let Some(training) = &mut self.training {
+                training.release_key(key);
+            }
             return effects;
         }
+        if self
+            .training
+            .as_ref()
+            .is_some_and(|room| room.suppresses_key(key))
+        {
+            return effects;
+        }
+        let newly_pressed = self.held_keys.insert(key);
+        let classic_training = self
+            .training
+            .as_ref()
+            .is_some_and(|room| room.view == TrainingView::TwoD);
 
         if is_fullscreen_toggle(key, &self.held_keys) {
             effects.push(SessionEffect::ToggleFullscreen);
@@ -667,7 +701,60 @@ impl GameSession {
             return effects;
         }
 
+        if let Some(training) = &mut self.training {
+            if training.inspection.is_some() {
+                if newly_pressed && matches!(key, SessionKey::KeyI | SessionKey::Escape) {
+                    training.inspection = None;
+                    self.held_keys.retain(|held| *held == key);
+                } else if newly_pressed {
+                    training.frame_inspection(key);
+                }
+                return effects;
+            }
+            if newly_pressed && training.view == TrainingView::ThreeD && key == SessionKey::KeyI {
+                training.inspection = Some(Default::default());
+                self.held_keys.retain(|held| *held == key);
+                return effects;
+            }
+            if newly_pressed {
+                training.queue_jump(key);
+            }
+        }
+
+        if newly_pressed && (self.mode == ScreenMode::Playing || classic_training) {
+            match key {
+                SessionKey::ArrowLeft => {
+                    self.pending_tap_left = self.pending_tap_left.saturating_add(1);
+                }
+                SessionKey::ArrowRight => {
+                    self.pending_tap_right = self.pending_tap_right.saturating_add(1);
+                }
+                _ => {}
+            }
+        }
+
         match self.mode {
+            ScreenMode::Title if key == SessionKey::F5 => self.enter_training(),
+            ScreenMode::Training => match key {
+                SessionKey::Escape if newly_pressed => self.leave_training(),
+                SessionKey::KeyR if newly_pressed && !classic_training => {
+                    if let Some(room) = &mut self.training {
+                        room.toggle_target_lock(&self.state);
+                    }
+                }
+                SessionKey::Tab if newly_pressed => {
+                    if let Some(room) = &mut self.training {
+                        room.switch_view(&self.state, &self.loadout, &mut self.held_keys);
+                    }
+                    self.reset_classic_inputs();
+                }
+                SessionKey::KeyX
+                    if classic_training && self.held_keys.contains(&SessionKey::ArrowUp) =>
+                {
+                    self.cmd_upslash_timer = 0.08;
+                }
+                _ => {}
+            },
             ScreenMode::Title => {
                 self.restore_player_on_town_return();
                 self.town = TownMotion::enter_seria_room();
@@ -840,6 +927,38 @@ impl GameSession {
             ScreenMode::Region => {
                 effects.push(SessionEffect::SyncTrack(track_for(None, None, None, true)));
             }
+            ScreenMode::Training => {
+                effects.push(SessionEffect::SyncTrack(TrackId::Room));
+                if let Some(training) = &mut self.training {
+                    if training.update_inspection(&self.held_keys, dt) {
+                        return effects;
+                    }
+                    let mut input = match training.view {
+                        TrainingView::ThreeD => {
+                            training.update_camera(&self.held_keys, dt);
+                            training.input(&self.held_keys, &self.state)
+                        }
+                        TrainingView::TwoD => {
+                            let queued_jump = training.take_jump();
+                            let mut input = self.take_classic_input(dt);
+                            input.jump |= queued_jump;
+                            input
+                        }
+                    };
+                    if let Some(training) = &mut self.training {
+                        training.apply_held_channel(&self.state, &mut input);
+                    }
+                    step_core(&mut self.state, &input, Some(dt));
+                    let sounds = drain_sounds(&mut self.state);
+                    if self.sfx_enabled && !sounds.is_empty() {
+                        effects.push(SessionEffect::PlaySounds(sounds));
+                    }
+                    drain_run_events(&mut self.state);
+                    if let Some(training) = &mut self.training {
+                        training.clear_invalid_lock(&self.state);
+                    }
+                }
+            }
             ScreenMode::Town => {
                 effects.push(SessionEffect::SyncBgmFile(self.town.zone.bgm_path()));
                 self.town_time += dt;
@@ -880,11 +999,8 @@ impl GameSession {
                     false,
                 )));
                 if !self.paused && !self.show_help && !self.loadout_open {
-                    self.cmd_upslash_timer = (self.cmd_upslash_timer - dt).max(0.0);
-                    let mut inp = self.current_input();
-                    inp.tap_left = std::mem::take(&mut self.pending_tap_left);
-                    inp.tap_right = std::mem::take(&mut self.pending_tap_right);
-                    step_core(&mut self.state, &inp, Some(dt));
+                    let input = self.take_classic_input(dt);
+                    step_core(&mut self.state, &input, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
                     if self.sfx_enabled && !sounds.is_empty() {
                         effects.push(SessionEffect::PlaySounds(sounds));
@@ -1107,6 +1223,23 @@ impl GameSession {
         self.recorded_finish = false;
         self.wear_tracker.reset();
         self.mode = ScreenMode::Playing;
+    }
+
+    fn enter_training(&mut self) {
+        let previous_state = std::mem::replace(&mut self.state, create_training_state());
+        self.training = Some(TrainingRoom::new(previous_state));
+        self.mode = ScreenMode::Training;
+        self.held_keys.clear();
+        self.reset_classic_inputs();
+    }
+
+    fn leave_training(&mut self) {
+        if let Some(training) = self.training.take() {
+            self.state = training.previous_state;
+            self.mode = ScreenMode::Title;
+            self.held_keys.clear();
+            self.reset_classic_inputs();
+        }
     }
 
     fn restore_player_on_town_return(&mut self) {
@@ -1626,7 +1759,14 @@ impl GameSession {
         }
     }
 
-    fn current_input(&self) -> Input {
+    fn reset_classic_inputs(&mut self) {
+        self.pending_tap_left = 0;
+        self.pending_tap_right = 0;
+        self.cmd_upslash_timer = 0.0;
+    }
+
+    fn take_classic_input(&mut self, dt: f64) -> Input {
+        self.cmd_upslash_timer = (self.cmd_upslash_timer - dt).max(0.0);
         let mut inp = Input {
             left: self.held_keys.contains(&SessionKey::ArrowLeft),
             right: self.held_keys.contains(&SessionKey::ArrowRight),
@@ -1635,18 +1775,11 @@ impl GameSession {
             jump: self.held_keys.contains(&SessionKey::KeyC)
                 || self.held_keys.contains(&SessionKey::Space),
             attack: self.held_keys.contains(&SessionKey::KeyX),
-            skills: [false; 20],
+            tap_left: std::mem::take(&mut self.pending_tap_left),
+            tap_right: std::mem::take(&mut self.pending_tap_right),
             ..Input::default()
         };
-        let slot_keys = [
-            SessionKey::KeyA,
-            SessionKey::KeyS,
-            SessionKey::KeyD,
-            SessionKey::KeyF,
-            SessionKey::KeyG,
-            SessionKey::KeyH,
-        ];
-        for (i, key) in slot_keys.iter().enumerate() {
+        for (i, key) in SKILL_SLOT_KEYS.iter().enumerate() {
             if self.held_keys.contains(key) {
                 if let Some(Some(sid)) = self.loadout.get(i) {
                     inp.set_skill(sid, true);
@@ -1741,6 +1874,511 @@ mod tests {
         held.clear();
         held.insert(SessionKey::AltRight);
         assert!(is_fullscreen_toggle(SessionKey::Enter, &held));
+    }
+
+    #[test]
+    fn training_title_button_opens_a_room_with_one_enemy_and_escape_returns_to_title() {
+        let mut session = GameSession::default_headless();
+        session.on_mouse_down(740.0, 520.0);
+        assert_eq!(session.state.room.as_ref().unwrap().name, "灰灯训练房");
+        assert_eq!(session.state.enemies.len(), 1);
+        assert!(session.state.dungeon.is_none());
+        assert!(session.state.player.on_ground);
+
+        session.on_key(SessionKey::Escape, true);
+        assert_eq!(session.mode, ScreenMode::Title);
+
+        session.on_key(SessionKey::Enter, true);
+        assert_eq!(session.mode, ScreenMode::Town);
+    }
+
+    #[test]
+    fn training_view_switch_preserves_ground_positions_and_changes_controls() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let player_at = |s: &GameSession| (s.state.player.x, s.state.player.z);
+        let enemy_at = |s: &GameSession| (s.state.enemies[0].x, s.state.enemies[0].z);
+        let start = player_at(&session);
+        let guard = enemy_at(&session);
+        let elapsed = session.state.time;
+
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, true); // OS repeat is still the same press.
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(player_at(&session), start);
+        assert_eq!(enemy_at(&session), guard);
+        assert_eq!(session.state.time, elapsed);
+
+        session.on_key(SessionKey::ArrowUp, true);
+        for _ in 0..15 {
+            session.tick(DT);
+        }
+        session.on_key(SessionKey::ArrowUp, false);
+        let deeper = player_at(&session);
+        assert_eq!(deeper.0, start.0);
+        assert!(deeper.1 > start.1);
+
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(player_at(&session), deeper);
+        assert_eq!(enemy_at(&session), guard);
+        session.on_key(SessionKey::KeyW, true);
+        for _ in 0..15 {
+            session.tick(DT);
+        }
+        assert!(session.state.player.x > deeper.0 && session.state.player.z > deeper.1);
+        assert_eq!(enemy_at(&session), guard);
+    }
+
+    #[test]
+    fn training_switch_consumes_held_3d_movement_until_repressed_in_2d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.loadout = loadout_rs::assign(&session.loadout, 0, Some("upSlash"));
+        session.on_key(SessionKey::KeyA, true);
+        session.tick(DT);
+
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::KeyA, true); // OS repeat must stay consumed.
+        session.tick(DT);
+        assert!(session.state.player.skill_id.is_none());
+
+        session.on_key(SessionKey::KeyA, false);
+        session.on_key(SessionKey::KeyA, true);
+        session.tick(DT);
+        assert_eq!(session.state.player.skill_id.as_deref(), Some("upSlash"));
+    }
+
+    #[test]
+    fn training_switch_consumes_held_2d_arrows_until_repressed_in_3d() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let saved_camera = session.training.as_ref().unwrap().camera;
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        assert_eq!(session.training.as_ref().unwrap().camera, saved_camera);
+
+        session.on_key(SessionKey::ArrowRight, false);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        assert!(session.training.as_ref().unwrap().camera.yaw > saved_camera.yaw);
+    }
+
+    #[test]
+    fn training_switch_keeps_queued_space_and_consumes_queued_classic_jump() {
+        for shared_jump in [false, true] {
+            let mut session = GameSession::default_headless();
+            session.on_key(SessionKey::F5, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            if shared_jump {
+                session.on_key(SessionKey::Space, true);
+                session.on_key(SessionKey::Space, false);
+            }
+            session.on_key(SessionKey::KeyC, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            session.tick(DT);
+            assert_eq!(session.state.player.on_ground, !shared_jump);
+        }
+    }
+
+    #[test]
+    fn training_switch_keeps_an_active_channel_until_its_slot_key_is_released() {
+        let mut switched = GameSession::default_headless();
+        let mut control = GameSession::default_headless();
+        for session in [&mut switched, &mut control] {
+            session.on_key(SessionKey::F5, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            session.loadout = loadout_rs::assign(&session.loadout, 0, Some("bloodyRave"));
+            session.on_key(SessionKey::KeyA, true);
+            session.tick(DT);
+            assert_eq!(session.state.player.skill_id.as_deref(), Some("bloodyRave"));
+        }
+
+        for frame in 0..100 {
+            if matches!(frame, 0 | 65 | 75) {
+                switched.on_key(SessionKey::Tab, true);
+                switched.on_key(SessionKey::Tab, false);
+            }
+            switched.tick(DT);
+            control.tick(DT);
+            assert_eq!(
+                switched.state.player.skill_timer,
+                control.state.player.skill_timer
+            );
+            assert_eq!(switched.state.player.channel_released_at, None);
+        }
+
+        for session in [&mut switched, &mut control] {
+            session.on_key(SessionKey::KeyA, false);
+        }
+        // Once lifted, the old channel key cannot be reattached in 3D.
+        switched.on_key(SessionKey::KeyA, true);
+        switched.tick(DT);
+        control.tick(DT);
+        assert!(switched.state.player.channel_released_at.is_some());
+        assert_eq!(
+            switched.state.player.channel_released_at,
+            control.state.player.channel_released_at
+        );
+        assert_eq!(
+            switched.state.player.skill_timer,
+            control.state.player.skill_timer
+        );
+    }
+
+    #[test]
+    fn training_switch_in_midair_follows_the_same_trajectory_and_landing() {
+        let mut switching = GameSession::default_headless();
+        let mut control = GameSession::default_headless();
+        for session in [&mut switching, &mut control] {
+            session.on_key(SessionKey::F5, true);
+            session.on_key(SessionKey::Tab, true);
+            session.on_key(SessionKey::Tab, false);
+            session.on_key(SessionKey::KeyC, true);
+            session.on_key(SessionKey::KeyC, false);
+        }
+        let landing = (
+            control.state.player.x,
+            ARENA_GROUND_Y,
+            control.state.player.z,
+        );
+
+        for frame in 0..70 {
+            if frame == 8 || frame == 34 {
+                assert!(!switching.state.player.on_ground);
+                switching.on_key(SessionKey::Tab, true);
+                switching.on_key(SessionKey::Tab, false);
+                assert_eq!(switching.state.player.y, control.state.player.y);
+            }
+            switching.tick(DT);
+            control.tick(DT);
+            assert_eq!(switching.state.player.y, control.state.player.y);
+        }
+        assert!(switching.state.player.on_ground);
+        let player = &switching.state.player;
+        assert_eq!((player.x, player.y, player.z), landing);
+    }
+
+    #[test]
+    fn training_classic_slash_requires_depth_alignment_and_switch_preserves_the_hit() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        let hp_before = session.state.enemies[0].hp;
+
+        let hold = |s: &mut GameSession, key, frames| {
+            s.on_key(key, true);
+            for _ in 0..frames {
+                s.tick(DT);
+            }
+            s.on_key(key, false);
+        };
+        hold(&mut session, SessionKey::ArrowRight, 53);
+        hold(&mut session, SessionKey::KeyX, 1);
+        assert!(session.state.stats.swings > 0);
+        for _ in 0..42 {
+            session.tick(DT);
+        }
+        assert_eq!(session.state.enemies[0].hp, hp_before);
+
+        hold(&mut session, SessionKey::ArrowUp, 30);
+        hold(&mut session, SessionKey::KeyX, 1);
+        for _ in 0..30 {
+            session.tick(DT);
+            if session.state.enemies[0].hp < hp_before {
+                break;
+            }
+        }
+        let outcome = |s: &GameSession| {
+            (
+                s.state.player.hp,
+                s.state.enemies[0].hp,
+                s.state.enemies[0].hurt_timer,
+                s.state.player.combo_timer,
+                s.state.stats.combo_hits,
+            )
+        };
+        let hit = outcome(&session);
+        assert!(hit.1 < hp_before && hit.2 > 0.0 && hit.3 > 0.0);
+        assert_eq!(hit.4, 1);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(outcome(&session), hit);
+
+        for _ in 0..40 {
+            session.tick(DT);
+        }
+        assert_eq!(session.state.enemies[0].hp, hit.1);
+        assert!(session.state.enemies[0].hurt_timer < hit.2);
+
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        hold(&mut session, SessionKey::KeyZ, 2);
+        let cooldown = session.state.player.skill_cooldowns["upSlash"];
+        assert!(cooldown > 0.0);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(session.state.player.skill_cooldowns["upSlash"], cooldown);
+        session.tick(DT);
+        assert!(session.state.player.skill_cooldowns["upSlash"] < cooldown);
+    }
+
+    #[test]
+    fn training_switch_keeps_a_ground_drop_and_the_room_clear() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::ArrowUp, true);
+        for _ in 0..30 {
+            session.tick(DT);
+        }
+        session.on_key(SessionKey::ArrowUp, false);
+
+        for _ in 0..1_800 {
+            if session.state.room.as_ref().unwrap().cleared {
+                break;
+            }
+            let guard = &session.state.enemies[0];
+            let alive = guard.hp > 0.0;
+            let approach = alive && guard.x - session.state.player.x > 64.0;
+            session.on_key(SessionKey::ArrowRight, approach);
+            session.on_key(SessionKey::KeyX, alive && !approach);
+            session.tick(DT);
+        }
+        session.on_key(SessionKey::ArrowRight, false);
+        session.on_key(SessionKey::KeyX, false);
+        assert!(session.state.room.as_ref().unwrap().cleared);
+        assert_eq!(session.state.stats.rooms, 1);
+        let ground_drop = |s: &GameSession| {
+            let loot = s
+                .state
+                .pickups
+                .iter()
+                .find(|drop| drop.kind == "loot")
+                .unwrap();
+            (loot.name.clone(), loot.x, loot.y, loot.z, loot.life)
+        };
+        let drop_before = ground_drop(&session);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(ground_drop(&session), drop_before);
+        assert!(session.state.room.as_ref().unwrap().cleared);
+
+        for _ in 0..20 {
+            session.tick(DT);
+        }
+        let drop_after = ground_drop(&session);
+        assert_eq!(
+            (&drop_after.0, drop_after.1, drop_after.2, drop_after.3),
+            (&drop_before.0, drop_before.1, drop_before.2, drop_before.3)
+        );
+        assert!(drop_after.4 < drop_before.4);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(ground_drop(&session), drop_after);
+        assert!(session.state.room.as_ref().unwrap().cleared);
+        assert_eq!(session.state.stats.rooms, 1);
+    }
+
+    #[test]
+    fn training_ground_movement_can_circle_from_front_to_behind_enemy() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let enemy_x = session.state.enemies[0].x;
+        let enemy_z = session.state.enemies[0].z;
+        assert!(session.state.player.x < enemy_x);
+        assert!(session.state.player.z < enemy_z);
+
+        for (key, ticks) in [
+            (SessionKey::KeyD, 90),
+            (SessionKey::KeyW, 123),
+            (SessionKey::KeyA, 55),
+        ] {
+            session.on_key(key, true);
+            for _ in 0..ticks {
+                session.tick(DT);
+            }
+            session.on_key(key, false);
+        }
+        assert!(session.state.player.x > enemy_x);
+        assert!(session.state.player.z > enemy_z);
+        assert_eq!(session.state.enemies[0].x, enemy_x);
+        assert_eq!(session.state.enemies[0].z, enemy_z);
+    }
+
+    #[test]
+    fn training_jump_survives_a_quick_key_tap_and_lands_on_the_same_ground_band() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let landing_spot = (session.state.player.x, session.state.player.z);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..12 {
+            session.tick(DT);
+        }
+        assert!(!session.state.player.on_ground);
+        assert!(session.state.player.y < ARENA_GROUND_Y - 50.0);
+        for _ in 0..60 {
+            session.tick(DT);
+        }
+        assert!(session.state.player.on_ground);
+        assert_eq!(session.state.player.y, ARENA_GROUND_Y);
+        assert_eq!(
+            (session.state.player.x, session.state.player.z),
+            landing_spot
+        );
+    }
+
+    #[test]
+    fn character_inspection_freezes_an_airborne_fight_and_escape_resumes_it() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        let training = session.training.as_ref().unwrap();
+        assert_eq!(training.view, TrainingView::TwoD);
+        assert!(training.inspection.is_none());
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..8 {
+            session.tick(DT);
+        }
+        assert!(!session.state.player.on_ground);
+        let frozen = (session.state.time, session.state.player.y);
+
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        session.on_key(SessionKey::Tab, true);
+        session.on_key(SessionKey::Tab, false);
+        assert_eq!(
+            session.training.as_ref().unwrap().view,
+            TrainingView::ThreeD
+        );
+        session.on_key(SessionKey::KeyW, true);
+        session.on_key(SessionKey::Space, true);
+        session.on_key(SessionKey::Space, false);
+        for _ in 0..120 {
+            session.tick(DT);
+        }
+        assert_eq!((session.state.time, session.state.player.y), frozen);
+
+        session.on_key(SessionKey::Escape, true);
+        session.on_key(SessionKey::Escape, true);
+        session.on_key(SessionKey::Escape, false);
+        assert!(session.training.as_ref().unwrap().inspection.is_none());
+        session.tick(DT);
+        assert_eq!(session.mode, ScreenMode::Training);
+        assert!(session.state.time > frozen.0);
+        assert!(session.state.player.y < frozen.1);
+        for _ in 0..64 {
+            session.tick(DT);
+        }
+        assert!(session.state.player.on_ground);
+    }
+
+    #[test]
+    fn character_inspection_frames_each_part_and_orbits_without_changing_the_battle_camera() {
+        use render_rs::training::InspectionFocus;
+
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        session.on_key(SessionKey::ArrowRight, true);
+        session.tick(DT);
+        session.on_key(SessionKey::ArrowRight, false);
+        let battle_camera = session.training.as_ref().unwrap().camera;
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        let current_view =
+            |session: &GameSession| session.training.as_ref().unwrap().inspection.unwrap();
+        for (key, focus) in [
+            (SessionKey::Digit2, InspectionFocus::Face),
+            (SessionKey::Digit3, InspectionFocus::FreeHand),
+            (SessionKey::Digit3, InspectionFocus::WeaponHand),
+            (SessionKey::Digit4, InspectionFocus::Weapon),
+            (SessionKey::Digit5, InspectionFocus::Armor),
+            (SessionKey::Digit6, InspectionFocus::Boots),
+            (SessionKey::Digit1, InspectionFocus::Whole),
+        ] {
+            session.on_key(key, true);
+            session.on_key(key, false);
+            assert_eq!(current_view(&session).focus, focus);
+        }
+
+        let initial = current_view(&session);
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+            SessionKey::KeyD,
+        ] {
+            session.on_key(key, true);
+        }
+        // At 1.65 radians per second this crosses the front, side and back.
+        for _ in 0..173 {
+            session.tick(DT);
+        }
+        let orbited = current_view(&session);
+        assert!(orbited.camera.yaw < initial.camera.yaw);
+        assert!(orbited.camera.pitch > initial.camera.pitch);
+        assert!(orbited.camera.distance < 1.0);
+        assert_ne!(orbited.pan, [0.0; 3]);
+        session.on_key(SessionKey::KeyI, true);
+        session.on_key(SessionKey::KeyI, false);
+        session.tick(DT);
+        assert!(session.training.as_ref().unwrap().inspection.is_none());
+        assert_eq!(session.training.as_ref().unwrap().camera, battle_camera);
+    }
+
+    #[test]
+    fn training_camera_orbits_and_zooms_without_moving_the_player() {
+        let mut session = GameSession::default_headless();
+        session.on_key(SessionKey::F5, true);
+        let origin = (session.state.player.x, session.state.player.z);
+        let initial = session.training.as_ref().unwrap().camera;
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+        ] {
+            session.on_key(key, true);
+        }
+        session.tick(DT);
+        let first = session.training.as_ref().unwrap().camera;
+        for _ in 0..25 {
+            session.tick(DT);
+        }
+        let later = session.training.as_ref().unwrap().camera;
+        assert!(initial.yaw < first.yaw && first.yaw < later.yaw);
+        assert!(initial.pitch < first.pitch && first.pitch < later.pitch);
+        assert!(initial.distance > first.distance && first.distance > later.distance);
+        assert_eq!((session.state.player.x, session.state.player.z), origin);
+
+        for key in [
+            SessionKey::ArrowRight,
+            SessionKey::ArrowUp,
+            SessionKey::KeyQ,
+        ] {
+            session.on_key(key, false);
+        }
+        session.tick(DT);
+        assert_eq!(session.training.as_ref().unwrap().camera, later);
     }
 
     #[test]

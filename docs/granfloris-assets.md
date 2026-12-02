@@ -6,7 +6,7 @@
 - **客户端根**：`/mnt/c/dnf/地下城与勇士`（业主机器上的私服客户端，90 级上限）
 - **包目录**：`ImagePacks2/`（3217 个 NPK）与 `ImagePacks2_70/`（2409 个）。
   本文件用到的包**两个目录里都有，且 entry 名一致**。
-- **设计要求**见 `docs/adr/0026`；**术语**见 `CONTEXT.md`。
+- **设计要求**见 `docs/adr/0026`；**术语**见 `GLOSSARY.md`。
 - **对照表**（126 张图）见 `assets/dnf_src/granfloris-probe/`（gitignored，可直接打开）。
 - **原始数字**：`python3 assets/gf_roster.py` 会重新 dump 出
   `assets/dnf_src/granfloris-probe/roster.tsv`（包 / entry / 帧数 / 首帧尺寸 / 锚点 / 实际用墨范围）。
@@ -332,7 +332,7 @@ Boss 音效名 `b_kinol` / `b_kurogaru` / `b_penril` / `b_shauta` / `b_taubeast`
 （`chooseEnemyAction`），所以**身体变大而距离不动，怪就够不着人了**——实测把 Boss 的盒子
 放大到 230 宽之后，它被推开到 189 px 外，而它的 `attackRange` 只有 74，**它一下都打不出来**。
 解法不是去调那些数，而是**把口径换掉**：所有可达距离改成**"身体之间还差多远"**
-（`bodyGap`，见 `CONTEXT.md` 的「身体间距」），每个数按它当年量时的那副身体一对一换算，
+（`bodyGap`，见 `GLOSSARY.md` 的「身体间距」），每个数按它当年量时的那副身体一对一换算，
 于是**今天的手感一模一样，而身体再大也够得着**。
 
 **哥布林那一行的测法**（好复核）：63.0s 一只行走中的哥布林，在 1080p 录像上叠 10px 网格读数——
