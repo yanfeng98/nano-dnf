@@ -2550,4 +2550,126 @@ mod tests {
         assert_eq!(s.player.grabber_id, None);
         assert_eq!(s.player.grab_tick_timer, 0.0);
     }
+
+    #[test]
+    fn test_sunderlandpoison_poison_flower_tall_grass_non_blocking_clearance_and_hit_sway() {
+        let init = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            ..Default::default()
+        });
+        let dun = init.dungeon.as_ref().expect("sunderlandpoison dungeon");
+        let boss_cell = dun
+            .cells
+            .iter()
+            .position(|c| c.col == 2 && c.row == 0)
+            .expect("boss cell (2,0)");
+
+        let mut s = create_state(&CreateStateOptions {
+            stage: Some("sunderlandpoison"),
+            seed: Some(20260915),
+            cell: Some(boss_cell),
+            ..Default::default()
+        });
+        s.intro_t = None;
+        s.enemies.clear();
+        // Keep an enemy far away so boss-room victory lock never triggers during this test
+        let keeper = enemy::create_enemy(&mut s, "goblinBlue", 40.0, 0.0, Some(8), None);
+        s.enemies.push(keeper);
+
+        // 1. Boss room must contain native red-purple tall flowers (`poisonFlower`)
+        let flower_indices: Vec<usize> = s
+            .props
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.piece == "poisonFlower" && !p.gone)
+            .map(|(i, _)| i)
+            .collect();
+        assert!(
+            flower_indices.len() >= 4,
+            "sunderlandpoison boss room must place at least 4 poisonFlower props, found {}",
+            flower_indices.len()
+        );
+        assert!(
+            crate::dungeon::prop_art_size("poisonFlower", None).is_some(),
+            "poisonFlower must declare art size for door clearance checks"
+        );
+        for &idx in &flower_indices {
+            let p = &s.props[idx];
+            assert!(!p.solid, "poisonFlower must not be solid");
+            assert!(
+                crate::dungeon::prop_obstacle(p, None).is_none(),
+                "poisonFlower must not produce a walk obstacle"
+            );
+        }
+
+        // 2. Player walks straight through a poisonFlower without being blocked
+        let target_idx = flower_indices[0];
+        let fx = s.props[target_idx].x;
+        let fz = s.props[target_idx].z;
+        s.player.x = fx - 50.0;
+        s.player.z = fz;
+        s.player.y = ARENA_GROUND_Y;
+        s.player.on_ground = true;
+        let walk_right = Input {
+            right: true,
+            ..Default::default()
+        };
+        for _ in 0..55 {
+            step(&mut s, &walk_right, Some(DT));
+        }
+        assert!(
+            s.player.x > fx + 20.0,
+            "player must walk freely through poisonFlower at x={fx:.1}, ended at x={:.1}",
+            s.player.x
+        );
+
+        // 3. Monster also moves through poisonFlower without being blocked
+        let mob_idx = s.enemies.len();
+        let mob = enemy::create_enemy(&mut s, "lugaru", fx - 45.0, fz, Some(8), None);
+        s.enemies.push(mob);
+        s.player.x = fx + 220.0;
+        s.player.z = fz;
+        for _ in 0..90 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.enemies[mob_idx].x > fx + 5.0 {
+                break;
+            }
+        }
+        assert!(
+            s.enemies[mob_idx].x > fx,
+            "enemy must walk freely through poisonFlower at x={fx:.1}, ended at x={:.1}",
+            s.enemies[mob_idx].x
+        );
+
+        // 4. Attacking near a poisonFlower triggers sway (`hit_t > 0`) and leaf debris burst
+        s.enemies.truncate(1);
+        s.effects.clear();
+        s.props[target_idx].hit_t = 0.0;
+        s.player.x = fx - 24.0;
+        s.player.z = fz;
+        s.player.facing = 1;
+        s.player.attack_timer = 0.0;
+        s.player.attack_cooldown = 0.0;
+        s.player.hurt_timer = 0.0;
+        let atk = Input {
+            attack: true,
+            ..Default::default()
+        };
+        step(&mut s, &atk, Some(DT));
+        for _ in 0..12 {
+            step(&mut s, &Input::default(), Some(DT));
+            if s.props[target_idx].hit_t > 0.0 {
+                break;
+            }
+        }
+        assert!(
+            s.props[target_idx].hit_t > 0.0,
+            "attacking poisonFlower must trigger tall-grass sway (hit_t > 0)"
+        );
+        assert!(
+            s.effects.iter().any(|e| e.kind == "leaf_debris"),
+            "attacking poisonFlower must emit flying leaf debris"
+        );
+    }
 }
