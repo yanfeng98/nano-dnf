@@ -1568,6 +1568,9 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
 /// Duration of the optional 2nd-press `血十字波` push-out follow-up of `十字斩` (`crossSlash`).
 pub const CROSS_SLASH_PUSH_DURATION: f64 = 0.32;
 
+/// Total smooth forward press distance during the Stage-2 `血十字波` push-out follow-up.
+pub const CROSS_SLASH_PUSH_ADVANCE: f64 = 22.0;
+
 fn push_skill_cue(state: &mut State, kind: &str, skill_id: &str) {
     if state.sounds.len() >= 64 {
         state.sounds.remove(0);
@@ -1604,6 +1607,15 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
         }
 
         let skill_elapsed = active.duration - state.player.skill_timer;
+        if active.advance != 0.0 {
+            let origin = state.player.cast_origin_x.unwrap_or(state.player.x);
+            let target_x = (origin
+                + f64::from(state.player.facing) * advance_ahead(active, skill_elapsed))
+            .clamp(walk_left, walk_right);
+            let fp = (state.player.walk_width, state.player.walk_depth);
+            state.player.x =
+                stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+        }
         let hit_count = active.hits.unwrap_or(2).max(1);
         let skill_damage = skill_base_damage(&state.player, active);
 
@@ -1648,11 +1660,6 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
             state.player.cross_slash_stage = 2;
             state.player.cross_slash_followup_queued = false;
             state.player.skill_timer = CROSS_SLASH_PUSH_DURATION;
-            let target_x = (state.player.x + f64::from(state.player.facing) * 22.0)
-                .clamp(walk_left, walk_right);
-            let fp = (state.player.walk_width, state.player.walk_depth);
-            state.player.x =
-                stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
             state.player.cast_origin_x = Some(state.player.x);
             let wave_damage = (skill_damage * 1.15 + 0.5).floor();
             spawn_shot(state, "crossSlash", wave_damage, 2);
@@ -1670,8 +1677,19 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
         return;
     }
 
-    // Stage 2: forward push-out recovery after launching `血十字波`
-    state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+    // Stage 2: smooth forward press-out recovery after launching `血十字波`
+    let next_timer = (state.player.skill_timer - dt).max(0.0);
+    let push_elapsed = CROSS_SLASH_PUSH_DURATION - next_timer;
+    let push_ramp = CROSS_SLASH_PUSH_DURATION * 0.65;
+    let t = (push_elapsed / push_ramp).clamp(0.0, 1.0);
+    let ease = t * (2.0 - t);
+    let origin = state.player.cast_origin_x.unwrap_or(state.player.x);
+    let target_x = (origin + f64::from(state.player.facing) * CROSS_SLASH_PUSH_ADVANCE * ease)
+        .clamp(walk_left, walk_right);
+    let fp = (state.player.walk_width, state.player.walk_depth);
+    state.player.x =
+        stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+    state.player.skill_timer = next_timer;
     if state.player.skill_timer == 0.0 {
         state.player.skill_id = None;
         state.player.cross_slash_stage = 0;

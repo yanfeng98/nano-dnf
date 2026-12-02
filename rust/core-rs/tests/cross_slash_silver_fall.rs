@@ -1,7 +1,7 @@
 //! Behavioral tests for reworked Slayer skills `十字斩` (`crossSlash`) and `银光落刃` (`silverFall`).
 
 use core_rs::enemy::create_enemy;
-use core_rs::{create_state, step, CreateStateOptions, Input, ARENA_GROUND_Y, TABLES};
+use core_rs::{create_state, step, CreateStateOptions, Input, Prop, ARENA_GROUND_Y, TABLES};
 
 const DT: f64 = 1.0 / 60.0;
 
@@ -46,9 +46,22 @@ fn cross_slash_single_press_recovers_fast_without_launching_wave() {
     let mut saw_shot = false;
     let mut saw_carve_cue = false;
     let mut recovered_at = None;
+    let mut prev_x = s.player.x;
+    let mut max_frame_dx = 0.0f64;
+    let mut moving_frames = 0usize;
     let idle = Input::default();
     for tick in 1..=50 {
         step(&mut s, &idle, Some(DT));
+        let frame_dx = s.player.x - prev_x;
+        assert!(
+            frame_dx >= -1e-6,
+            "single-press crossSlash facing right must not move backward (tick={tick}, frame_dx={frame_dx:.3})"
+        );
+        if frame_dx > 0.1 {
+            moving_frames += 1;
+        }
+        max_frame_dx = max_frame_dx.max(frame_dx);
+        prev_x = s.player.x;
         if s.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
             saw_shot = true;
         }
@@ -73,14 +86,103 @@ fn cross_slash_single_press_recovers_fast_without_launching_wave() {
         saw_carve_cue,
         "crossSlash opener should emit crossSlashCarve audio cue"
     );
+    let total_dx = s.player.x - start_x;
     assert!(
-        (s.player.x - start_x).abs() < 1.0,
-        "single-press crossSlash should stay planted without forced advance (dx={:.1})",
-        s.player.x - start_x
+        (total_dx - 45.5).abs() <= 2.5,
+        "single-press crossSlash must smoothly advance ~0.54 body widths (~45.5px), got dx={total_dx:.2}"
+    );
+    assert!(
+        moving_frames >= 8 && max_frame_dx <= 6.0,
+        "single-press crossSlash advance must be smooth across multiple frames (moving_frames={moving_frames}, max_frame_dx={max_frame_dx:.2})"
     );
     assert!(
         s.enemies[0].hp < 500.0,
         "crossSlash 2-slash opener must damage enemy in front"
+    );
+}
+
+fn make_solid_stump(x: f64, z: f64) -> Prop {
+    Prop {
+        piece: "stump".to_string(),
+        x,
+        z,
+        scale: None,
+        sort_z: None,
+        solid: true,
+        scattered: true,
+        hp: 0,
+        hit_t: 0.0,
+        broken: false,
+        broken_at: -1.0,
+        gone: false,
+        native_pillar: None,
+        native_footprint: None,
+        native_decoration: None,
+        native_animation_started_at: 0.0,
+        spawn_timer: 0.0,
+        spawned_count: 0,
+        drops_left: 0,
+    }
+}
+
+#[test]
+fn cross_slash_stage1_hitbox_advances_with_player_and_respects_obstacles_and_bounds() {
+    // 1. Enemy placed just beyond stationary reach (x=300 + reach 88 = 388, enemy left edge at 398)
+    //    must be hit once Stage-1 advance carries the player & hitbox forward (~+34px at hit 2).
+    let mut s = training_state(102);
+    spawn_dummy(&mut s, 1, 415.0, 50.0, 500.0);
+    let mut press = Input::default();
+    press.set_skill("crossSlash", true);
+    let idle = Input::default();
+    step(&mut s, &press, Some(DT));
+    for _ in 0..40 {
+        step(&mut s, &idle, Some(DT));
+    }
+    assert!(
+        s.enemies[0].hp < 500.0,
+        "crossSlash Stage-1 forward advance must carry the hitbox forward to hit enemy at x=415"
+    );
+
+    // 2. Solid prop obstacle directly in front blocks Stage-1 forward advance.
+    let mut s_prop = training_state(103);
+    let start_x = s_prop.player.x;
+    s_prop.props.push(make_solid_stump(start_x + 42.0, 50.0));
+    step(&mut s_prop, &press, Some(DT));
+    for _ in 0..40 {
+        step(&mut s_prop, &idle, Some(DT));
+    }
+    assert!(
+        s_prop.player.x < start_x + 30.0,
+        "solid prop ahead must stop crossSlash Stage-1 advance (x={:.1}, start={start_x:.1})",
+        s_prop.player.x
+    );
+
+    // 3. Room right boundary clamps Stage-1 forward advance.
+    let mut s_bound = training_state(104);
+    let room_right = s_bound.room.as_ref().unwrap().width;
+    s_bound.player.x = room_right - 35.0;
+    step(&mut s_bound, &press, Some(DT));
+    for _ in 0..40 {
+        step(&mut s_bound, &idle, Some(DT));
+    }
+    assert!(
+        s_bound.player.x <= room_right,
+        "room bounds must clamp crossSlash Stage-1 advance (x={:.1}, room_right={room_right:.1})",
+        s_bound.player.x
+    );
+
+    // 4. Facing left advances smoothly in -x direction by ~45.5px.
+    let mut s_left = training_state(105);
+    s_left.player.facing = -1;
+    let start_left = s_left.player.x;
+    step(&mut s_left, &press, Some(DT));
+    for _ in 0..40 {
+        step(&mut s_left, &idle, Some(DT));
+    }
+    let dx_left = s_left.player.x - start_left;
+    assert!(
+        (dx_left + 45.5).abs() <= 2.5,
+        "facing left crossSlash must advance ~-45.5px, got dx={dx_left:.2}"
     );
 }
 
@@ -94,10 +196,20 @@ fn cross_slash_second_press_launches_blood_cross_wave_and_inflicts_bleed() {
     let mut press = Input::default();
     press.set_skill("crossSlash", true);
     let idle = Input::default();
+    let mut prev_x = s.player.x;
+    let mut max_frame_dx = 0.0f64;
+    let mut stage2_start_x: Option<f64> = None;
+    let mut stage2_moving_frames = 0usize;
+
     step(&mut s, &press, Some(DT));
+    max_frame_dx = max_frame_dx.max((s.player.x - prev_x).abs());
+    prev_x = s.player.x;
+
     // Release key for 12 ticks (~0.20s, inside opener window)
     for _ in 0..12 {
         step(&mut s, &idle, Some(DT));
+        max_frame_dx = max_frame_dx.max((s.player.x - prev_x).abs());
+        prev_x = s.player.x;
     }
     assert_eq!(s.player.skill_id.as_deref(), Some("crossSlash"));
 
@@ -106,8 +218,27 @@ fn cross_slash_second_press_launches_blood_cross_wave_and_inflicts_bleed() {
     let mut saw_wave_shot = false;
     let mut saw_wave_cue = false;
     let mut saw_bleed = false;
+    if s.player.cross_slash_stage == 2 && stage2_start_x.is_none() {
+        stage2_start_x = Some(prev_x);
+    }
+    let dx0 = s.player.x - prev_x;
+    max_frame_dx = max_frame_dx.max(dx0.abs());
+    if s.player.cross_slash_stage == 2 && dx0 > 0.1 {
+        stage2_moving_frames += 1;
+    }
+    prev_x = s.player.x;
+
     for _ in 0..60 {
         step(&mut s, &idle, Some(DT));
+        if s.player.cross_slash_stage == 2 && stage2_start_x.is_none() {
+            stage2_start_x = Some(prev_x);
+        }
+        let frame_dx = s.player.x - prev_x;
+        max_frame_dx = max_frame_dx.max(frame_dx.abs());
+        if s.player.cross_slash_stage == 2 && frame_dx > 0.1 {
+            stage2_moving_frames += 1;
+        }
+        prev_x = s.player.x;
         if s.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
             saw_wave_shot = true;
         }
@@ -118,6 +249,26 @@ fn cross_slash_second_press_launches_blood_cross_wave_and_inflicts_bleed() {
             saw_bleed = true;
         }
     }
+
+    let s2_start = stage2_start_x.expect("2nd press must enter crossSlash stage 2");
+    let stage2_dx = s.player.x - s2_start;
+    assert!(
+        max_frame_dx <= 6.0,
+        "crossSlash stage 1->2 transition and push-out must be smooth without 22px 1-frame snap (max_frame_dx={max_frame_dx:.2})"
+    );
+    assert!(
+        stage2_moving_frames >= 6 && (stage2_dx - 22.0).abs() <= 2.5,
+        "stage 2 push-out must smoothly press forward ~22px over multiple frames (frames={stage2_moving_frames}, dx={stage2_dx:.2})"
+    );
+    assert!(
+        s.player
+            .skill_cooldowns
+            .get("crossSlash")
+            .copied()
+            .unwrap_or(0.0)
+            > 0.0,
+        "crossSlash must be on cooldown after 2-stage combo"
+    );
 
     assert!(
         saw_wave_shot,
