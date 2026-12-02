@@ -3461,4 +3461,186 @@ mod tests {
             Some(PanelAction::CycleLoadoutSkill(1))
         );
     }
+
+    #[test]
+    fn test_sunderlandpoison_poison_flower_renders_and_depth_occludes_player_legs() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root");
+        let sprites = SpriteStore::load_from_root(&root);
+        let mut fonts = GlyphCache::new(None);
+
+        let init = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            ..Default::default()
+        });
+        let boss_cell = init
+            .dungeon
+            .as_ref()
+            .expect("dungeon")
+            .cells
+            .iter()
+            .position(|c| c.col == 2 && c.row == 0)
+            .expect("boss cell (2,0)");
+
+        let mut state = core_rs::create_state(&core_rs::CreateStateOptions {
+            seed: Some(2026),
+            stage: Some("sunderlandpoison"),
+            difficulty: core_rs::StageDifficulty::Normal,
+            cell: Some(boss_cell),
+            ..Default::default()
+        });
+        state.intro_t = None;
+        state.transition = 0.0;
+        state.enemies.clear();
+
+        let flower_idx = state
+            .props
+            .iter()
+            .position(|p| p.piece == "poisonFlower" && !p.gone)
+            .expect("boss room must contain poisonFlower");
+        let fx = state.props[flower_idx].x;
+        let fz = state.props[flower_idx].z;
+        // Isolate this single poisonFlower so no other prop interferes with the pixel check
+        for (i, p) in state.props.iter_mut().enumerate() {
+            if i != flower_idx {
+                p.gone = true;
+            }
+        }
+        state.camera_x = (fx - (VIEW_WIDTH * 0.5 / CAMERA_ZOOM)).max(0.0);
+        state.camera_y = 0.0;
+
+        let loadout = vec![Some("upSlash".to_string()); 6];
+        let progress = progress_rs::defaults();
+        let records = records_rs::empty_store();
+        let render_once = |st: &core_rs::State, fonts: &mut GlyphCache| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, fonts);
+                let frame = SceneFrame {
+                    scene: SceneContent::Dungeon {
+                        state: st,
+                        paused: false,
+                        show_help: false,
+                        reward: None,
+                    },
+                    loadout: &loadout,
+                    progress: &progress,
+                    records: &records,
+                    region_selected: "sunderlandpoison",
+                    map_mode: MapMode::Radar,
+                    overlay: ModalOverlay {
+                        progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
+                        bag_tab: 0,
+                        mail_selected: 0,
+                        confirm_repair_all: false,
+                        shop_view: ShopView::default(),
+                        loadout_open: false,
+                        loadout_slot: 0,
+                        town_map_open: false,
+                        system_menu: SystemMenuState::default(),
+                        hint: None,
+                        hover_view: None,
+                        drag_payload: None,
+                        panel_offset: (0.0, 0.0),
+                    },
+                };
+                render_frame(&mut c, &sprites, &frame);
+            }
+            pix
+        };
+
+        // Screen-space bounding box of the isolated poisonFlower on the 800x600 Pixmap
+        let world_foot_y = core_rs::ARENA_GROUND_Y - fz * core_rs::DEPTH_SCALE;
+        let vscale = VIEW_TO_RENDER_SCALE as f64;
+        let screen_x = ((fx - state.camera_x) * CAMERA_ZOOM * vscale).round() as i32;
+        let screen_y_foot = ((core_rs::ARENA_GROUND_Y
+            + (world_foot_y - state.camera_y - core_rs::ARENA_GROUND_Y) * CAMERA_ZOOM)
+            * vscale)
+            .round() as i32;
+        let half_w = (22.0 * CAMERA_ZOOM * vscale).ceil() as i32;
+        let flower_h = (58.0 * CAMERA_ZOOM * vscale).ceil() as i32;
+        let x0 = (screen_x - half_w).clamp(0, RENDER_WIDTH as i32 - 1) as u32;
+        let x1 = (screen_x + half_w).clamp(0, RENDER_WIDTH as i32 - 1) as u32;
+        let y0 = (screen_y_foot - flower_h).clamp(0, RENDER_HEIGHT as i32 - 1) as u32;
+        let y1 = (screen_y_foot + 2).clamp(0, RENDER_HEIGHT as i32 - 1) as u32;
+
+        let count_red_purple = |pix: &Pixmap| -> usize {
+            let mut n = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let p = pix.pixel(px, py).expect("pixel");
+                    let r = p.red();
+                    let g = p.green();
+                    if r > 125 && r > g.saturating_add(35) {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+
+        let diff_box = |a: &Pixmap, b: &Pixmap| -> usize {
+            let mut n = 0usize;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    if a.pixel(px, py) != b.pixel(px, py) {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+
+        // 1. Flower visibly renders native red-purple blossom pixels when player is away
+        state.player.x = (fx - 260.0).max(60.0);
+        state.player.z = fz;
+        state.player.y = core_rs::ARENA_GROUND_Y;
+        let pix_flower_only = render_once(&state, &mut fonts);
+        state.props[flower_idx].gone = true;
+        let pix_no_flower = render_once(&state, &mut fonts);
+        state.props[flower_idx].gone = false;
+
+        let flower_diff = diff_box(&pix_flower_only, &pix_no_flower);
+        assert!(
+            flower_diff > 200,
+            "poisonFlower must visibly render in sunderlandpoison room, got {flower_diff} diff px"
+        );
+        let solo_red_purple = count_red_purple(&pix_flower_only);
+        assert!(
+            solo_red_purple >= 60,
+            "poisonFlower must render native red-purple cryplant petals, got only {solo_red_purple} red-purple px"
+        );
+
+        // 2. Depth-sorted leg occlusion:
+        //    - Player BEHIND flower (player.z > flower.z): flower draws IN FRONT of player legs -> blossom stays visible!
+        //    - Player IN FRONT of flower (player.z < flower.z): player draws IN FRONT of flower -> player covers blossom!
+        state.player.x = fx;
+        state.player.y = core_rs::ARENA_GROUND_Y;
+        state.player.facing = 1;
+        state.player.z = fz + 4.0;
+        let pix_behind = render_once(&state, &mut fonts);
+
+        state.player.z = (fz - 4.0).max(0.0);
+        let pix_front = render_once(&state, &mut fonts);
+
+        let behind_red_purple = count_red_purple(&pix_behind);
+        let front_red_purple = count_red_purple(&pix_front);
+        assert!(
+            behind_red_purple >= 60,
+            "when player stands behind poisonFlower (z={:.1} > {:.1}), flower must occlude player legs with >=60 red-purple px, got {behind_red_purple}",
+            fz + 4.0,
+            fz
+        );
+        assert!(
+            behind_red_purple > front_red_purple + 25,
+            "poisonFlower must occlude player when behind (behind={behind_red_purple}) and be occluded by player when in front (front={front_red_purple})"
+        );
+    }
 }
