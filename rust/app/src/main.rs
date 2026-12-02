@@ -347,6 +347,9 @@ impl AppState {
                 region_selected: &s.region_selected,
                 overlay: ModalOverlay {
                     progress_panel: s.progress_panel,
+                    character_info_open: s.character_info_open,
+                    character_info_tab: s.character_info_tab,
+                    character_info_offset: s.character_info_offset,
                     bag_tab: s.bag_tab,
                     mail_selected: s.mail_selected,
                     confirm_repair_all: s.confirm_repair_all,

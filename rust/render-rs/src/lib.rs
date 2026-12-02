@@ -12,22 +12,29 @@ pub mod world;
 
 pub use canvas::{Canvas, GlyphCache, Rgba, TextAlign};
 pub use hud::{
-    bag_entries_for_tab, clamp_panel_offset, draw_drag_ghost, draw_hint_bar, draw_loadout_panel,
-    draw_progress_panel, draw_progress_panel_full, draw_progress_panel_with_offset,
-    draw_progress_panel_with_state, draw_title_test_mode_toggle, hit_test_inventory_bag_slot_for,
-    hit_test_inventory_bag_slot_with_offset, hit_test_inventory_equip_slot_for,
-    hit_test_inventory_equip_slot_with_offset, hit_test_loadout_library, hit_test_loadout_panel,
+    bag_entries_for_tab, character_info_close_rect, character_info_equip_slot_rect,
+    character_info_panel_origin, character_info_tab_rect, clamp_character_info_offset,
+    clamp_inventory_offset_side_by_side, clamp_panel_offset, draw_character_info_panel_full,
+    draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
+    draw_progress_panel_full, draw_progress_panel_with_offset, draw_progress_panel_with_state,
+    draw_title_test_mode_toggle, hit_test_character_info_equip_slot, hit_test_character_info_panel,
+    hit_test_character_info_title_bar, hit_test_inventory_bag_slot_for,
+    hit_test_inventory_bag_slot_side_by_side, hit_test_inventory_bag_slot_with_offset,
+    hit_test_inventory_equip_slot_for, hit_test_inventory_equip_slot_side_by_side,
+    hit_test_inventory_equip_slot_with_offset, hit_test_inventory_panel_side_by_side,
+    hit_test_inventory_title_bar_side_by_side, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_panel_title_bar, hit_test_progress_panel,
     hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state,
     hit_test_title_test_mode, inventory_panel_origin, inventory_panel_origin_with_offset,
-    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box,
-    point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_with_offset,
-    point_in_inventory_equip_area_for, point_in_inventory_equip_area_with_offset,
+    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box, point_in_character_info_panel,
+    point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_side_by_side,
+    point_in_inventory_bag_grid_with_offset, point_in_inventory_equip_area_for,
+    point_in_inventory_equip_area_side_by_side, point_in_inventory_equip_area_with_offset,
     point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
     resolve_sell_bag_slot, shop_panel_origin, status_panel_origin_with_offset,
     system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
     ProgressPanelKind, RenderMeta, SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    DANJI_GREETING, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
+    CHARACTER_INFO_TAB_LABELS, DANJI_GREETING, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -170,6 +177,9 @@ pub fn render_loading(c: &mut Canvas<'_>, loaded: usize, total: usize) {
 /// Shared modal overlay & pointer state drawn on top of any active scene.
 pub struct ModalOverlay<'a> {
     pub progress_panel: ProgressPanelKind,
+    pub character_info_open: bool,
+    pub character_info_tab: usize,
+    pub character_info_offset: (f32, f32),
     pub bag_tab: usize,
     pub mail_selected: usize,
     pub confirm_repair_all: bool,
@@ -364,13 +374,31 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
         }
     }
 
-    if ov.progress_panel != ProgressPanelKind::None {
-        let player_level = match &frame.scene {
-            SceneContent::Town { state, .. } | SceneContent::Dungeon { state, .. } => {
-                state.player.level.max(1)
-            }
-            _ => 1,
-        };
+    let (player_level, player_name) = match &frame.scene {
+        SceneContent::Town { view, state } => (state.player.level.max(1), view.player_name),
+        SceneContent::Dungeon { state, .. } => (
+            state.player.level.max(1),
+            state.player.name.as_deref().unwrap_or("鬼剑士"),
+        ),
+        _ => (1, "鬼剑士"),
+    };
+    let char_info_visible = ov.character_info_open || ov.progress_panel == ProgressPanelKind::Equip;
+    let side_by_side_bag = ov.character_info_open && ov.progress_panel == ProgressPanelKind::Bag;
+
+    if ov.progress_panel == ProgressPanelKind::Bag && side_by_side_bag {
+        hud::draw_inventory_panel(
+            c,
+            sprites,
+            frame.progress,
+            ov.bag_tab,
+            ov.hover_view,
+            true,
+            ov.panel_offset,
+            player_level,
+        );
+    } else if ov.progress_panel != ProgressPanelKind::None
+        && ov.progress_panel != ProgressPanelKind::Equip
+    {
         hud::draw_progress_panel_with_level(
             c,
             sprites,
@@ -383,6 +411,24 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             ov.panel_offset,
             ov.hover_view,
             player_level,
+        );
+    }
+    if char_info_visible {
+        let char_off = if side_by_side_bag || ov.character_info_offset != (0.0, 0.0) {
+            ov.character_info_offset
+        } else {
+            ov.panel_offset
+        };
+        hud::draw_character_info_panel_full(
+            c,
+            sprites,
+            frame.progress,
+            ov.character_info_tab,
+            player_level,
+            player_name,
+            ov.hover_view,
+            side_by_side_bag,
+            char_off,
         );
     }
     if ov.loadout_open {
@@ -998,15 +1044,15 @@ mod tests {
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
             None
         );
-        let (st_ox, st_oy) = status_panel_origin_with_offset((0.0, 0.0));
+        let (cx, cy, cw, ch) = character_info_close_rect(false, (0.0, 0.0));
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Equip,
                 &progress,
-                st_ox + 240.0,
-                st_oy + 360.0
+                cx + cw * 0.5,
+                cy + ch * 0.5
             ),
-            Some(PanelAction::Close)
+            Some(PanelAction::CloseCharacterInfo)
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)
@@ -1760,6 +1806,9 @@ mod tests {
                 region_selected: "mirkwood",
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::Bag,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
@@ -1934,6 +1983,9 @@ mod tests {
             map_mode: MapMode::Radar,
             overlay: ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
+                character_info_open: false,
+                character_info_tab: 0,
+                character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,
@@ -2013,6 +2065,9 @@ mod tests {
                 map_mode: MapMode::Radar,
                 overlay: ModalOverlay {
                     progress_panel: ProgressPanelKind::None,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
@@ -2200,6 +2255,9 @@ mod tests {
                 map_mode: MapMode::Radar,
                 overlay: ModalOverlay {
                     progress_panel: panel,
+                    character_info_open: false,
+                    character_info_tab: 0,
+                    character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
                     confirm_repair_all: false,
@@ -2402,6 +2460,9 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
@@ -2461,6 +2522,9 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
@@ -2599,6 +2663,9 @@ mod tests {
                     map_mode: MapMode::Radar,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
@@ -2759,6 +2826,9 @@ mod tests {
                     map_mode: MapMode::Window,
                     overlay: ModalOverlay {
                         progress_panel: ProgressPanelKind::None,
+                        character_info_open: false,
+                        character_info_tab: 0,
+                        character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
                         confirm_repair_all: false,
@@ -2793,6 +2863,112 @@ mod tests {
             let _ = pix_r6.save_png(dir.join("preview_R6_boss.png"));
             let _ = pix_r9.save_png(dir.join("preview_R9_offroute_north.png"));
         }
+    }
+
+    #[test]
+    fn test_character_info_panel_four_tabs_slots_tooltip_and_side_by_side() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let sprites = SpriteStore::load_from_root(&root);
+        assert!(
+            sprites.get("profileWindow").is_some(),
+            "native profile-window.png atlas must load"
+        );
+        let progress = progress_rs::defaults();
+        let mut fonts = GlyphCache::new(None);
+
+        // 1. All 10 equipment slots exist, are non-overlapping, and hit-test only on tab 0
+        let mut rects = Vec::new();
+        for idx in 0..progress_rs::EQUIP_SLOTS.len() {
+            let (rx, ry, rw, rh) =
+                character_info_equip_slot_rect(idx, false, (0.0, 0.0)).expect("slot rect");
+            assert!(rw >= 24.0 && rh >= 24.0);
+            for &(ox, oy, ow, oh) in &rects {
+                let overlap = rx < ox + ow && rx + rw > ox && ry < oy + oh && ry + rh > oy;
+                assert!(!overlap, "equip slot {idx} must not overlap another slot");
+            }
+            rects.push((rx, ry, rw, rh));
+            assert_eq!(
+                hit_test_character_info_equip_slot(0, false, (0.0, 0.0), rx + 10.0, ry + 10.0),
+                Some(idx)
+            );
+            assert_eq!(
+                hit_test_character_info_equip_slot(1, false, (0.0, 0.0), rx + 10.0, ry + 10.0),
+                None
+            );
+        }
+
+        // 2. All 4 tabs hit-test cleanly and render distinct interiors
+        let mut tab_buffers = Vec::new();
+        for tab in 0..4 {
+            let (tx, ty, tw, th) =
+                character_info_tab_rect(tab, false, (0.0, 0.0)).expect("tab rect");
+            assert_eq!(
+                hit_test_character_info_panel(0, false, (0.0, 0.0), tx + tw * 0.5, ty + th * 0.5),
+                Some(PanelAction::SelectCharacterInfoTab(tab))
+            );
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            {
+                let mut c = Canvas::new(&mut pix, &mut fonts);
+                draw_character_info_panel_full(
+                    &mut c,
+                    &sprites,
+                    &progress,
+                    tab,
+                    11,
+                    "AduluA",
+                    None,
+                    false,
+                    (0.0, 0.0),
+                );
+            }
+            tab_buffers.push(pix.data().to_vec());
+        }
+        for i in 0..4 {
+            for j in (i + 1)..4 {
+                assert_ne!(
+                    tab_buffers[i], tab_buffers[j],
+                    "tab {i} and tab {j} must render distinct content"
+                );
+            }
+        }
+
+        // 3. Hovering equipped weapon slot renders a floating tooltip outside the panel
+        let (wx, wy, ww, wh) =
+            character_info_equip_slot_rect(0, false, (0.0, 0.0)).expect("weapon slot");
+        let mut pix_hover = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut c = Canvas::new(&mut pix_hover, &mut fonts);
+            draw_character_info_panel_full(
+                &mut c,
+                &sprites,
+                &progress,
+                0,
+                11,
+                "AduluA",
+                Some((wx + ww * 0.5, wy + wh * 0.5)),
+                false,
+                (0.0, 0.0),
+            );
+        }
+        assert_ne!(
+            tab_buffers[0],
+            pix_hover.data(),
+            "hovering equipped weapon slot must draw highlight and item tooltip"
+        );
+
+        // 4. Side-by-side origin places 个人信息(M) to the left of 装备栏(I) without overlap
+        let (cox, _) = character_info_panel_origin(true, (0.0, 0.0));
+        let (iox, _) = inventory_panel_origin_with_offset(true, (0.0, 0.0));
+        assert!(
+            cox + STATUS_WIN_W <= iox,
+            "side-by-side 个人信息(M) right edge ({}) must not overlap 装备栏(I) left edge ({iox})",
+            cox + STATUS_WIN_W
+        );
     }
 
     #[test]
