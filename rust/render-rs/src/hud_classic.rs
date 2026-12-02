@@ -42,7 +42,7 @@ pub const CONSUMABLE_SLOT_RECTS: [[f32; 4]; 6] = [
 ];
 
 /// Native 800x600 `[x, y, w, h]` interiors of the 12 right skill quickbar slots:
-/// lower row `0..6` (`A..H`) inside the classic bar, upper row `6..12` (`Q..Y`) floating above.
+/// lower row `0..6` (`A..H`) inside the classic bar, upper row `6..12` (`Q..Y`) flush directly above.
 pub const SKILL_SLOT_RECTS: [[f32; 4]; 12] = [
     // Lower row: A, S, D, F, G, H
     [476.0, 557.0, 36.0, 34.0],
@@ -51,20 +51,20 @@ pub const SKILL_SLOT_RECTS: [[f32; 4]; 12] = [
     [592.0, 557.0, 36.0, 34.0],
     [631.0, 557.0, 35.0, 34.0],
     [669.0, 557.0, 36.0, 34.0],
-    // Upper row: Q, W, E, R, T, Y
-    [476.0, 476.0, 36.0, 34.0],
-    [515.0, 476.0, 35.0, 34.0],
-    [553.0, 476.0, 36.0, 34.0],
-    [592.0, 476.0, 36.0, 34.0],
-    [631.0, 476.0, 35.0, 34.0],
-    [669.0, 476.0, 36.0, 34.0],
+    // Upper row: Q, W, E, R, T, Y (flush directly above A..H, 3px bezel gap)
+    [476.0, 520.0, 36.0, 34.0],
+    [515.0, 520.0, 35.0, 34.0],
+    [553.0, 520.0, 36.0, 34.0],
+    [592.0, 520.0, 36.0, 34.0],
+    [631.0, 520.0, 35.0, 34.0],
+    [669.0, 520.0, 36.0, 34.0],
 ];
 
-/// Native 800x600 `[x, y, w, h]` of the 3 right-side active buff slots above the skill quickbar.
+/// Native 800x600 `[x, y, w, h]` of the 3 right-side active buff slots cleanly above `Q..Y`.
 pub const BUFF_SLOT_RECTS: [[f32; 4]; 3] = [
-    [565.0, 533.0, 18.0, 18.0],
-    [614.0, 533.0, 18.0, 18.0],
-    [663.0, 533.0, 18.0, 18.0],
+    [565.0, 496.0, 18.0, 18.0],
+    [614.0, 496.0, 18.0, 18.0],
+    [663.0, 496.0, 18.0, 18.0],
 ];
 
 /// Clickable icons on the classic 60/70 bottom HUD (`assets/hud-classic.png`).
@@ -79,16 +79,22 @@ pub enum HudBottomButton {
     Mail,
 }
 
+/// Native 800x600 `[x, y, w, h]` hit rect for the relocated center-cluster Quest button.
+pub const QUEST_BUTTON_RECT: [f32; 4] = [334.0, 510.0, 24.0, 24.0];
+/// Native 800x600 `[x, y, w, h]` hit rect for the relocated center-cluster Mail button.
+pub const MAIL_BUTTON_RECT: [f32; 4] = [442.0, 510.0, 24.0, 24.0];
+
 /// Native 800x600 `[x, y, w, h]` hit rects for the 7 bottom HUD function buttons.
-/// Measured directly against `assets/hud-classic.png` (800x100 rendered at `y = 500..600`).
+/// All 7 icons live cleanly inside the central hub cluster (`x = 334..466`) so the
+/// right-side quickbar forms an uninterrupted flush 2x6 (`Q..Y` over `A..H`) grid.
 const HUD_BOTTOM_BUTTON_RECTS: [(HudBottomButton, [f32; 4]); 7] = [
     (HudBottomButton::Skill, [356.0, 541.0, 28.0, 28.0]),
     (HudBottomButton::CashShop, [386.0, 530.0, 28.0, 28.0]),
     (HudBottomButton::Bag, [416.0, 541.0, 28.0, 28.0]),
     (HudBottomButton::CharacterInfo, [344.0, 571.0, 28.0, 28.0]),
     (HudBottomButton::SystemMenu, [428.0, 571.0, 28.0, 28.0]),
-    (HudBottomButton::Quest, [500.0, 532.0, 195.0, 20.0]),
-    (HudBottomButton::Mail, [678.0, 512.0, 36.0, 18.0]),
+    (HudBottomButton::Quest, QUEST_BUTTON_RECT),
+    (HudBottomButton::Mail, MAIL_BUTTON_RECT),
 ];
 
 // Sprite sheet source rects inside `assets/hud-classic.png` (800x200)
@@ -96,6 +102,9 @@ const SRC_BASE: [u32; 4] = [0, 0, 800, 100];
 const SRC_HP_LIQUID: [u32; 4] = [0, 100, 48, 83];
 const SRC_MP_LIQUID: [u32; 4] = [50, 100, 48, 83];
 const SRC_XP_FILL: [u32; 4] = [100, 100, 183, 10];
+const SRC_EX_SKILL_SLOT: [u32; 4] = [100, 120, 28, 28];
+const SRC_QUEST_ICON: [u32; 4] = [132, 120, 20, 19];
+const SRC_MAIL_ICON: [u32; 4] = [156, 120, 20, 19];
 
 /// Daily max fatigue points (classic DNF 60/70 cap).
 const MAX_FATIGUE: u32 = 156;
@@ -356,16 +365,50 @@ pub fn draw_classic_bottom_hud(
         Some(Rgba::new(0, 12, 26, 220)),
     );
 
-    // 6. Consumable quickbar (6 slots: 1..6) with live stack counts & radial cooldown sweep
+    // 6. Relocated center-cluster Quest & Mail native `.NPK` buttons
+    draw_center_cluster_button(c, sheet, QUEST_BUTTON_RECT, SRC_QUEST_ICON);
+    draw_center_cluster_button(c, sheet, MAIL_BUTTON_RECT, SRC_MAIL_ICON);
+
+    // 7. Consumable quickbar (6 slots: 1..6) with live stack counts & radial cooldown sweep
     draw_consumable_quickbar(c, state, sprites, meta);
 
-    // 7. Skill quickbar (6 slots: A S D F G H) with greyed cooldown/OOM & Lv.X rank badges
+    // 8. Skill quickbar (12 slots: A..H lower + Q..Y flush upper) with greyed cooldown/OOM & Lv.X rank badges
     draw_skill_quickbar(c, state, sprites, meta);
 
-    // 8. Right-side active buff bar (player.buff_icon_id / buff_icon_timer & active player.buffs)
+    // 9. Right-side active buff bar cleanly above Q..Y
     draw_active_buff_bar(c, state, sprites);
 
     true
+}
+
+/// Draw a relocated center-cluster medallion button (Quest / Mail) using its native `.NPK` icon.
+fn draw_center_cluster_button(
+    c: &mut Canvas<'_>,
+    sheet: &tiny_skia::Pixmap,
+    rect: [f32; 4],
+    icon_src: [u32; 4],
+) {
+    let cx = native_x(rect[0] + rect[2] * 0.5);
+    let cy = native_y(rect[1] + rect[3] * 0.5);
+    let r = native_size(rect[2] * 0.5);
+    c.fill_ellipse(cx, cy, r, r, Rgba::new(22, 26, 36, 232));
+    c.stroke_ellipse(cx, cy, r, r, Rgba::new(178, 154, 104, 240), 1.4);
+    let iw = icon_src[2] as f32 * 0.85;
+    let ih = icon_src[3] as f32 * 0.85;
+    c.draw_image(
+        sheet,
+        icon_src[0],
+        icon_src[1],
+        icon_src[2],
+        icon_src[3],
+        native_x(rect[0] + (rect[2] - iw) * 0.5),
+        native_y(rect[1] + (rect[3] - ih) * 0.5),
+        native_size(iw),
+        native_size(ih),
+        false,
+        1.0,
+        0.0,
+    );
 }
 
 /// Hit-test a logical 720x540 view coordinate `(ax, ay)` against the 6 consumable slots (`0..6`).
@@ -522,22 +565,31 @@ fn draw_skill_quickbar(
         let is_upper = idx >= loadout_rs::SLOT_ROW_SIZE;
 
         if is_upper {
-            // Classic floating upper-row socket (Q..Y): translucent dark fill + metallic bevel frame
-            c.fill_rect(
-                native_x(slot[0]),
-                native_y(slot[1]),
-                native_size(slot[2]),
-                native_size(slot[3]),
-                Rgba::new(10, 14, 22, 175),
-            );
-            c.stroke_rect(
-                native_x(slot[0]),
-                native_y(slot[1]),
-                native_size(slot[2]),
-                native_size(slot[3]),
-                Rgba::new(132, 128, 114, 215),
-                1.0,
-            );
+            // Native `.NPK` upper-row quickslot socket (`exskillquickslot.img`) flush above A..H
+            if let Some(hud_sheet) = sprites.get("hudClassic") {
+                c.draw_image(
+                    hud_sheet,
+                    SRC_EX_SKILL_SLOT[0],
+                    SRC_EX_SKILL_SLOT[1],
+                    SRC_EX_SKILL_SLOT[2],
+                    SRC_EX_SKILL_SLOT[3],
+                    native_x(slot[0]),
+                    native_y(slot[1]),
+                    native_size(slot[2]),
+                    native_size(slot[3]),
+                    false,
+                    1.0,
+                    0.0,
+                );
+            } else {
+                c.fill_rect(
+                    native_x(slot[0]),
+                    native_y(slot[1]),
+                    native_size(slot[2]),
+                    native_size(slot[3]),
+                    Rgba::new(10, 14, 22, 175),
+                );
+            }
         }
 
         if let Some(Some(skill_id)) = meta.loadout.get(idx) {

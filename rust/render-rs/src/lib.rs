@@ -1917,9 +1917,16 @@ mod tests {
         let pix_base = render_buf(&base_state, &mut fonts);
         let pix_buff = render_buf(&buffed_state, &mut fonts);
 
-        // Compare right-side buff slot region (x=558..590, y=531..552).
+        // Compare right-side buff slot region cleanly above the upper Q..Y skill row.
+        let buff0 = hud_classic::BUFF_SLOT_RECTS[0];
+        let q_top = hud_classic::SKILL_SLOT_RECTS[6][1];
+        assert!(
+            buff0[1] + buff0[3] <= q_top - 2.0,
+            "active buff slot must sit cleanly above upper Q..Y row (buff bottom={}, Q..Y top={q_top})",
+            buff0[1] + buff0[3]
+        );
         let mut diff_pixels = 0usize;
-        for y in 531..552 {
+        for y in 494..516 {
             for x in 558..590 {
                 let i = ((y * RENDER_WIDTH + x) * 4) as usize;
                 if pix_base.data()[i..i + 3] != pix_buff.data()[i..i + 3] {
@@ -2341,24 +2348,28 @@ mod tests {
             Some(HudBottomButton::SystemMenu)
         );
 
-        // Right-side Quest bar: BOTH "任务" button AND the orange quest-tracker icon next to it
-        let (qx, qy) = to_view(528.0, 542.0);
+        // Relocated Quest & Mail buttons tucked cleanly into the center hub cluster shoulders
+        let (qx, qy) = to_view(346.0, 522.0);
         assert_eq!(
             hit_test_hud_bottom_button(qx, qy),
             Some(HudBottomButton::Quest)
         );
-        let (ox, oy) = to_view(624.0, 542.0);
-        assert_eq!(
-            hit_test_hud_bottom_button(ox, oy),
-            Some(HudBottomButton::Quest)
-        );
-
-        // Right-side Mail envelope above the quest bar
-        let (mx, my) = to_view(696.0, 521.0);
+        let (mx, my) = to_view(454.0, 522.0);
         assert_eq!(
             hit_test_hud_bottom_button(mx, my),
             Some(HudBottomButton::Mail)
         );
+
+        // Former right-side Quest/Mail band above A..H is now occupied by Q..Y skill slots
+        // and must NOT trigger Quest or Mail bottom buttons.
+        for &(nx, ny) in &[(528.0, 542.0), (624.0, 542.0), (696.0, 521.0)] {
+            let (vx, vy) = to_view(nx, ny);
+            assert_eq!(
+                hit_test_hud_bottom_button(vx, vy),
+                None,
+                "old right-side Quest/Mail point ({nx}, {ny}) must not hit bottom buttons"
+            );
+        }
 
         // Non-button areas (fatigue counter, skill slot A, consumable slot 1, arena center) return None
         for &(nx, ny) in &[
@@ -3254,11 +3265,37 @@ mod tests {
             );
         }
         for col in 0..6 {
-            assert!(
-                hud_classic::SKILL_SLOT_RECTS[col + 6][1] < hud_classic::SKILL_SLOT_RECTS[col][1],
-                "Upper row slot {} must sit above lower row slot {}",
+            let lower = hud_classic::SKILL_SLOT_RECTS[col];
+            let upper = hud_classic::SKILL_SLOT_RECTS[col + 6];
+            assert_eq!(
+                upper[0],
+                lower[0],
+                "Upper row slot {} must share exact X column with lower slot {}",
                 col + 6,
                 col
+            );
+            assert_eq!(
+                upper[2],
+                lower[2],
+                "Upper row slot {} must share exact width with lower slot {}",
+                col + 6,
+                col
+            );
+            let gap = lower[1] - (upper[1] + upper[3]);
+            assert!(
+                (1.0..=5.0).contains(&gap),
+                "Upper row slot {} must sit flush directly above lower slot {} (gap={gap}px, expected 1..=5px)",
+                col + 6,
+                col
+            );
+        }
+        // Active buff slots must sit cleanly above upper row Q..Y with no overlap
+        let upper_top = hud_classic::SKILL_SLOT_RECTS[6][1];
+        for (idx, b) in hud_classic::BUFF_SLOT_RECTS.iter().enumerate() {
+            assert!(
+                b[1] + b[3] <= upper_top - 2.0,
+                "Buff slot {idx} bottom ({}) must stay cleanly above Q..Y top ({upper_top})",
+                b[1] + b[3]
             );
         }
 
@@ -3359,6 +3396,39 @@ mod tests {
             q_non_zero > 200,
             "empty upper row slot Q must still render its translucent slot frame + key badge"
         );
+
+        // Verify no stray old Mail tab protrudes above Y slot (x=678..714, y=508..516)
+        let mut stray_mail_px = 0usize;
+        for py in 508u32..516 {
+            for px in 678u32..714 {
+                if pix_ready.pixel(px, py).expect("px").alpha() > 32 {
+                    stray_mail_px += 1;
+                }
+            }
+        }
+        assert_eq!(
+            stray_mail_px, 0,
+            "old Mail tab above Y slot must be removed so Q..Y sits cleanly (found {stray_mail_px} opaque px)"
+        );
+
+        // Verify relocated center-cluster Quest & Mail buttons render visible pixels
+        for (label, rx, ry, rw, rh) in [
+            ("Quest", 334u32, 510u32, 24u32, 24u32),
+            ("Mail", 442u32, 510u32, 24u32, 24u32),
+        ] {
+            let mut btn_px = 0usize;
+            for py in ry..(ry + rh) {
+                for px in rx..(rx + rw) {
+                    if pix_ready.pixel(px, py).expect("px").alpha() > 128 {
+                        btn_px += 1;
+                    }
+                }
+            }
+            assert!(
+                btn_px > 180,
+                "center-cluster {label} button must render a visible native icon (got {btn_px} opaque px)"
+            );
+        }
     }
 
     #[test]

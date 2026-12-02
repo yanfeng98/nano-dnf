@@ -4429,11 +4429,10 @@ mod tests {
         };
         let bag_pt = pt(430.0, 555.0);
         let skill_pt = pt(370.0, 555.0);
-        let quest_text_pt = pt(528.0, 542.0);
-        let quest_orange_pt = pt(624.0, 542.0);
+        let quest_pt = pt(346.0, 522.0);
         let char_info_pt = pt(358.0, 585.0);
         let cash_shop_pt = pt(400.0, 544.0);
-        let mail_pt = pt(696.0, 521.0);
+        let mail_pt = pt(454.0, 522.0);
         let sys_menu_pt = pt(442.0, 585.0);
 
         // --- Town mode ---
@@ -4452,16 +4451,16 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(!s.loadout_open);
 
-        // Quest toggle via "任务" text + Esc close
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        // Quest toggle via center-cluster Quest button + Esc close
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        // Quest toggle via orange quest-tracker icon
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        // Quest toggle off by clicking the same Quest button again
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
         // CharacterInfo toggle
@@ -4476,17 +4475,17 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(s.loadout_open);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert!(!s.loadout_open);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
         // Clicking any panel button while town_map_open is true closes town_map_open
         for (btn, expected_panel, expected_loadout) in [
             (bag_pt, ProgressPanelKind::Bag, false),
             (skill_pt, ProgressPanelKind::None, true),
-            (quest_orange_pt, ProgressPanelKind::Quest, false),
+            (quest_pt, ProgressPanelKind::Quest, false),
             (char_info_pt, ProgressPanelKind::Equip, false),
         ] {
             s.progress_panel = ProgressPanelKind::None;
@@ -4542,7 +4541,7 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(!s.loadout_open);
 
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
@@ -4687,7 +4686,7 @@ mod tests {
     #[test]
     fn test_singleplayer_mail_hud_button_seria_mailbox_claim_delete_and_dungeon_notice() {
         let to_view = |nx: f32, ny: f32| -> (f32, f32) { (VIEW_LEFT as f32 + nx * 0.9, ny * 0.9) };
-        let mail_btn = to_view(696.0, 521.0);
+        let mail_btn = to_view(454.0, 522.0);
         let mut s = GameSession::default_headless();
         s.mode = ScreenMode::Town;
         s.town = TownMotion::enter_seria_room();
