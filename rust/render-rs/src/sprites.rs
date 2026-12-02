@@ -68,7 +68,7 @@ pub const ASSET_ENTRIES: [(&str, &str); 42] = [
     ("bossdeath", "assets/bossdeath.png"),
 ];
 
-pub const UI_ASSET_ENTRIES: [(&str, &str); 18] = [
+pub const UI_ASSET_ENTRIES: [(&str, &str); 19] = [
     ("ui", "assets/ui.png"),
     ("hud", "assets/hud.png"),
     ("hudClassic", "assets/hud-classic.png"),
@@ -80,6 +80,7 @@ pub const UI_ASSET_ENTRIES: [(&str, &str); 18] = [
     ("seriaroom", "assets/seriaroom.png"),
     ("npc", "assets/npc.png"),
     ("gui", "assets/gui.png"),
+    ("shopUi", "assets/shop-ui.png"),
     ("treeReference", "assets/tree-reference.png"),
     ("treeFruitReference", "assets/tree-fruit-reference.png"),
     ("goblinBunker", "assets/goblin-bunker.png"),
