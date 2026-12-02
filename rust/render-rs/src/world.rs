@@ -5221,6 +5221,7 @@ enum NpcAtlas {
     Npc,
     SeriaRoom,
     SunderlandNpcs,
+    HendonMyreNpcs,
 }
 
 struct NpcVisual {
@@ -5298,6 +5299,100 @@ const SHARAN_FRAMES: [[u32; 4]; 4] = [
 
 const POSTBOX_FRAMES: [[u32; 4]; 1] = [SR_POSTBOX];
 
+// Classic Hendon Myre & West Coast NPCs in `assets/hendonmyre-npcs.png`
+// (baked from `ImagePacks2_70/sprite_map_npc.NPK` by `assets/import_dnf_hendonmyre_npcs.py`).
+const SHYLOCK_FRAMES: [[u32; 4]; 6] = [
+    [0, 0, 52, 80],
+    [52, 0, 52, 80],
+    [104, 0, 52, 80],
+    [156, 0, 52, 80],
+    [208, 0, 52, 80],
+    [260, 0, 52, 80],
+];
+const BIRKEN_FRAMES: [[u32; 4]; 4] = [
+    [312, 0, 59, 149],
+    [371, 0, 59, 149],
+    [430, 0, 59, 149],
+    [489, 0, 59, 149],
+];
+const SHUSIA_FRAMES: [[u32; 4]; 6] = [
+    [548, 0, 48, 135],
+    [596, 0, 48, 135],
+    [644, 0, 48, 135],
+    [692, 0, 48, 135],
+    [740, 0, 48, 135],
+    [788, 0, 48, 135],
+];
+const NORTON_FRAMES: [[u32; 4]; 4] = [
+    [836, 0, 44, 96],
+    [880, 0, 44, 96],
+    [924, 0, 44, 96],
+    [968, 0, 44, 96],
+];
+const KIRI_FRAMES: [[u32; 4]; 4] = [
+    [0, 149, 43, 141],
+    [43, 149, 43, 141],
+    [86, 149, 43, 141],
+    [129, 149, 43, 141],
+];
+const GRANDIS_FRAMES: [[u32; 4]; 4] = [
+    [172, 149, 84, 117],
+    [256, 149, 84, 117],
+    [340, 149, 84, 117],
+    [424, 149, 84, 117],
+];
+const ALBERT_FRAMES: [[u32; 4]; 4] = [
+    [508, 149, 38, 117],
+    [546, 149, 38, 117],
+    [584, 149, 38, 117],
+    [622, 149, 38, 117],
+];
+const LORIAN_FRAMES: [[u32; 4]; 6] = [
+    [660, 149, 77, 106],
+    [737, 149, 77, 106],
+    [814, 149, 77, 106],
+    [891, 149, 77, 106],
+    [0, 290, 77, 106],
+    [77, 290, 77, 106],
+];
+const KAGON_FRAMES: [[u32; 4]; 4] = [
+    [154, 290, 65, 133],
+    [219, 290, 65, 133],
+    [284, 290, 65, 133],
+    [349, 290, 65, 133],
+];
+const ROGER_FRAMES: [[u32; 4]; 4] = [
+    [414, 290, 51, 158],
+    [465, 290, 51, 158],
+    [516, 290, 51, 158],
+    [567, 290, 51, 158],
+];
+const DAPHNE_FRAMES: [[u32; 4]; 4] = [
+    [618, 290, 31, 114],
+    [649, 290, 31, 114],
+    [680, 290, 31, 114],
+    [711, 290, 31, 114],
+];
+const WATERPOT_FRAMES: [[u32; 4]; 4] = [
+    [742, 290, 41, 121],
+    [783, 290, 41, 121],
+    [824, 290, 41, 121],
+    [865, 290, 41, 121],
+];
+const IRIS_FRAMES: [[u32; 4]; 5] = [
+    [906, 290, 75, 115],
+    [0, 448, 75, 115],
+    [75, 448, 75, 115],
+    [150, 448, 75, 115],
+    [225, 448, 75, 115],
+];
+const WOODPOT_FRAMES: [[u32; 4]; 4] = [
+    [300, 448, 41, 122],
+    [341, 448, 41, 122],
+    [382, 448, 41, 122],
+    [423, 448, 41, 122],
+];
+
 fn npc_visual(id: &str) -> NpcVisual {
     match id {
         "storage" => NpcVisual {
@@ -5358,6 +5453,90 @@ fn npc_visual(id: &str) -> NpcVisual {
             atlas: NpcAtlas::SunderlandNpcs,
             frames: &SHARAN_FRAMES,
             scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        "shylock" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &SHYLOCK_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "birken" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &BIRKEN_FRAMES,
+            scale: 0.88,
+            overhead_paw_icon: false,
+        },
+        "shusia" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &SHUSIA_FRAMES,
+            scale: 0.92,
+            overhead_paw_icon: false,
+        },
+        "norton" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &NORTON_FRAMES,
+            scale: 1.04,
+            overhead_paw_icon: false,
+        },
+        "kiri" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &KIRI_FRAMES,
+            scale: 0.90,
+            overhead_paw_icon: false,
+        },
+        "grandis" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &GRANDIS_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "albert" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ALBERT_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "lorian" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &LORIAN_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "kagon" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &KAGON_FRAMES,
+            scale: 0.94,
+            overhead_paw_icon: false,
+        },
+        "roger" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ROGER_FRAMES,
+            scale: 0.84,
+            overhead_paw_icon: false,
+        },
+        "daphne" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &DAPHNE_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "waterpot" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &WATERPOT_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "iris" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &IRIS_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "woodpot" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &WOODPOT_FRAMES,
+            scale: 1.05,
             overhead_paw_icon: false,
         },
         _ => NpcVisual {
@@ -5860,6 +6039,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
     let npc_sheet = sprites.get("npc");
     let seria_sheet = sprites.get("seriaroom");
     let sunderland_npc_sheet = sprites.get("sunderlandNpcs");
+    let hendonmyre_npc_sheet = sprites.get("hendonmyreNpcs");
     let mut near_hint: Option<String> = None;
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
@@ -5868,16 +6048,17 @@ pub fn draw_town_view_with_weapon_and_dwell(
             let sx = npc.x as f32 - cam;
             let bottom = ground_y - npc.z as f32;
             if (npc.x - view.player_x).abs() < 72.0 && (npc.z - view.player_z).abs() < 52.0 {
-                let action = match npc.id {
-                    "gsd" => "配置技能",
-                    "seria" | "oran" | "fengzhen" => "查看任务",
-                    "sharan" => "查看/交付主线任务",
-                    "firepot" => "打开商店/罐子/修理",
-                    "kanna" => "打开商店",
-                    "sinda" => "打开背包/分解",
-                    "storage" => "打开仓库/背包",
-                    "mailbox" => "查看邮件",
-                    _ => "交互",
+                let action = match npc.action {
+                    TownNpcAction::Loadout => "配置技能",
+                    TownNpcAction::Quest if npc.id == "sharan" => "查看/交付主线任务",
+                    TownNpcAction::Quest => "查看任务",
+                    TownNpcAction::DanjiMenu => "打开商店/罐子/修理",
+                    TownNpcAction::Shop => "打开商店",
+                    TownNpcAction::Bag if npc.id == "storage" => "打开仓库/背包",
+                    TownNpcAction::Bag => "打开背包/分解",
+                    TownNpcAction::Mail => "查看邮件",
+                    TownNpcAction::Dialogue(_) => "对话",
+                    TownNpcAction::Region => "进入地下城",
                 };
                 near_hint = Some(format!("按 [Space/Enter] 与 {} {action}", npc.label));
             }
@@ -5889,12 +6070,14 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 NpcAtlas::Npc => npc_sheet,
                 NpcAtlas::SeriaRoom => seria_sheet,
                 NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
+                NpcAtlas::HendonMyreNpcs => hendonmyre_npc_sheet.or(npc_sheet),
             };
             if let Some(nsh) = sheet_opt {
                 let fidx = ((view.time * 6.0) as usize) % vis.frames.len();
                 let [fx, fy, fw, fh] = vis.frames[fidx];
                 let dw = fw as f32 * vis.scale;
                 let dh = fh as f32 * vis.scale;
+                let flip = vis.atlas == NpcAtlas::HendonMyreNpcs && npc.facing > 0;
                 c.draw_image(
                     nsh,
                     fx,
@@ -5905,7 +6088,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
                     bottom - dh,
                     dw,
                     dh,
-                    false,
+                    flip,
                     1.0,
                     0.0,
                 );

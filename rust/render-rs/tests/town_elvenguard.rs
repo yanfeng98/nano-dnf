@@ -943,3 +943,106 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
         "crossing Plaza -> WestCoast must move rendered blue marker to WestCoast road: plaza=({x1:.1},{y1:.1}), westcoast=({x2:.1},{y2:.1})"
     );
 }
+
+#[test]
+fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sprites = SpriteStore::load_from_root(&root);
+    assert!(
+        sprites.get("hendonmyreNpcs").is_some(),
+        "assets/hendonmyre-npcs.png must be loaded into SpriteStore as 'hendonmyreNpcs'"
+    );
+
+    // Hit-test added NPCs across all 4 outdoor zones (in arena view coords)
+    let cases = [
+        (TownZone::Alley, 0.0, 138.0, "shylock"),
+        (TownZone::Plaza, 650.0, 1055.0, "kiri"),
+        (TownZone::WestCoast, 350.0, 665.0, "lorian"),
+        (TownZone::WestCoastNorth, 600.0, 1045.0, "iris"),
+    ];
+    for (zone, cam, npc_x, expected_id) in cases {
+        let ax = core_rs::constants::VIEW_LEFT as f32 + (npc_x as f32 - cam as f32);
+        let ay = 425.0 - 74.0 - 45.0; // mid-torso of NPC standing at z=74
+        assert_eq!(
+            render_rs::hit_test_town_npc(zone, cam, ax, ay),
+            Some(TownNpcAction::Dialogue(expected_id)),
+            "clicking {expected_id} in {zone:?} must return Dialogue(\"{expected_id}\")"
+        );
+    }
+
+    // Offscreen render of Plaza with Kiri + Norton visible and WestCoast with Lorian + Kagon
+    let mut glyphs = GlyphCache::new(None);
+    let mut pm_plaza = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_plaza, &mut glyphs);
+        let view = TownView {
+            zone: TownZone::Plaza,
+            player_x: 1055.0,
+            player_z: 20.0,
+            facing: 1,
+            camera_x: 695.0,
+            time: 0.5,
+            moving: false,
+            walk: 0.0,
+            player_level: 5,
+            player_name: "测试",
+            zone_fade_alpha: 0.0,
+            title_alpha: 0.0,
+        };
+        draw_town_view(&mut c, &view, &sprites);
+    }
+    let mut pm_wc = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_wc, &mut glyphs);
+        let view = TownView {
+            zone: TownZone::WestCoast,
+            player_x: 665.0,
+            player_z: 20.0,
+            facing: 1,
+            camera_x: 305.0,
+            time: 0.5,
+            moving: false,
+            walk: 0.0,
+            player_level: 5,
+            player_name: "测试",
+            zone_fade_alpha: 0.0,
+            title_alpha: 0.0,
+        };
+        draw_town_view(&mut c, &view, &sprites);
+    }
+
+    // Flavor dialogue panel renders and its close button resolves to PanelAction::Close
+    let progress = progress_rs::defaults();
+    let panel = ProgressPanelKind::NpcDialogue("kiri");
+    let mut pm_dlg = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_dlg, &mut glyphs);
+        render_rs::draw_progress_panel(&mut c, &sprites, panel, &progress, None);
+    }
+    let non_black = pm_dlg
+        .data()
+        .chunks_exact(4)
+        .filter(|px| px[3] > 200 && (px[0] > 30 || px[1] > 30 || px[2] > 30))
+        .count();
+    assert!(
+        non_black > 5000,
+        "NpcDialogue panel must render a visible dialog frame, got {non_black} lit px"
+    );
+    assert_eq!(
+        render_rs::hit_test_progress_panel(panel, &progress, 480.0, 326.0),
+        Some(render_rs::PanelAction::Close),
+        "clicking Close button on NpcDialogue panel must return PanelAction::Close"
+    );
+}
