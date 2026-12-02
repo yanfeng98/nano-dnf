@@ -24,5 +24,5 @@
 
 - 领域术语与口径：[GLOSSARY.md](GLOSSARY.md)
 - 完整开发规范、客户端路径、录像规范与收工判据：[CLAUDE.md](CLAUDE.md)
-- 最新交接状态：[HANDOFF.md](HANDOFF.md)
+- 最新交接状态：[CODEX_HANDOFF.md](CODEX_HANDOFF.md)
 - Rust 模块映射与架构决策：[rust/MAP.md](rust/MAP.md)、[rust/DECISIONS.md](rust/DECISIONS.md)
