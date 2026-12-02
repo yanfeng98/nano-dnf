@@ -6568,25 +6568,71 @@ pub fn hit_test_town_npc(zone: TownZone, camera_x: f64, ax: f32, ay: f32) -> Opt
     None
 }
 
+fn piecewise_linear_x(x: f64, knots: &[(f64, f32)]) -> f32 {
+    if x <= knots[0].0 {
+        return knots[0].1;
+    }
+    for pair in knots.windows(2) {
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        if x <= x1 {
+            let t = ((x - x0) / (x1 - x0).max(1e-6)).clamp(0.0, 1.0) as f32;
+            return y0 + t * (y1 - y0);
+        }
+    }
+    knots[knots.len() - 1].1
+}
+
 /// Map a walkable town `(zone, player_x)` to its native 800x600 Arad parchment road coordinate.
+/// Open-zone streets use strictly monotonic mappings calibrated to the beige road boxes in
+/// `assets/townmap.png` so every open-zone NPC portrait sits cleanly inside its street with
+/// at least 16px center-to-center spacing (zero overlap) and walking up to any NPC places the blue
+/// player marker directly on top of that NPC's portrait.
 pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     let ratio =
         ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
     match zone {
-        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=160..205, y=291..321)
-        TownZone::WestBridge => (164.0 + ratio * 40.0, 306.0),
-        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (y=231)
-        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 231.0),
-        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=214..363, y=231..263; 奥兰 / 辛达 / G.S.D)
-        TownZone::Alley => (226.0 + ratio * 126.0, 247.0),
-        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=212..423, y=291..325)
-        TownZone::Plaza => (224.0 + ratio * 188.0, 308.0),
-        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=427..615, y=264..293)
-        TownZone::WestCoast => (440.0 + ratio * 164.0, 278.0),
-        // 魔导师公会 / 海岸三番街北分支 (road box x=472..613, y=191..215; 莎兰)
-        TownZone::WestCoastNorth => (484.0 + ratio * 118.0, 203.0),
+        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=155..209, y=291..323)
+        TownZone::WestBridge => (164.0 + ratio * 36.0, 307.0),
+        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (x=290..324, y=218..238)
+        TownZone::SeriaRoom => (299.0 + ratio * 16.0, 228.0),
+        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=212..363, y=231..263; 6 NPCs)
+        TownZone::Alley => {
+            const ALLEY_KNOTS: [(f64, f32); 8] = [
+                (80.0, 220.5),
+                (138.0, 225.5),  // shylock
+                (365.0, 246.5),  // oran
+                (905.0, 295.0),  // birken
+                (1075.0, 312.5), // sinda
+                (1385.0, 336.5), // gsd
+                (1518.0, 353.5), // shusia
+                (1540.0, 354.5),
+            ];
+            (piecewise_linear_x(player_x, &ALLEY_KNOTS), 248.0)
+        }
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 7 NPCs)
+        TownZone::Plaza => {
+            const PLAZA_KNOTS: [(f64, f32); 9] = [
+                (80.0, 218.0),
+                (344.0, 248.0),  // firepot
+                (890.0, 311.0),  // norton
+                (1055.0, 330.0), // kiri
+                (1227.0, 350.0), // kanna
+                (1445.0, 375.0), // grandis
+                (1627.0, 395.0), // fengzhen
+                (1758.0, 412.5), // albert
+                (1792.0, 415.0),
+            ];
+            (piecewise_linear_x(player_x, &PLAZA_KNOTS), 299.0)
+        }
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=430..619, y=255..293; 5 NPCs)
+        TownZone::WestCoast => (439.0 + ratio * 171.0, 268.0),
+        // 魔导师公会 / 海岸三番街北分支 (road box x=465..613, y=180..215; 3 NPCs)
+        TownZone::WestCoastNorth => (474.0 + ratio * 130.0, 198.0),
     }
 }
+
+const TOWN_MAP_ICON_STRIP_COLS: u32 = 35;
 
 fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
     match npc_id {
@@ -6598,9 +6644,60 @@ fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
         "kanna" => Some(5),
         "fengzhen" => Some(6),
         "sharan" => Some(7),
+        "shylock" => Some(8),
+        "birken" => Some(9),
+        "shusia" => Some(10),
+        "norton" => Some(11),
+        "kiri" => Some(12),
+        "grandis" => Some(13),
+        "albert" => Some(14),
+        "lorian" => Some(15),
+        "kagon" => Some(16),
+        "roger" => Some(17),
+        "daphne" => Some(18),
+        "waterpot" => Some(19),
+        "iris" => Some(20),
+        "woodpot" => Some(21),
         _ => None,
     }
 }
+
+/// Authentic static native NPC portraits for unopened outer regions of Arad Continent
+/// matching `00003-过去的城镇1.mp4`: `(icon_slot, native_x, native_y)` in 800x600 map space.
+const OUTER_REGION_TOWN_MAP_NPCS: &[(u32, f32, f32)] = &[
+    // 斯顿雪域 (Storm Pass)
+    (45, 150.0, 162.0), // 巴尔雷娜 (Balena)
+    (44, 170.0, 162.0), // 奥尔卡 (Orca)
+    (0, 202.0, 146.0),  // 斯顿雪域赛丽亚旅馆 (Seria Gate)
+    (46, 150.0, 194.0), // 雷诺 (Rino)
+    (43, 218.0, 182.0), // 敏泰 (Mintai)
+    // 赫顿玛尔北郊 / 亡者峡谷通道
+    (42, 320.0, 168.0), // 米内特 (Minet)
+    (8, 340.0, 168.0),  // 夏洛克 (Shylock)
+    (48, 438.0, 182.0), // 西莫娜 (Simona)
+    // 月光酒馆 (Moonlight Tavern)
+    (10, 416.0, 248.0), // 索西雅 (Shusia)
+    // 西海岸外围 / 海岸三番街 / 陌路者要塞
+    (0, 478.0, 246.0),  // 西海岸赛丽亚旅馆 (Seria Gate)
+    (52, 456.0, 138.0), // 露娜 (Runa)
+    (47, 584.0, 148.0), // 玛琳 (Marlene)
+    (37, 618.0, 198.0), // 奥菲利亚 (Ophelia)
+    // 赫顿玛尔南街 (Hendon South)
+    (49, 380.0, 358.0), // 公告栏 (Board)
+    (50, 402.0, 358.0), // 军官 (BQM)
+    // 艾尔文防线 (Elvenguard)
+    (35, 480.0, 344.0), // 林纳斯 (Linus)
+    (0, 512.0, 326.0),  // 艾尔文防线赛丽亚旅馆 (Seria Gate)
+    (36, 544.0, 344.0), // 土罐 (Danjin)
+    // 阿法利亚营地 (Alfhlyra)
+    (0, 468.0, 412.0),  // 阿法利亚赛丽亚旅馆 (Seria Gate)
+    (42, 448.0, 430.0), // 米内特 (Minet)
+    (38, 510.0, 430.0), // 布莱斯 (Breeze)
+    (39, 542.0, 430.0), // 盖尔 (Gale)
+    (40, 574.0, 430.0), // 克伦特 (Klonter)
+    (41, 594.0, 430.0), // 铁罐/金罐 (Danjin4)
+    (51, 414.0, 480.0), // 暗黑城守卫 (Officer)
+];
 
 /// Render the native 60/70 Arad Continent parchment 城镇地图 (`assets/townmap.png`, 800x660)
 /// baked from `sprite_interface2(ex).NPK` + `sprite_interface2_minimap_town(简体补丁).NPK`.
@@ -6635,9 +6732,44 @@ pub fn draw_town_map_overlay(
             0.0,
         );
 
-        // 2. Native 15x15 NPC head icons dynamically projected from actual town NPC coordinates
-        // (packed in townmap.png y=600..660; matches player blue marker X when standing at each NPC)
-        if tm.height() >= 620 {
+        // 2. Native 15x15 NPC head icons:
+        //    (a) Static outer-region Arad Continent NPCs (matching 00003)
+        //    (b) Dynamic open-zone Hendon Myre & West Coast NPCs projected from actual town coords
+        if tm.height() >= 640 {
+            let icon_w = 15.0 / s;
+            let icon_h = 15.0 / s;
+            let draw_portrait = |c: &mut Canvas<'_>, slot: u32, nx: f32, ny: f32| {
+                let ix = nx_to_vx(nx - 7.5);
+                let iy = ny_to_vy(ny - 7.5);
+                c.fill_rect(
+                    ix - 1.0 / s,
+                    iy - 1.0 / s,
+                    icon_w + 2.0 / s,
+                    icon_h + 2.0 / s,
+                    Rgba::new(22, 16, 10, 235),
+                );
+                let col = slot % TOWN_MAP_ICON_STRIP_COLS;
+                let row = slot / TOWN_MAP_ICON_STRIP_COLS;
+                c.draw_image(
+                    tm,
+                    100 + col * 20,
+                    600 + row * 20,
+                    15,
+                    15,
+                    ix,
+                    iy,
+                    icon_w,
+                    icon_h,
+                    false,
+                    1.0,
+                    0.0,
+                );
+            };
+
+            for &(slot, nx, ny) in OUTER_REGION_TOWN_MAP_NPCS {
+                draw_portrait(c, slot, nx, ny);
+            }
+
             const OPEN_ZONES: [TownZone; 6] = [
                 TownZone::SeriaRoom,
                 TownZone::Alley,
@@ -6646,37 +6778,13 @@ pub fn draw_town_map_overlay(
                 TownZone::WestCoast,
                 TownZone::WestCoastNorth,
             ];
-            let icon_w = 15.0 / s;
-            let icon_h = 15.0 / s;
             for zone in OPEN_ZONES {
                 for npc in core_rs::town::town_npcs_for_zone(zone) {
                     let Some(slot) = town_map_npc_icon_slot(npc.id) else {
                         continue;
                     };
                     let (nx, ny) = town_map_marker_native_pos(zone, npc.x);
-                    let ix = nx_to_vx(nx - 7.5);
-                    let iy = ny_to_vy(ny - 7.5);
-                    c.fill_rect(
-                        ix - 1.0 / s,
-                        iy - 1.0 / s,
-                        icon_w + 2.0 / s,
-                        icon_h + 2.0 / s,
-                        Rgba::new(22, 16, 10, 235),
-                    );
-                    c.draw_image(
-                        tm,
-                        100 + slot * 20,
-                        600,
-                        15,
-                        15,
-                        ix,
-                        iy,
-                        icon_w,
-                        icon_h,
-                        false,
-                        1.0,
-                        0.0,
-                    );
+                    draw_portrait(c, slot, nx, ny);
                 }
             }
         }
