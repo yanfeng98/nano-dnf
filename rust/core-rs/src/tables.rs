@@ -226,6 +226,8 @@ pub struct SkillSpec {
     #[serde(default)]
     pub ground_only: bool,
     #[serde(default)]
+    pub air_only: bool,
+    #[serde(default)]
     pub leap: f64,
     #[serde(default)]
     pub leap_from: Option<f64>,

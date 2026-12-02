@@ -2153,25 +2153,27 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
                     },
                 ],
             ),
-            "crossSlash" => eval_skill_beats(
-                prog,
-                5,
-                22,
-                &[
-                    SkillBeat {
-                        frames: 14,
-                        from: 0.0,
-                        until: 0.647,
-                        blood: false,
-                    },
-                    SkillBeat {
-                        frames: 6,
-                        from: 0.647,
-                        until: 1.0,
-                        blood: false,
-                    },
-                ],
-            ),
+            "crossSlash" => {
+                if p.cross_slash_stage >= 2 {
+                    let p2 = (1.0 - p.skill_timer / core_rs::player::CROSS_SLASH_PUSH_DURATION)
+                        .clamp(0.0, 0.999);
+                    (5, 36 + ((p2 * 6.0) as u32).min(5))
+                } else {
+                    (5, 22 + ((prog * 14.0) as u32).min(13))
+                }
+            }
+            "silverFall" => {
+                if !p.silver_fall_landed {
+                    // Airborne downward sword plunge (row 6, cols 7..11: windup -> vertical blade hold)
+                    let air_p = (1.0 - (p.skill_timer / 0.65)).clamp(0.0, 0.999);
+                    (6, 7 + ((air_p * 5.0) as u32).min(4))
+                } else {
+                    // Landed ground impact & sword pull-out recovery (row 6, cols 12..14)
+                    let rec_p = (1.0 - p.skill_timer / core_rs::player::SILVER_FALL_LAND_RECOVERY)
+                        .clamp(0.0, 0.999);
+                    (6, 12 + ((rec_p * 3.0) as u32).min(2))
+                }
+            }
             "frenzy" => eval_skill_beats(
                 prog,
                 5,
@@ -3405,9 +3407,26 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         c.fill_ellipse(sx, sy - 24.0, 28.0, 18.0, Rgba::new(225, 58, 72, 200));
                     }
                 } else if sh.skill_id == "crossSlash" {
-                    let frame = ((age / 0.05) as u32) % 6;
-                    let size = 148.0f32;
-                    if let Some(eff) = sprites.get("effects") {
+                    let frac = (age / sh.max_life.max(0.01)).clamp(0.0, 0.999);
+                    let size = 136.0f32;
+                    if let Some(cs) = sprites.get("crossSlashVfx") {
+                        let frame = ((frac * 3.0) as u32).min(2);
+                        c.draw_image_additive(
+                            cs,
+                            frame * 256,
+                            2 * 256,
+                            256,
+                            256,
+                            sx - size * 0.5,
+                            sy - size * 0.5 - 42.0,
+                            size,
+                            size,
+                            sh.facing < 0,
+                            0.96,
+                            0.0,
+                        );
+                    } else if let Some(eff) = sprites.get("effects") {
+                        let frame = ((age / 0.05) as u32) % 6;
                         c.draw_image_additive(
                             eff,
                             frame * 128,
@@ -3613,6 +3632,80 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         0.95,
                         0.0,
                     );
+                }
+            } else if sk_id == "crossSlash" {
+                // Native `.NPK` `gorecross_slash.img` + `gorecross_cross.img` crisp bright red blood cross
+                if state.player.cross_slash_stage <= 1 {
+                    if let Some(cs) = sprites.get("crossSlashVfx") {
+                        // Horizontal slash (cols 0..4) followed by vertical crescent slash (cols 4..8)
+                        if (0.06..=0.84).contains(&prog) {
+                            let slash_p = ((prog - 0.06) / 0.78).clamp(0.0, 0.999);
+                            let col = ((slash_p * 8.0) as u32).min(7);
+                            let sz = 158.0f32;
+                            let sx = state.player.x as f32 + facing_f * 42.0;
+                            let sy = feet - 52.0;
+                            c.draw_image_additive(
+                                cs,
+                                col * 256,
+                                0,
+                                256,
+                                256,
+                                sx - sz * 0.5,
+                                sy - sz * 0.5,
+                                sz,
+                                sz,
+                                flip,
+                                0.94,
+                                0.0,
+                            );
+                        }
+                        // Crisp bright red blood cross carved in front of the player
+                        if prog >= 0.14 {
+                            let cross_p = ((prog - 0.14) / 0.84).clamp(0.0, 0.999);
+                            let col = ((cross_p * 11.0) as u32).min(10);
+                            let sz = 142.0f32;
+                            let cx = state.player.x as f32 + facing_f * 58.0;
+                            let cy = feet - 56.0;
+                            c.draw_image_additive(
+                                cs,
+                                col * 256,
+                                256,
+                                256,
+                                256,
+                                cx - sz * 0.5,
+                                cy - sz * 0.5,
+                                sz,
+                                sz,
+                                flip,
+                                0.96,
+                                0.0,
+                            );
+                        }
+                    }
+                }
+            } else if sk_id == "silverFall" {
+                // Native `.NPK` aerial downward blade plunge streak (`jumpattackhold.img`)
+                if !state.player.silver_fall_landed {
+                    if let Some(sf) = sprites.get("silverFallVfx") {
+                        let sw = 132.0f32;
+                        let sh = 156.0f32;
+                        let sx = state.player.x as f32 + facing_f * 8.0;
+                        let sy = feet - 54.0;
+                        c.draw_image_additive(
+                            sf,
+                            0,
+                            0,
+                            256,
+                            256,
+                            sx - sw * 0.5,
+                            sy - sh * 0.5,
+                            sw,
+                            sh,
+                            flip,
+                            0.94,
+                            0.0,
+                        );
+                    }
                 }
             } else if matches!(
                 sk_id,
@@ -4239,6 +4332,60 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                     Rgba::new(150, 245, 165, 255).with_alpha(alpha),
                     TextAlign::Center,
                     Some(Rgba::new(0, 0, 0, 220).with_alpha(alpha)),
+                );
+            }
+        }
+        "silverShockwave" => {
+            let elapsed_ratio = (1.0 - alpha).clamp(0.0, 0.999);
+            let cx = effect.x as f32;
+            let cy = floor_y(effect.z);
+            if let Some(sf) = sprites.get("silverFallVfx") {
+                // Circular ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256)
+                let col = ((elapsed_ratio * 5.0) as u32).min(4);
+                let dw = (effect.radius as f32 * 2.25).max(160.0);
+                let dh = dw * 0.50;
+                c.draw_image_additive(
+                    sf,
+                    col * 512,
+                    256,
+                    512,
+                    256,
+                    cx - dw * 0.5,
+                    cy - dh * 0.52,
+                    dw,
+                    dh,
+                    false,
+                    (alpha * 1.15).min(0.96),
+                    0.0,
+                );
+                // Vertical silver/cyan impact flash & dome (`shockwavearea/wave-u.img`, 2 frames)
+                if elapsed_ratio < 0.48 {
+                    let u_col = if elapsed_ratio < 0.22 { 1u32 } else { 2u32 };
+                    let usz = 168.0f32;
+                    c.draw_image_additive(
+                        sf,
+                        u_col * 256,
+                        0,
+                        256,
+                        256,
+                        cx - usz * 0.5,
+                        cy - usz * 0.68,
+                        usz,
+                        usz,
+                        false,
+                        ((1.0 - elapsed_ratio / 0.48) * 0.95).clamp(0.0, 0.95),
+                        0.0,
+                    );
+                }
+            } else {
+                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.65);
+                c.stroke_ellipse(
+                    cx,
+                    cy,
+                    r,
+                    r * DEPTH_SCALE as f32,
+                    Rgba::new(196, 232, 255, 255).with_alpha(alpha * 0.9),
+                    4.5,
                 );
             }
         }

@@ -17,7 +17,7 @@ pub const DEFAULT_SLOTS: [&str; SLOT_COUNT] = [
     "",
     "waveWheelSlasher",
     "",
-    "",
+    "silverFall",
     "crossSlash",
     "",
     "",
@@ -169,6 +169,7 @@ mod tests {
             "ghostSlash",
             "crossSlash",
             "waveWheelSlasher",
+            "silverFall",
             "normalWave",
             "kazan",
             "bloodSword",
@@ -180,6 +181,7 @@ mod tests {
         assert_eq!(l1[2].as_deref(), Some("ghostSlash")); // D
         assert_eq!(l1[3], None); // F
         assert_eq!(l1[6].as_deref(), Some("waveWheelSlasher")); // Q
+        assert_eq!(l1[8].as_deref(), Some("silverFall")); // E
         assert_eq!(l1[9].as_deref(), Some("crossSlash")); // R
         assert_eq!(l1[11], None); // Y
 
