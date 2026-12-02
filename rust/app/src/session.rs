@@ -1630,6 +1630,9 @@ impl GameSession {
             TownNpcAction::Region => {
                 self.mode = ScreenMode::Region;
             }
+            TownNpcAction::Dialogue(npc_id) => {
+                self.progress_panel = ProgressPanelKind::NpcDialogue(npc_id);
+            }
         }
     }
 
@@ -3483,6 +3486,62 @@ mod tests {
         }
         s.on_key(SessionKey::ArrowDown, false);
         assert_eq!(s.town.zone, TownZone::WestCoast);
+    }
+
+    #[test]
+    fn test_hendonmyre_added_npcs_left_click_dialogue_and_functional_npcs_intact() {
+        use core_rs::constants::VIEW_LEFT;
+        use core_rs::town::TownZone;
+
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // 1. Plaza: left-click Kiri -> opens flavor dialogue; click Close -> closes
+        s.town.zone = TownZone::Plaza;
+        s.town.camera_x = 650.0;
+        let kiri_ax = VIEW_LEFT as f32 + (1055.0 - 650.0);
+        let npc_ay = 425.0 - 74.0 - 45.0;
+        s.on_mouse_down(kiri_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
+        s.on_mouse_down(480.0, 326.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 2. Plaza: existing functional NPCs (Kanna Shop & Firepot DanjiMenu) stay intact
+        let kanna_ax = VIEW_LEFT as f32 + (1227.0 - 650.0);
+        s.on_mouse_down(kanna_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.town.camera_x = 0.0;
+        let firepot_ax = VIEW_LEFT as f32 + 344.0;
+        s.on_mouse_down(firepot_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
+        s.town.zone = TownZone::WestCoast;
+        s.town.camera_x = 350.0;
+        let lorian_ax = VIEW_LEFT as f32 + (665.0 - 350.0);
+        s.on_mouse_down(lorian_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 4. Alley: left-click Shylock -> flavor dialogue; Space at G.S.D -> Loadout
+        s.town.zone = TownZone::Alley;
+        s.town.camera_x = 0.0;
+        let shylock_ax = VIEW_LEFT as f32 + 138.0;
+        s.on_mouse_down(shylock_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("shylock"));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.town.x = 1385.0;
+        s.town.z = 74.0;
+        s.on_key(SessionKey::Space, true);
+        assert!(s.loadout_open, "G.S.D must still open skill loadout");
     }
 
     #[test]
