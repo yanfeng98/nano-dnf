@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import io
 import pathlib
+import numpy as np
 from PIL import Image, ImageDraw
 from pydnfex.img.version import IMGFactory
 from pydnfex.npk import NPK
@@ -150,6 +151,23 @@ def bake_cross_slash_vfx(client: pathlib.Path) -> None:
     )
 
 
+def grade_silver_white(pic: Image.Image) -> Image.Image:
+    """Grade native `.NPK` shockwave/plunge art to crisp silver-white (strip rainbow purple/orange)."""
+    arr = np.array(pic.convert("RGBA"), dtype=np.float32)
+    r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+    # Perceptual luminance blended with peak channel so bright ring edges stay crisp
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    peak = np.maximum(np.maximum(r, g), b)
+    silver = np.clip(luma * 0.65 + peak * 0.42, 0.0, 255.0)
+    # Subtle cool silver-white sheen (saturation < 18 even at full brightness)
+    out = np.empty_like(arr)
+    out[:, :, 0] = np.clip(silver * 0.93, 0.0, 255.0)
+    out[:, :, 1] = np.clip(silver * 0.96, 0.0, 255.0)
+    out[:, :, 2] = np.clip(silver * 1.00, 0.0, 255.0)
+    out[:, :, 3] = a
+    return Image.fromarray(out.astype(np.uint8), mode="RGBA")
+
+
 def bake_silver_fall_vfx(client: pathlib.Path) -> None:
     hold_img = load_img(
         client,
@@ -169,18 +187,18 @@ def bake_silver_fall_vfx(client: pathlib.Path) -> None:
 
     sheet = Image.new("RGBA", (5 * 512, 2 * 256), (0, 0, 0, 0))
 
-    # Row 0 col 0 (256x256): aerial downward blade plunge streak
-    pic_hold = hold_img.build(hold_img.images[0]).convert("RGBA")
+    # Row 0 col 0 (256x256): aerial downward-angled silver blade plunge streak
+    pic_hold = grade_silver_white(hold_img.build(hold_img.images[0]))
     sheet.alpha_composite(fit_to_box(pic_hold, 256, 256), (0, 0))
 
-    # Row 0 cols 1..3 (256x256): landing vertical silver/cyan impact burst & dome
+    # Row 0 cols 1..3 (256x256): landing vertical silver impact flash & dome
     for i, fr in enumerate(wave_u.images[:2]):
-        pic = wave_u.build(fr).convert("RGBA")
+        pic = grade_silver_white(wave_u.build(fr))
         sheet.alpha_composite(fit_to_box(pic, 256, 256), ((1 + i) * 256, 0))
 
-    # Row 1 cols 0..5 (512x256): circular ground shockwave ring (up to 473x164 native)
+    # Row 1 cols 0..5 (512x256): crisp silver-white circular ground shockwave ring
     for i, fr in enumerate(wave_d.images[:5]):
-        pic = wave_d.build(fr).convert("RGBA")
+        pic = grade_silver_white(wave_d.build(fr))
         sheet.alpha_composite(fit_to_box(pic, 512, 256), (i * 512, 256))
 
     out = ROOT / "assets" / "silver-fall-vfx.png"

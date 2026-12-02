@@ -258,6 +258,8 @@ pub fn create_player(x: f64) -> Player {
         jump_buffer: 0.0,
         triple_slash_stage: 0,
         triple_slash_window: 0.0,
+        triple_slash_cmd_dir: 0,
+        triple_slash_cmd_timer: 0.0,
         wave_wheel_phase: 0,
         wave_wheel_grabbed_id: None,
         wave_wheel_elapsed: 0.0,
@@ -545,6 +547,15 @@ pub fn step(state: &mut State, input: &Input, dt_override: Option<f64>) {
                         ttl: SKILL_BUFFER_TTL,
                     });
                 }
+            }
+            if state.player.triple_slash_stage > 0
+                && state.player.triple_slash_stage < 3
+                && input.command_z
+            {
+                state.skill_buffer = Some(SkillBuffer {
+                    id: "tripleSlash".to_string(),
+                    ttl: SKILL_BUFFER_TTL,
+                });
             }
             if input.skill_pressed("hellbenter") {
                 state.skill_buffer = Some(SkillBuffer {
