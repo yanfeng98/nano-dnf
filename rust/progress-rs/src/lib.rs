@@ -1242,6 +1242,84 @@ pub fn effective_equipment_stats(profile: &ProgressProfile) -> EquipmentCombatSt
     out
 }
 
+/// Full 16-attribute character stat sheet displayed in `个人信息(M)` (`角色` tab).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CharacterStats {
+    pub max_hp: u32,
+    pub max_mp: u32,
+    pub strength: u32,
+    pub intelligence: u32,
+    pub vitality: u32,
+    pub spirit: u32,
+    pub phys_atk: u32,
+    pub mag_atk: u32,
+    pub phys_def: u32,
+    pub mag_def: u32,
+    pub phys_crit_pct: f32,
+    pub mag_crit_pct: f32,
+    pub atk_speed_pct: f32,
+    pub cast_speed_pct: f32,
+    pub move_speed_pct: f32,
+    pub exorcism: u32,
+}
+
+/// Compute all 16 live character attributes from player level and non-broken equipped gear.
+pub fn compute_character_stats(profile: &ProgressProfile, level: u32) -> CharacterStats {
+    let lv = level.max(1);
+    let eq = effective_equipment_stats(profile);
+    let strength = 22 + (lv - 1) * 4 + eq.phys_atk / 3;
+    let intelligence = 20 + (lv - 1) * 4 + eq.mag_atk / 3;
+    let vitality = 20 + (lv - 1) * 3 + eq.phys_def / 10 + eq.bonus_hp / 15;
+    let spirit = 18 + (lv - 1) * 2 + eq.bonus_mp / 15;
+    let max_hp = 240 + (lv - 1) * 44 + eq.bonus_hp + (vitality - 20) * 2;
+    let max_mp = 180 + (lv - 1) * 48 + eq.bonus_mp + (spirit - 18) * 2;
+    let phys_atk = 36 + (lv - 1) * 4 + eq.phys_atk + strength / 4;
+    let mag_atk = 28 + (lv - 1) * 3 + eq.mag_atk + intelligence / 4;
+    let phys_def = 110 + (lv - 1) * 24 + eq.phys_def + vitality * 2;
+    let mag_def = 96 + (lv - 1) * 18 + eq.phys_def / 2 + spirit * 2;
+    let phys_crit_pct = 1.5
+        + match eq.weapon_kind {
+            WeaponKind::Katana => 2.0,
+            _ => 0.0,
+        };
+    let mag_crit_pct = 1.5
+        + match eq.weapon_kind {
+            WeaponKind::ShortSword => 2.0,
+            _ => 0.0,
+        };
+    let atk_speed_pct = (eq.atk_speed_mult - 1.0) * 100.0;
+    let cast_speed_pct = match eq.weapon_kind {
+        WeaponKind::Katana => 4.0,
+        WeaponKind::ShortSword => 2.0,
+        WeaponKind::Greatsword => -2.0,
+        WeaponKind::None => 0.0,
+    };
+    let shoes_active = profile
+        .equipment
+        .get("shoes")
+        .and_then(|v| v.as_ref())
+        .is_some_and(|_| slot_durability(profile, "shoes").is_none_or(|(cur, _)| cur > 0));
+    let move_speed_pct = if shoes_active { 4.0 } else { 0.0 };
+    CharacterStats {
+        max_hp,
+        max_mp,
+        strength,
+        intelligence,
+        vitality,
+        spirit,
+        phys_atk,
+        mag_atk,
+        phys_def,
+        mag_def,
+        phys_crit_pct,
+        mag_crit_pct,
+        atk_speed_pct,
+        cast_speed_pct,
+        move_speed_pct,
+        exorcism: 0,
+    }
+}
+
 /// Degrade weapon durability by `amount`. Returns `true` if the weapon is now broken (0 durability).
 pub fn degrade_weapon_durability(profile: &mut ProgressProfile, amount: u32) -> bool {
     let Some((cur, _max)) = slot_durability(profile, "weapon") else {
@@ -2002,5 +2080,46 @@ mod tests {
         assert_eq!(herb.category, ItemCategory::Consumable);
         assert!(herb.hp > 0);
         assert_eq!(bag_item_id_for_loot_name("解毒草"), "antidoteHerb");
+    }
+
+    #[test]
+    fn test_compute_character_stats_reacts_to_level_and_equipment() {
+        let mut p = defaults();
+        let s1 = compute_character_stats(&p, 1);
+        let s11 = compute_character_stats(&p, 11);
+        assert!(s11.max_hp > s1.max_hp && s11.max_mp > s1.max_mp);
+        assert!(s11.strength > s1.strength && s11.intelligence > s1.intelligence);
+        assert!(s11.vitality > s1.vitality && s11.spirit > s1.spirit);
+        assert!(s11.phys_atk > s1.phys_atk && s11.mag_atk > s1.mag_atk);
+        assert!(s11.phys_def > s1.phys_def && s11.mag_def > s1.mag_def);
+        assert!(s11.phys_crit_pct >= 1.5 && s11.mag_crit_pct >= 1.5);
+        assert_eq!(s11.exorcism, 0);
+
+        // Unequipping starter weapon lowers phys_atk and mag_atk immediately
+        let with_weapon = compute_character_stats(&p, 11);
+        assert!(unequip(&mut p, "weapon"));
+        let unarmed = compute_character_stats(&p, 11);
+        assert!(unarmed.phys_atk < with_weapon.phys_atk);
+        assert!(unarmed.mag_atk < with_weapon.mag_atk);
+
+        // Equipping a katana raises phys_crit and atk_speed_pct
+        assert!(add_item(&mut p, "steelKatana", 1));
+        assert!(equip(&mut p, "steelKatana", "swordman", 11));
+        let with_katana = compute_character_stats(&p, 11);
+        assert!(with_katana.phys_atk > unarmed.phys_atk);
+        assert!(with_katana.atk_speed_pct > 0.0);
+        assert!(with_katana.phys_crit_pct > unarmed.phys_crit_pct);
+
+        // Equipping armor raises phys_def and mag_def
+        assert!(add_item(&mut p, "poisonScaleArmor", 1));
+        assert!(equip(&mut p, "poisonScaleArmor", "swordman", 11));
+        let with_armor = compute_character_stats(&p, 11);
+        assert!(with_armor.phys_def > with_katana.phys_def);
+        assert!(with_armor.mag_def > with_katana.mag_def);
+
+        // Broken weapon (0 durability) contributes 0 attack bonus
+        p.durability.insert("weapon".to_string(), 0);
+        let broken_weapon = compute_character_stats(&p, 11);
+        assert!(broken_weapon.phys_atk < with_armor.phys_atk);
     }
 }

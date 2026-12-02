@@ -23,3 +23,4 @@
 | `render` / 渲染器 | Pure state-to-frame 2D renderer (sprites, HUD, town, dungeon, effects) | `render` crate |
 | `main` / 主壳 | Desktop window, input mapping, fixed-step 60Hz loop, audio, save I/O | `app` (`rust/app`) |
 | `curse` / 诅咒 | Dark Lugaru player debuff displaying the overhead purple-black curse sigil for 5s and reducing player outgoing attack damage by 15% (refreshes on re-application, clears on expiry/death/retry/return to town) | `Player::curse_timer`, `combat::try_curse_player` |
+| `character info` / 个人信息 | 4-tab character profile window (`角色 / 装扮/宠物 / 好感度 / 竞技大赛`) toggled by `M` (global mute moved to `F3`) or the bottom HUD button; coexists side-by-side with `装备栏(I)`, displays 10 interactive equip slots (hover tooltip + right-click unequip), live character preview, 16 live-calculated stats, and 4 read-only bottom profile rows | `progress_rs::compute_character_stats`, `render_rs::draw_character_info_panel_full`, `GameSession::character_info_open` |
