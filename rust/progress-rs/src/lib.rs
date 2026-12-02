@@ -1551,6 +1551,85 @@ pub fn items_in_category(
         .collect()
 }
 
+fn category_sort_rank(cat: ItemCategory) -> u8 {
+    match cat {
+        ItemCategory::Equipment => 0,
+        ItemCategory::Consumable => 1,
+        ItemCategory::Material => 2,
+        ItemCategory::Profession => 3,
+        ItemCategory::Quest => 4,
+    }
+}
+
+fn grade_sort_rank(grade: &str) -> u8 {
+    match grade {
+        "史诗" => 8,
+        "神器" => 7,
+        "稀有" => 6,
+        "最上级" => 5,
+        "上级" => 4,
+        "中级" => 3,
+        "下级" => 2,
+        "普通" => 1,
+        _ => 0,
+    }
+}
+
+fn item_sort_key(
+    id: &str,
+) -> (
+    u8,
+    std::cmp::Reverse<u8>,
+    std::cmp::Reverse<u32>,
+    std::cmp::Reverse<u32>,
+    &str,
+) {
+    match item_spec(id) {
+        Some(spec) => (
+            category_sort_rank(spec.category),
+            std::cmp::Reverse(grade_sort_rank(spec.grade)),
+            std::cmp::Reverse(spec.min_level.unwrap_or(0)),
+            std::cmp::Reverse(spec.price),
+            id,
+        ),
+        None => (
+            u8::MAX,
+            std::cmp::Reverse(0),
+            std::cmp::Reverse(0),
+            std::cmp::Reverse(0),
+            id,
+        ),
+    }
+}
+
+/// Compact zero-count bag entries and sort inventory deterministically by
+/// category, grade/rarity descending, required level descending, price descending,
+/// and item ID ascending. Returns `true` if the bag order or entries changed.
+pub fn sort_inventory(profile: &mut ProgressProfile) -> bool {
+    let before: Vec<(String, u32)> = profile.items.iter().map(|(k, &v)| (k.clone(), v)).collect();
+
+    let mut entries: Vec<(String, u32)> = profile
+        .items
+        .drain(..)
+        .filter(|(_, count)| *count > 0)
+        .collect();
+
+    entries.sort_by(|(id_a, _), (id_b, _)| item_sort_key(id_a).cmp(&item_sort_key(id_b)));
+
+    let changed = before != entries;
+    for (id, count) in entries {
+        profile.items.insert(id, count);
+    }
+    changed
+}
+
+impl ProgressProfile {
+    /// Compact and sort inventory entries in-place.
+    pub fn sort_inventory(&mut self) -> bool {
+        sort_inventory(self)
+    }
+}
+
 /// Sync Sharan's 《修补大魔法阵的材料》 collect-quest progress from current quest-tab item stacks.
 pub fn sync_collect_quests(profile: &mut ProgressProfile) {
     let frost = profile
@@ -2208,5 +2287,40 @@ mod tests {
         assert!(!try_buyback(&mut p, &sword_entry));
         assert_eq!(p.items.get("ironGreatsword").copied().unwrap_or(0), 0);
         assert_eq!(p.gold, 0);
+    }
+
+    #[test]
+    fn test_sort_inventory_compacts_and_orders_deterministically() {
+        let mut p = defaults();
+        p.items.clear();
+        // Insert out of order across categories, grades, levels, plus a 0-count stale entry
+        p.items.insert("frostCrystal".to_string(), 2); // Quest
+        p.items.insert("staleEmpty".to_string(), 0); // Zero-count -> must be compacted away
+        p.items.insert("hpPotion".to_string(), 4); // Consumable (普通)
+        p.items.insert("rustyBlade".to_string(), 1); // Equipment (下级, Lv.1)
+        p.items.insert("resurrectCoin".to_string(), 3); // Consumable (稀有)
+        p.items.insert("ironGreatsword".to_string(), 1); // Equipment (最上级, Lv.5)
+        p.items.insert("steelKatana".to_string(), 1); // Equipment (上级, Lv.6)
+        p.items.insert("material".to_string(), 5); // Material
+
+        assert!(p.sort_inventory(), "unsorted bag must report changed=true");
+        let ordered: Vec<&str> = p.items.keys().map(String::as_str).collect();
+        assert_eq!(
+            ordered,
+            vec![
+                "ironGreatsword", // Equipment, 最上级
+                "steelKatana",    // Equipment, 上级
+                "rustyBlade",     // Equipment, 下级
+                "resurrectCoin",  // Consumable, 稀有
+                "hpPotion",       // Consumable, 普通
+                "material",       // Material
+                "frostCrystal",   // Quest
+            ]
+        );
+        assert!(!p.items.contains_key("staleEmpty"));
+        assert!(
+            !p.sort_inventory(),
+            "sorting an already-sorted bag must be idempotent (changed=false)"
+        );
     }
 }

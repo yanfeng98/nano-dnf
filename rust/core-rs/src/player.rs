@@ -11,6 +11,20 @@ use crate::enemy::floor_distance;
 use crate::tables::*;
 use crate::types::*;
 
+fn clear_triple_slash_cmd(player: &mut Player) {
+    player.triple_slash_cmd_timer = 0.0;
+    player.triple_slash_cmd_dir = 0;
+}
+
+fn advance_cross_slash_x(state: &mut State, advance_dist: f64, walk_left: f64, walk_right: f64) {
+    let origin = state.player.cast_origin_x.unwrap_or(state.player.x);
+    let target_x =
+        (origin + f64::from(state.player.facing) * advance_dist).clamp(walk_left, walk_right);
+    let fp = (state.player.walk_width, state.player.walk_depth);
+    state.player.x =
+        stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+}
+
 pub fn buff_by_id(buff_id: &str) -> Option<&'static SkillBuffSpec> {
     for spec in TABLES.skills.values() {
         if let Some(ref buff) = spec.buff {
@@ -391,12 +405,11 @@ pub fn update_player(
     if state.player.triple_slash_cmd_timer > 0.0 {
         state.player.triple_slash_cmd_timer = (state.player.triple_slash_cmd_timer - dt).max(0.0);
         if state.player.triple_slash_cmd_timer <= 0.0 {
-            state.player.triple_slash_cmd_dir = 0;
+            clear_triple_slash_cmd(&mut state.player);
         }
     }
     if was_hurt || was_frozen {
-        state.player.triple_slash_cmd_timer = 0.0;
-        state.player.triple_slash_cmd_dir = 0;
+        clear_triple_slash_cmd(&mut state.player);
     }
     let left_taps = input
         .tap_left
@@ -456,8 +469,7 @@ pub fn update_player(
             } else if state.player.triple_slash_cmd_dir != 0
                 && fresh_dir != state.player.triple_slash_cmd_dir
             {
-                state.player.triple_slash_cmd_timer = 0.0;
-                state.player.triple_slash_cmd_dir = 0;
+                clear_triple_slash_cmd(&mut state.player);
             }
             // Even when rooted, arm tap 1 so tapping again right after recovery starts dashing.
             state.player.dash_tap_dir = fresh_dir;
@@ -477,8 +489,7 @@ pub fn update_player(
         && state.player.triple_slash_cmd_dir != 0
         && effective_dir != state.player.triple_slash_cmd_dir
     {
-        state.player.triple_slash_cmd_timer = 0.0;
-        state.player.triple_slash_cmd_dir = 0;
+        clear_triple_slash_cmd(&mut state.player);
     }
     if effective_dir != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
         // If already dashing and the player reverses direction without double-tapping, exit dash.
@@ -812,8 +823,7 @@ pub fn update_player(
         Some("silverFall".to_string())
     } else if wants_triple_cmd {
         state.player.facing = state.player.triple_slash_cmd_dir;
-        state.player.triple_slash_cmd_timer = 0.0;
-        state.player.triple_slash_cmd_dir = 0;
+        clear_triple_slash_cmd(&mut state.player);
         Some("tripleSlash".to_string())
     } else if wants_hellbenter {
         Some(hellbenter_move.to_string())
@@ -1664,13 +1674,12 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
 
         let skill_elapsed = active.duration - state.player.skill_timer;
         if active.advance != 0.0 {
-            let origin = state.player.cast_origin_x.unwrap_or(state.player.x);
-            let target_x = (origin
-                + f64::from(state.player.facing) * advance_ahead(active, skill_elapsed))
-            .clamp(walk_left, walk_right);
-            let fp = (state.player.walk_width, state.player.walk_depth);
-            state.player.x =
-                stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+            advance_cross_slash_x(
+                state,
+                advance_ahead(active, skill_elapsed),
+                walk_left,
+                walk_right,
+            );
         }
         let hit_count = active.hits.unwrap_or(2).max(1);
         let skill_damage = skill_base_damage(&state.player, active);
@@ -1739,12 +1748,12 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
     let push_ramp = CROSS_SLASH_PUSH_DURATION * 0.65;
     let t = (push_elapsed / push_ramp).clamp(0.0, 1.0);
     let ease = t * (2.0 - t);
-    let origin = state.player.cast_origin_x.unwrap_or(state.player.x);
-    let target_x = (origin + f64::from(state.player.facing) * CROSS_SLASH_PUSH_ADVANCE * ease)
-        .clamp(walk_left, walk_right);
-    let fp = (state.player.walk_width, state.player.walk_depth);
-    state.player.x =
-        stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+    advance_cross_slash_x(
+        state,
+        CROSS_SLASH_PUSH_ADVANCE * ease,
+        walk_left,
+        walk_right,
+    );
     state.player.skill_timer = next_timer;
     if state.player.skill_timer == 0.0 {
         state.player.skill_id = None;

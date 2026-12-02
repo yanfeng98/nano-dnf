@@ -83,6 +83,7 @@ NPC_ICON_SLOTS: list[tuple[int, str, int]] = [
     (19, "waterpot", 21),  # 水罐 (Danjin2)
     (20, "iris", 28),      # 艾丽丝 (Iris)
     (21, "woodpot", 38),   # 木罐 (Danjin3)
+    (22, "robato", 149),   # 洛巴赫 (Lobato)
     # Row 1 (slots 35..52): unopened outer-region Arad Continent NPCs (00003)
     (35, "linus", 1),      # 林纳斯 (艾尔文防线)
     (36, "earthpot", 8),   # 土罐 (艾尔文防线)

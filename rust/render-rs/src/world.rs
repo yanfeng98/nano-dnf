@@ -5408,6 +5408,14 @@ const WOODPOT_FRAMES: [[u32; 4]; 4] = [
     [382, 448, 41, 122],
     [423, 448, 41, 122],
 ];
+const ROBATO_FRAMES: [[u32; 4]; 6] = [
+    [464, 448, 74, 120],
+    [538, 448, 74, 120],
+    [612, 448, 74, 120],
+    [686, 448, 74, 120],
+    [760, 448, 74, 120],
+    [834, 448, 74, 120],
+];
 
 fn npc_visual(id: &str) -> NpcVisual {
     match id {
@@ -5553,6 +5561,12 @@ fn npc_visual(id: &str) -> NpcVisual {
             atlas: NpcAtlas::HendonMyreNpcs,
             frames: &WOODPOT_FRAMES,
             scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "robato" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ROBATO_FRAMES,
+            scale: 0.96,
             overhead_paw_icon: false,
         },
         _ => NpcVisual {
@@ -6610,11 +6624,12 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
             ];
             (piecewise_linear_x(player_x, &ALLEY_KNOTS), 248.0)
         }
-        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 7 NPCs)
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 8 NPCs)
         TownZone::Plaza => {
-            const PLAZA_KNOTS: [(f64, f32); 9] = [
+            const PLAZA_KNOTS: [(f64, f32); 10] = [
                 (80.0, 218.0),
                 (344.0, 248.0),  // firepot
+                (695.0, 280.0),  // robato
                 (890.0, 311.0),  // norton
                 (1055.0, 330.0), // kiri
                 (1227.0, 350.0), // kanna
@@ -6658,45 +6673,137 @@ fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
         "waterpot" => Some(19),
         "iris" => Some(20),
         "woodpot" => Some(21),
+        "robato" => Some(22),
         _ => None,
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OuterRegionNpcPin {
+    slot: u32,
+    x: f32,
+    y: f32,
+}
+
 /// Authentic static native NPC portraits for unopened outer regions of Arad Continent
-/// matching `00003-过去的城镇1.mp4`: `(icon_slot, native_x, native_y)` in 800x600 map space.
-const OUTER_REGION_TOWN_MAP_NPCS: &[(u32, f32, f32)] = &[
+/// matching `00003-过去的城镇1.mp4`, in 800x600 map space.
+const OUTER_REGION_TOWN_MAP_NPCS: &[OuterRegionNpcPin] = &[
     // 斯顿雪域 (Storm Pass)
-    (45, 150.0, 162.0), // 巴尔雷娜 (Balena)
-    (44, 170.0, 162.0), // 奥尔卡 (Orca)
-    (0, 202.0, 146.0),  // 斯顿雪域赛丽亚旅馆 (Seria Gate)
-    (46, 150.0, 194.0), // 雷诺 (Rino)
-    (43, 218.0, 182.0), // 敏泰 (Mintai)
+    OuterRegionNpcPin {
+        slot: 45,
+        x: 150.0,
+        y: 162.0,
+    }, // 巴尔雷娜 (Balena)
+    OuterRegionNpcPin {
+        slot: 44,
+        x: 170.0,
+        y: 162.0,
+    }, // 奥尔卡 (Orca)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 202.0,
+        y: 146.0,
+    }, // 斯顿雪域赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 46,
+        x: 150.0,
+        y: 194.0,
+    }, // 雷诺 (Rino)
+    OuterRegionNpcPin {
+        slot: 43,
+        x: 218.0,
+        y: 182.0,
+    }, // 敏泰 (Mintai)
     // 赫顿玛尔北郊 / 亡者峡谷通道
-    (42, 320.0, 168.0), // 米内特 (Minet)
-    (8, 340.0, 168.0),  // 夏洛克 (Shylock)
-    (48, 438.0, 182.0), // 西莫娜 (Simona)
-    // 月光酒馆 (Moonlight Tavern)
-    (10, 416.0, 248.0), // 索西雅 (Shusia)
+    OuterRegionNpcPin {
+        slot: 48,
+        x: 438.0,
+        y: 182.0,
+    }, // 西莫娜 (Simona)
     // 西海岸外围 / 海岸三番街 / 陌路者要塞
-    (0, 478.0, 246.0),  // 西海岸赛丽亚旅馆 (Seria Gate)
-    (52, 456.0, 138.0), // 露娜 (Runa)
-    (47, 584.0, 148.0), // 玛琳 (Marlene)
-    (37, 618.0, 198.0), // 奥菲利亚 (Ophelia)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 478.0,
+        y: 246.0,
+    }, // 西海岸赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 52,
+        x: 456.0,
+        y: 138.0,
+    }, // 露娜 (Runa)
+    OuterRegionNpcPin {
+        slot: 47,
+        x: 584.0,
+        y: 148.0,
+    }, // 玛琳 (Marlene)
+    OuterRegionNpcPin {
+        slot: 37,
+        x: 618.0,
+        y: 198.0,
+    }, // 奥菲利亚 (Ophelia)
     // 赫顿玛尔南街 (Hendon South)
-    (49, 380.0, 358.0), // 公告栏 (Board)
-    (50, 402.0, 358.0), // 军官 (BQM)
+    OuterRegionNpcPin {
+        slot: 49,
+        x: 380.0,
+        y: 358.0,
+    }, // 公告栏 (Board)
+    OuterRegionNpcPin {
+        slot: 50,
+        x: 402.0,
+        y: 358.0,
+    }, // 军官 (BQM)
     // 艾尔文防线 (Elvenguard)
-    (35, 480.0, 344.0), // 林纳斯 (Linus)
-    (0, 512.0, 326.0),  // 艾尔文防线赛丽亚旅馆 (Seria Gate)
-    (36, 544.0, 344.0), // 土罐 (Danjin)
+    OuterRegionNpcPin {
+        slot: 35,
+        x: 480.0,
+        y: 344.0,
+    }, // 林纳斯 (Linus)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 512.0,
+        y: 326.0,
+    }, // 艾尔文防线赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 36,
+        x: 544.0,
+        y: 344.0,
+    }, // 土罐 (Danjin)
     // 阿法利亚营地 (Alfhlyra)
-    (0, 468.0, 412.0),  // 阿法利亚赛丽亚旅馆 (Seria Gate)
-    (42, 448.0, 430.0), // 米内特 (Minet)
-    (38, 510.0, 430.0), // 布莱斯 (Breeze)
-    (39, 542.0, 430.0), // 盖尔 (Gale)
-    (40, 574.0, 430.0), // 克伦特 (Klonter)
-    (41, 594.0, 430.0), // 铁罐/金罐 (Danjin4)
-    (51, 414.0, 480.0), // 暗黑城守卫 (Officer)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 468.0,
+        y: 412.0,
+    }, // 阿法利亚赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 42,
+        x: 448.0,
+        y: 430.0,
+    }, // 米内特 (Minet)
+    OuterRegionNpcPin {
+        slot: 38,
+        x: 510.0,
+        y: 430.0,
+    }, // 布莱斯 (Breeze)
+    OuterRegionNpcPin {
+        slot: 39,
+        x: 542.0,
+        y: 430.0,
+    }, // 盖尔 (Gale)
+    OuterRegionNpcPin {
+        slot: 40,
+        x: 574.0,
+        y: 430.0,
+    }, // 克伦特 (Klonter)
+    OuterRegionNpcPin {
+        slot: 41,
+        x: 594.0,
+        y: 430.0,
+    }, // 铁罐/金罐 (Danjin4)
+    OuterRegionNpcPin {
+        slot: 51,
+        x: 414.0,
+        y: 480.0,
+    }, // 暗黑城守卫 (Officer)
 ];
 
 /// Render the native 60/70 Arad Continent parchment 城镇地图 (`assets/townmap.png`, 800x660)
@@ -6766,8 +6873,8 @@ pub fn draw_town_map_overlay(
                 );
             };
 
-            for &(slot, nx, ny) in OUTER_REGION_TOWN_MAP_NPCS {
-                draw_portrait(c, slot, nx, ny);
+            for pin in OUTER_REGION_TOWN_MAP_NPCS {
+                draw_portrait(c, pin.slot, pin.x, pin.y);
             }
 
             const OPEN_ZONES: [TownZone; 6] = [
@@ -6855,4 +6962,74 @@ pub fn draw_town_map_overlay(
         TextAlign::Right,
         Some(Rgba::new(0, 0, 0, 235)),
     );
+}
+
+#[cfg(test)]
+mod town_map_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn test_town_map_has_no_duplicate_unique_npc_portraits_and_includes_robato() {
+        let mut seen_unique_slots = HashSet::new();
+        for pin in OUTER_REGION_TOWN_MAP_NPCS {
+            if pin.slot != 0 {
+                assert!(
+                    seen_unique_slots.insert(pin.slot),
+                    "duplicate static outer-region NPC slot {} on Town Map",
+                    pin.slot
+                );
+            }
+        }
+        const OPEN_ZONES: [TownZone; 6] = [
+            TownZone::SeriaRoom,
+            TownZone::Alley,
+            TownZone::Plaza,
+            TownZone::WestBridge,
+            TownZone::WestCoast,
+            TownZone::WestCoastNorth,
+        ];
+        let mut robato_seen = false;
+        for zone in OPEN_ZONES {
+            for npc in core_rs::town::town_npcs_for_zone(zone) {
+                if let Some(slot) = town_map_npc_icon_slot(npc.id) {
+                    if npc.id == "robato" {
+                        robato_seen = true;
+                        assert_eq!(zone, TownZone::Plaza);
+                        assert_eq!(slot, 22);
+                    }
+                    if slot != 0 {
+                        assert!(
+                            seen_unique_slots.insert(slot),
+                            "NPC '{}' (slot {}) duplicated between static outer-region and dynamic open-zone Town Map pins",
+                            npc.id,
+                            slot
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            robato_seen,
+            "Robato (洛巴赫) must be projected on the Town Map"
+        );
+
+        // Verify Plaza NPC portraits do not overlap (minimum 16px horizontal separation for 15px portraits)
+        let plaza_xs: Vec<(&str, f32)> = core_rs::town::town_npcs_for_zone(TownZone::Plaza)
+            .iter()
+            .map(|n| (n.id, town_map_marker_native_pos(TownZone::Plaza, n.x).0))
+            .collect();
+        for pair in plaza_xs.windows(2) {
+            let gap = (pair[1].1 - pair[0].1).abs();
+            assert!(
+                gap >= 16.0,
+                "Plaza Town Map portraits '{}' ({:.1}) and '{}' ({:.1}) overlap (gap={:.1}px)",
+                pair[0].0,
+                pair[0].1,
+                pair[1].0,
+                pair[1].1,
+                gap
+            );
+        }
+    }
 }

@@ -1742,6 +1742,10 @@ impl GameSession {
             }
             PanelAction::SortBag => {
                 self.confirm_repair_all = false;
+                let changed = self.progress.sort_inventory();
+                if changed {
+                    effects.push(SessionEffect::Save);
+                }
                 self.active_hint = Some(("物品栏已整理".to_string(), 1.6));
             }
             PanelAction::RepairAll => {
@@ -6181,5 +6185,36 @@ mod tests {
             s.state.player.triple_slash_stage, 0,
             "upSlash after long dash must not advance tripleSlash stage"
         );
+    }
+
+    #[test]
+    fn test_sort_bag_button_compacts_orders_and_saves() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.progress.items.clear();
+        s.progress.items.insert("rustyBlade".to_string(), 1);
+        s.progress.items.insert("staleZero".to_string(), 0);
+        s.progress.items.insert("ironGreatsword".to_string(), 1);
+        s.progress.items.insert("hpPotion".to_string(), 5);
+        s.progress.items.insert("resurrectCoin".to_string(), 2);
+
+        // Open inventory panel and click the native `整理` button
+        let _ = s.on_key(SessionKey::KeyI, true);
+        let (ox, oy) = render_rs::inventory_panel_origin_with_offset(false, s.panel_offset);
+        let effects = s.on_mouse_down(ox + 250.0, oy + 320.0);
+
+        assert!(
+            effects.iter().any(|e| matches!(e, SessionEffect::Save)),
+            "SortBag must persist reordered inventory via SessionEffect::Save"
+        );
+        let keys: Vec<&str> = s.progress.items.keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            vec!["ironGreatsword", "rustyBlade", "resurrectCoin", "hpPotion"]
+        );
+        assert!(s
+            .active_hint
+            .as_ref()
+            .is_some_and(|(msg, _)| msg == "物品栏已整理"));
     }
 }

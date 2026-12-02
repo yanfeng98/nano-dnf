@@ -46,6 +46,7 @@ HENDONMYRE_NPCS = [
     ("waterpot", "sprite/map/npc/npc_dj2.img", 0, 4, "西海岸：水罐 (id=21)"),
     ("iris", "sprite/map/npc/npc_ir.img", 0, 5, "魔导师公会：艾丽丝 (id=28)"),
     ("woodpot", "sprite/map/npc/npc_dj3.img", 0, 4, "魔导师公会：木罐 (id=38)"),
+    ("robato", "sprite/map/npc/npc_lobato.img", 0, 6, "赫顿玛尔市区：洛巴赫 (id=149)"),
 ]
 
 

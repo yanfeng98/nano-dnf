@@ -1160,14 +1160,15 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         }
     }
     assert_eq!(
-        total_npc_portraits, 22,
-        "expected exactly 22 open-zone NPC portraits (Seria + 21 outdoor NPCs)"
+        total_npc_portraits, 23,
+        "expected exactly 23 open-zone NPC portraits (Seria + 22 outdoor NPCs including Robato)"
     );
 
     // 3. Walking up to any NPC places the blue player marker directly on top of that NPC's portrait
     for &(zone, npc_id) in &[
         (TownZone::Alley, "shylock"),
         (TownZone::Alley, "shusia"),
+        (TownZone::Plaza, "robato"),
         (TownZone::Plaza, "kiri"),
         (TownZone::Plaza, "albert"),
         (TownZone::WestCoast, "lorian"),
@@ -1231,7 +1232,7 @@ fn town_map_renders_static_outer_region_arad_npc_portraits_matching_00003() {
         ("斯顿雪域 Balena", 150u32, 162u32),
         ("斯顿雪域 Orca", 170u32, 162u32),
         ("斯顿雪域 Mintai", 218u32, 182u32),
-        ("月光酒馆 Shusia", 416u32, 248u32),
+        ("亡者峡谷通道 Simona", 438u32, 182u32),
         ("海岸三番街 Marlene", 584u32, 148u32),
         ("西海岸外围 Ophelia", 618u32, 198u32),
         ("艾尔文防线 Linus", 480u32, 344u32),

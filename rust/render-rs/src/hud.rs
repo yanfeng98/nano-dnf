@@ -2501,6 +2501,21 @@ const SHOP_UI_ICON_CERA: [u32; 4] = [151, 202, 23, 23];
 const SHOP_UI_ICON_GOLD: [u32; 4] = [174, 202, 23, 23];
 const SHOP_UI_CURRENCY_BAR: [u32; 4] = [197, 202, 246, 49];
 const SHOP_UI_MAGIC_CIRCLE: [u32; 4] = [0, 251, 109, 45];
+/// Per-slot 32x32 native `.NPK` equipment sockets sliced from `SHOP_UI_EQUIP_SOCKETS`
+/// (`inventory.img` f21 at `[109, 251, 242, 100]`) in `progress_rs::EQUIP_SLOTS` order:
+/// weapon, top, bottom, shoulder, belt, shoes, necklace, bracelet, ring, support.
+const SHOP_UI_EQUIP_SOCKET_SLICES: [[u32; 4]; 10] = [
+    [283, 251, 32, 32], // weapon
+    [143, 251, 32, 32], // top
+    [109, 285, 32, 32], // bottom
+    [109, 251, 32, 32], // shoulder
+    [143, 285, 32, 32], // belt
+    [109, 319, 32, 32], // shoes
+    [317, 285, 32, 32], // necklace
+    [283, 285, 32, 32], // bracelet
+    [317, 319, 32, 32], // ring
+    [317, 251, 32, 32], // support
+];
 
 fn draw_shop_ui_slice(
     c: &mut Canvas<'_>,
@@ -2890,14 +2905,16 @@ pub fn hit_test_progress_panel_with_offset(
         }
         ProgressPanelKind::NpcDialogue(_) => {
             let (ox, oy) = panel_origin(NPC_DIALOGUE_W, NPC_DIALOGUE_H);
-            if point_in_rect(
-                ax,
-                ay,
-                ox + NPC_DIALOGUE_CLOSE_X,
-                oy + NPC_DIALOGUE_CLOSE_Y,
-                NPC_DIALOGUE_CLOSE_W,
-                NPC_DIALOGUE_CLOSE_H,
-            ) {
+            if point_in_rect(ax, ay, ox + NPC_DIALOGUE_W - 24.0, oy + 5.0, 18.0, 18.0)
+                || point_in_rect(
+                    ax,
+                    ay,
+                    ox + NPC_DIALOGUE_CLOSE_X,
+                    oy + NPC_DIALOGUE_CLOSE_Y,
+                    NPC_DIALOGUE_CLOSE_W,
+                    NPC_DIALOGUE_CLOSE_H,
+                )
+            {
                 return Some(PanelAction::Close);
             }
             None
@@ -3210,6 +3227,41 @@ pub fn hit_test_loadout_panel(ax: f32, ay: f32) -> Option<PanelAction> {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_recessed_item_grid(
+    c: &mut Canvas<'_>,
+    grid_x: f32,
+    grid_y: f32,
+    cols: usize,
+    rows: usize,
+    pad_left: f32,
+    pad_top: f32,
+    extra_w: f32,
+    extra_h: f32,
+) {
+    let bg_x = grid_x - pad_left;
+    let bg_y = grid_y - pad_top;
+    let bg_w = cols as f32 * GRID_PITCH + extra_w;
+    let bg_h = rows as f32 * GRID_PITCH + extra_h;
+    c.fill_rect(bg_x, bg_y, bg_w, bg_h, Rgba::new(8, 14, 24, 255));
+    c.stroke_rect(bg_x, bg_y, bg_w, bg_h, Rgba::new(58, 92, 134, 220), 1.0);
+    for row in 0..rows {
+        for col in 0..cols {
+            let gx = grid_x + col as f32 * GRID_PITCH;
+            let gy = grid_y + row as f32 * GRID_PITCH;
+            c.fill_rect(gx, gy, GRID_CELL_W, GRID_CELL_H, Rgba::new(13, 21, 34, 255));
+            c.stroke_rect(
+                gx,
+                gy,
+                GRID_CELL_W,
+                GRID_CELL_H,
+                Rgba::new(42, 68, 102, 210),
+                1.0,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_inventory_panel(
     c: &mut Canvas<'_>,
     sprites: &SpriteStore,
@@ -3276,26 +3328,26 @@ pub(crate) fn draw_inventory_panel(
         92.0,
         38.0,
     );
-    // Subtle character silhouette standing on the magic circle
+    // Native .NPK Slayer idle sprite standing on the cyan magic circle
     let cx = ox + GUI_WIN_W * 0.5;
-    c.fill_round_rect(
-        cx - 7.0,
-        oy + 63.0,
-        14.0,
-        14.0,
-        7.0,
-        Rgba::new(28, 42, 60, 210),
-    );
-    c.fill_round_rect(
-        cx - 10.0,
-        oy + 78.0,
-        20.0,
-        28.0,
-        4.0,
-        Rgba::new(26, 38, 54, 210),
-    );
-    c.fill_rect(cx - 8.0, oy + 106.0, 6.0, 22.0, Rgba::new(24, 34, 50, 210));
-    c.fill_rect(cx + 2.0, oy + 106.0, 6.0, 22.0, Rgba::new(24, 34, 50, 210));
+    if let Some(sh) = sprites.get("slayer") {
+        let preview_h = 72.0;
+        let preview_w = 54.0 * (preview_h / 84.0);
+        c.draw_image(
+            sh,
+            74,
+            74,
+            54,
+            84,
+            cx - preview_w * 0.5,
+            oy + 56.0,
+            preview_w,
+            preview_h,
+            false,
+            1.0,
+            0.0,
+        );
+    }
     c.stroke_rect(
         equip_box_x,
         equip_box_y,
@@ -3310,22 +3362,33 @@ pub(crate) fn draw_inventory_panel(
     for (idx, &(sx, sy, slot_label)) in EQUIP_SLOT_RECTS.iter().enumerate() {
         let x = ox + sx;
         let y = oy + sy;
-        // Dark-blue recessed equipment socket frame
-        c.fill_rect(
+        // Native `.NPK` `inventory.img` f21 equipment socket frame
+        let drew_native_socket = draw_shop_ui_slice(
+            c,
+            sprites,
+            SHOP_UI_EQUIP_SOCKET_SLICES[idx],
             x,
             y,
             EQUIP_SLOT_SIZE,
             EQUIP_SLOT_SIZE,
-            Rgba::new(14, 22, 36, 235),
         );
-        c.stroke_rect(
-            x,
-            y,
-            EQUIP_SLOT_SIZE,
-            EQUIP_SLOT_SIZE,
-            Rgba::new(112, 134, 158, 225),
-            1.0,
-        );
+        if !drew_native_socket {
+            c.fill_rect(
+                x,
+                y,
+                EQUIP_SLOT_SIZE,
+                EQUIP_SLOT_SIZE,
+                Rgba::new(14, 22, 36, 235),
+            );
+            c.stroke_rect(
+                x,
+                y,
+                EQUIP_SLOT_SIZE,
+                EQUIP_SLOT_SIZE,
+                Rgba::new(112, 134, 158, 225),
+                1.0,
+            );
+        }
         let slot_key = progress_rs::EQUIP_SLOTS[idx];
         let item_id = progress.equipment.get(slot_key).and_then(|v| v.as_deref());
         let hov = is_hovered(x, y, EQUIP_SLOT_SIZE, EQUIP_SLOT_SIZE);
@@ -3343,7 +3406,7 @@ pub(crate) fn draw_inventory_panel(
                     );
                 }
             }
-        } else {
+        } else if !drew_native_socket {
             c.fill_text(
                 slot_label,
                 x + EQUIP_SLOT_SIZE * 0.5,
@@ -3383,40 +3446,17 @@ pub(crate) fn draw_inventory_panel(
     }
 
     // Middle 8x4 dark-blue recessed inventory grid backdrop
-    let grid_bg_x = ox + INV_GRID_X - 4.0;
-    let grid_bg_y = oy + INV_GRID_Y - 4.0;
-    let grid_bg_w = INV_GRID_COLS as f32 * GRID_PITCH + 4.0;
-    let grid_bg_h = INV_GRID_ROWS as f32 * GRID_PITCH + 4.0;
-    c.fill_rect(
-        grid_bg_x,
-        grid_bg_y,
-        grid_bg_w,
-        grid_bg_h,
-        Rgba::new(8, 14, 24, 255),
+    draw_recessed_item_grid(
+        c,
+        ox + INV_GRID_X,
+        oy + INV_GRID_Y,
+        INV_GRID_COLS,
+        INV_GRID_ROWS,
+        4.0,
+        4.0,
+        4.0,
+        4.0,
     );
-    c.stroke_rect(
-        grid_bg_x,
-        grid_bg_y,
-        grid_bg_w,
-        grid_bg_h,
-        Rgba::new(58, 92, 134, 220),
-        1.0,
-    );
-    for row in 0..INV_GRID_ROWS {
-        for col in 0..INV_GRID_COLS {
-            let gx = ox + INV_GRID_X + col as f32 * GRID_PITCH;
-            let gy = oy + INV_GRID_Y + row as f32 * GRID_PITCH;
-            c.fill_rect(gx, gy, GRID_CELL_W, GRID_CELL_H, Rgba::new(13, 21, 34, 255));
-            c.stroke_rect(
-                gx,
-                gy,
-                GRID_CELL_W,
-                GRID_CELL_H,
-                Rgba::new(42, 68, 102, 210),
-                1.0,
-            );
-        }
-    }
 
     // Middle 8x4 inventory items (filtered by active tab)
     let entries = bag_entries_for_tab(progress, bag_tab);
@@ -4712,40 +4752,17 @@ pub fn draw_progress_panel_with_shop(
             );
 
             // Dark-blue recessed 7x6 shop/buyback grid + right scrollbar track
-            let grid_bg_x = ox + SHOP_GRID_X - 6.0;
-            let grid_bg_y = oy + SHOP_GRID_Y - 5.0;
-            let grid_bg_w = SHOP_GRID_COLS as f32 * GRID_PITCH + 18.0;
-            let grid_bg_h = SHOP_GRID_ROWS as f32 * GRID_PITCH + 6.0;
-            c.fill_rect(
-                grid_bg_x,
-                grid_bg_y,
-                grid_bg_w,
-                grid_bg_h,
-                Rgba::new(8, 14, 24, 255),
+            draw_recessed_item_grid(
+                c,
+                ox + SHOP_GRID_X,
+                oy + SHOP_GRID_Y,
+                SHOP_GRID_COLS,
+                SHOP_GRID_ROWS,
+                6.0,
+                5.0,
+                18.0,
+                6.0,
             );
-            c.stroke_rect(
-                grid_bg_x,
-                grid_bg_y,
-                grid_bg_w,
-                grid_bg_h,
-                Rgba::new(58, 92, 134, 220),
-                1.0,
-            );
-            for row in 0..SHOP_GRID_ROWS {
-                for col in 0..SHOP_GRID_COLS {
-                    let gx = ox + SHOP_GRID_X + col as f32 * GRID_PITCH;
-                    let gy = oy + SHOP_GRID_Y + row as f32 * GRID_PITCH;
-                    c.fill_rect(gx, gy, GRID_CELL_W, GRID_CELL_H, Rgba::new(13, 21, 34, 255));
-                    c.stroke_rect(
-                        gx,
-                        gy,
-                        GRID_CELL_W,
-                        GRID_CELL_H,
-                        Rgba::new(42, 68, 102, 210),
-                        1.0,
-                    );
-                }
-            }
             // Subtle scrollbar track on right edge of shop grid
             let sb_x = ox + SHOP_GRID_X + SHOP_GRID_COLS as f32 * GRID_PITCH + 1.0;
             c.fill_rect(
@@ -5161,64 +5178,32 @@ pub fn draw_progress_panel_with_shop(
             let title = flavor.map_or("赫顿玛尔居民", |f| f.title);
             let greeting = flavor.map_or("你好，冒险家！", |f| f.greeting);
 
-            c.fill_round_rect(
+            let close_hov = is_hovered(ox + NPC_DIALOGUE_W - 24.0, oy + 5.0, 18.0, 18.0);
+            draw_newstyle_window(
+                c,
+                sprites,
                 ox,
                 oy,
                 NPC_DIALOGUE_W,
                 NPC_DIALOGUE_H,
-                6.0,
-                Rgba::new(16, 19, 28, 246),
-            );
-            c.stroke_round_rect(
-                ox,
-                oy,
-                NPC_DIALOGUE_W,
-                NPC_DIALOGUE_H,
-                6.0,
-                Rgba::new(210, 176, 100, 240),
-                1.8,
-            );
-            c.stroke_round_rect(
-                ox + 3.0,
-                oy + 3.0,
-                NPC_DIALOGUE_W - 6.0,
-                NPC_DIALOGUE_H - 6.0,
-                4.0,
-                Rgba::new(92, 76, 46, 200),
-                1.0,
-            );
-            c.fill_round_rect(
-                ox + 8.0,
-                oy + 7.0,
-                NPC_DIALOGUE_W - 16.0,
-                24.0,
-                3.0,
-                Rgba::new(36, 29, 19, 242),
-            );
-            c.fill_text(
                 &format!("{name}  ·  {title}"),
-                ox + NPC_DIALOGUE_W * 0.5,
-                oy + 23.0,
-                11.5,
-                Rgba::new(255, 224, 138, 255),
-                TextAlign::Center,
-                Some(Rgba::new(0, 0, 0, 230)),
+                SHOP_UI_MEDALLION_SHOP,
+                close_hov,
             );
-            c.fill_round_rect(
-                ox + 12.0,
+            // Dark-blue recessed dialogue text well
+            c.fill_rect(
+                ox + 14.0,
                 oy + 38.0,
-                NPC_DIALOGUE_W - 24.0,
+                NPC_DIALOGUE_W - 28.0,
                 78.0,
-                3.0,
-                Rgba::new(10, 13, 20, 235),
+                Rgba::new(9, 15, 25, 240),
             );
-            c.stroke_round_rect(
-                ox + 12.0,
+            c.stroke_rect(
+                ox + 14.0,
                 oy + 38.0,
-                NPC_DIALOGUE_W - 24.0,
+                NPC_DIALOGUE_W - 28.0,
                 78.0,
-                3.0,
-                Rgba::new(112, 96, 66, 185),
+                Rgba::new(58, 92, 134, 220),
                 1.0,
             );
             // Wrap CJK greeting cleanly into up to 3 lines of ~21 chars
@@ -5227,7 +5212,7 @@ pub fn draw_progress_panel_with_shop(
                 let line: String = chunk.iter().collect();
                 c.fill_text(
                     &line,
-                    ox + 22.0,
+                    ox + 24.0,
                     oy + 60.0 + line_idx as f32 * 20.0,
                     11.0,
                     Rgba::new(238, 228, 200, 255),
@@ -5238,14 +5223,16 @@ pub fn draw_progress_panel_with_shop(
             let bx = ox + NPC_DIALOGUE_CLOSE_X;
             let by = oy + NPC_DIALOGUE_CLOSE_Y;
             let hovered = is_hovered(bx, by, NPC_DIALOGUE_CLOSE_W, NPC_DIALOGUE_CLOSE_H);
-            draw_gui_button(
+            draw_newstyle_button(
                 c,
+                sprites,
                 bx,
                 by,
                 NPC_DIALOGUE_CLOSE_W,
                 NPC_DIALOGUE_CLOSE_H,
                 "关闭",
                 hovered,
+                false,
             );
         }
         ProgressPanelKind::SystemMenu => {

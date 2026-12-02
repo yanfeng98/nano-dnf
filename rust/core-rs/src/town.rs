@@ -642,7 +642,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 6] = [
     },
 ];
 
-const PLAZA_NPCS: [TownNpcPlacement; 7] = [
+const PLAZA_NPCS: [TownNpcPlacement; 8] = [
     TownNpcPlacement {
         id: "firepot",
         x: 344.0,
@@ -650,6 +650,14 @@ const PLAZA_NPCS: [TownNpcPlacement; 7] = [
         facing: -1,
         label: "火罐",
         action: TownNpcAction::DanjiMenu,
+    },
+    TownNpcPlacement {
+        id: "robato",
+        x: 695.0,
+        z: 74.0,
+        facing: -1,
+        label: "洛巴赫",
+        action: TownNpcAction::Dialogue("robato"),
     },
     TownNpcPlacement {
         id: "norton",
@@ -857,6 +865,12 @@ pub fn town_npc_flavor(id: &str) -> Option<TownNpcFlavor> {
             name: "木罐",
             title: "袖珍罐五兄弟 · 木罐",
             greeting: "魔导师公会这边真是安静呢！兄弟们都在各处摆摊，我也不能偷懒呀。",
+        }),
+        "robato" => Some(TownNpcFlavor {
+            id: "robato",
+            name: "洛巴赫",
+            title: "赫顿玛尔废墟卫士 · 洛巴赫",
+            greeting: "为了贝尔玛尔与阿拉德的安宁，请时刻保持警惕，年轻的剑士。",
         }),
         _ => None,
     }
