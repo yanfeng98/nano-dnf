@@ -1524,9 +1524,52 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
             }
         }
 
-        c.draw_image(
-            sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
-        );
+        let mut drawn_custom_body = false;
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("waveWheelSlasher") {
+            if let Some(ww_body) = sprites.get("waveWheelBody") {
+                let ww_col: u32 = if p.wave_wheel_phase == 1 {
+                    let grab_prog = (p.wave_wheel_elapsed
+                        / core_rs::player::WAVE_WHEEL_GRAB_DURATION)
+                        .clamp(0.0, 0.999);
+                    5 + ((grab_prog * 6.0) as u32).min(5)
+                } else {
+                    let dur = core_rs::TABLES
+                        .skills
+                        .get("waveWheelSlasher")
+                        .map(|s| s.duration.max(0.001))
+                        .unwrap_or(0.35);
+                    let try_prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                    ((try_prog * 5.0) as u32).min(4)
+                };
+                let ww_sx = (ww_col * cell_w).min(ww_body.width().saturating_sub(cell_w));
+                if p.wave_wheel_phase == 1 {
+                    // Subtle golden-white invincibility shimmer during grab-spin-launch
+                    c.draw_image_tinted(
+                        ww_body,
+                        ww_sx,
+                        0,
+                        cell_w,
+                        cell_h,
+                        draw_x - 2.0,
+                        draw_y - 2.0,
+                        dw + 4.0,
+                        dh + 4.0,
+                        flip,
+                        0.32,
+                        [255, 240, 180],
+                    );
+                }
+                c.draw_image(
+                    ww_body, ww_sx, 0, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
+                );
+                drawn_custom_body = true;
+            }
+        }
+        if !drawn_custom_body {
+            c.draw_image(
+                sh, sx, sy, cell_w, cell_h, draw_x, draw_y, dw, dh, flip, 1.0, 0.0,
+            );
+        }
 
         // Purple-green poison tint overlay when player has active `poison` status
         if p.poison_timer > 0.0 {
@@ -1628,6 +1671,88 @@ pub fn draw_player(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     arc_alpha,
                     0.0,
                 );
+            }
+        }
+
+        // Native `.NPK` Wave Wheel Slasher (`裂波斩`) slash arcs & rotating wave wheel (`vaneslash.NPK`)
+        if p.skill_timer > 0.0 && p.skill_id.as_deref() == Some("waveWheelSlasher") {
+            if let Some(vfx) = sprites.get("waveWheelVfx") {
+                const CELL: u32 = 256;
+                if p.wave_wheel_phase == 0 {
+                    // Forward grab slash (`vaneslash/up.img` row 0 cols 0..5)
+                    let dur = core_rs::TABLES
+                        .skills
+                        .get("waveWheelSlasher")
+                        .map(|s| s.duration.max(0.001))
+                        .unwrap_or(0.35);
+                    let prog = (1.0 - p.skill_timer / dur).clamp(0.0, 0.999);
+                    let col = ((prog * 5.0) as u32).min(4);
+                    let size = 192.0f32;
+                    let cx = px + p.facing as f32 * 42.0;
+                    let cy = py - 58.0;
+                    c.draw_image_additive(
+                        vfx,
+                        col * CELL,
+                        0,
+                        CELL,
+                        CELL,
+                        cx - size * 0.5,
+                        cy - size * 0.5,
+                        size,
+                        size,
+                        flip,
+                        0.92,
+                        0.0,
+                    );
+                } else {
+                    // Rotating wave wheel (`vaneslash/lighting.img` 19 frames across rows 1..2)
+                    let grab_prog = (p.wave_wheel_elapsed
+                        / core_rs::player::WAVE_WHEEL_GRAB_DURATION)
+                        .clamp(0.0, 0.999);
+                    let frame = ((grab_prog * 19.0) as u32).min(18);
+                    let r = 1 + (frame / 10);
+                    let col = frame % 10;
+                    let wheel_w = 286.0f32;
+                    let wheel_h = 204.0f32;
+                    let cx = px + p.facing as f32 * 48.0;
+                    let cy = py - 46.0;
+                    c.draw_image_additive(
+                        vfx,
+                        col * CELL,
+                        r * CELL,
+                        CELL,
+                        CELL,
+                        cx - wheel_w * 0.5,
+                        cy - wheel_h * 0.5,
+                        wheel_w,
+                        wheel_h,
+                        flip,
+                        0.95,
+                        0.0,
+                    );
+                    // Finisher downward launch slash (`vaneslash/down.img` row 0 cols 5..10)
+                    if p.wave_wheel_elapsed >= 0.44 {
+                        let fin_prog = ((p.wave_wheel_elapsed - 0.44)
+                            / (core_rs::player::WAVE_WHEEL_GRAB_DURATION - 0.44).max(0.01))
+                        .clamp(0.0, 0.999);
+                        let dcol = 5 + ((fin_prog * 5.0) as u32).min(4);
+                        let dsize = 216.0f32;
+                        c.draw_image_additive(
+                            vfx,
+                            dcol * CELL,
+                            0,
+                            CELL,
+                            CELL,
+                            cx - dsize * 0.5,
+                            cy - dsize * 0.5 - 12.0,
+                            dsize,
+                            dsize,
+                            flip,
+                            0.90,
+                            0.0,
+                        );
+                    }
+                }
             }
         }
 
@@ -3489,9 +3614,13 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                         0.0,
                     );
                 }
-            } else if matches!(sk_id, "backstep" | "tripleSlash" | "kazan") {
+            } else if matches!(
+                sk_id,
+                "backstep" | "tripleSlash" | "kazan" | "waveWheelSlasher"
+            ) {
                 // `backstep` has no body overlay; `tripleSlash` uses `sunderlandVfx`;
-                // `kazan` renders its native circle & ghost via `state.fields` (`sunderlandKazan`).
+                // `kazan` renders its native circle & ghost via `state.fields` (`sunderlandKazan`);
+                // `waveWheelSlasher` renders its native `vaneslash` arcs & wheel via `waveWheelVfx`.
                 // Skipping `effects.png` prevents indexing into EXTRA_ROWS (14=bloodOrb, 15=diveSlash, 16=rageSlash).
             } else if let (Some(row), Some(eff)) = (
                 core_rs::TABLES

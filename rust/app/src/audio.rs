@@ -273,10 +273,14 @@ mod win_audio {
                             Some("hellbenter" | "hellbenterSlam") => {
                                 Some("assets/sfx/sm_bloodriven_01.ogg")
                             }
+                            Some("waveWheelSlasher") => Some("assets/sfx/sm_yeolpa_up.ogg"),
                             _ => Some("assets/sfx/sm_atk_01.ogg"),
                         },
                         0.45,
                     ),
+                    "waveWheelSpin" => (Some("assets/sfx/yeolpa_wind.ogg"), 0.50),
+                    "waveWheelHit" => (Some("assets/sfx/yeolpa_wind_hit.ogg"), 0.44),
+                    "waveWheelFinish" => (Some("assets/sfx/sm_yeolpa_down.ogg"), 0.50),
                     "playerHurt" => (Some("assets/sfx/sm_dmg_01.ogg"), 0.45),
                     "playerDie" => (Some("assets/sfx/sm_die.ogg"), 0.5),
                     "enemyHurt" => (

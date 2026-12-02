@@ -4317,4 +4317,61 @@ mod tests {
         assert!(clear_fx.contains(&SessionEffect::Save));
         assert_eq!(s.loadout[3], None);
     }
+
+    #[test]
+    fn test_wave_wheel_slasher_key_q_default_slot_and_grab_flow() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 42);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        assert_eq!(
+            s.loadout[6].as_deref(),
+            Some("waveWheelSlasher"),
+            "Q slot (index 6) must default to waveWheelSlasher (`裂波斩`)"
+        );
+
+        s.state.enemies.clear();
+        s.state.player.x = 320.0;
+        s.state.player.y = core_rs::ARENA_GROUND_Y;
+        s.state.player.z = 0.0;
+        s.state.player.facing = 1;
+        s.state.player.on_ground = true;
+        s.state.player.mp = s.state.player.max_mp;
+
+        let mut target =
+            core_rs::enemy::create_enemy(&mut s.state, "grunt", 370.0, 0.0, None, None);
+        target.max_hp = 500.0;
+        target.hp = 500.0;
+        let target_id = target.id;
+        s.state.enemies.push(target);
+
+        let _ = s.on_key(SessionKey::KeyQ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyQ, false);
+
+        let mut entered_grab = false;
+        for _ in 0..75 {
+            let _ = s.tick(DT);
+            if s.state.player.wave_wheel_phase == 1 {
+                entered_grab = true;
+                assert!(s.state.player.invuln > 0.0);
+                assert_eq!(s.state.player.wave_wheel_grabbed_id, Some(target_id));
+            }
+        }
+        assert!(
+            entered_grab,
+            "pressing KeyQ must cast waveWheelSlasher and grab target"
+        );
+        assert!(
+            s.state
+                .player
+                .skill_cooldowns
+                .get("waveWheelSlasher")
+                .copied()
+                .unwrap_or(0.0)
+                > 0.0,
+            "waveWheelSlasher must enter independent cooldown after casting via KeyQ"
+        );
+    }
 }
