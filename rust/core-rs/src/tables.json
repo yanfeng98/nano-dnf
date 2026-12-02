@@ -569,7 +569,7 @@
       "activeTo": 0.28,
       "reach": 86,
       "heightPad": 20,
-      "depthReach": 0.30,
+      "depthReach": 0.3,
       "knockbackX": 80,
       "launch": 0,
       "radius": 135,
@@ -1176,7 +1176,7 @@
       "bomber": true
     },
     "frostGoblin": {
-      "label": "青哥布林",
+      "label": "冰霜哥布林",
       "race": "人型",
       "level": 8,
       "behavior": "ranged",
@@ -10945,8 +10945,8 @@
               "type": "frostGoblin",
               "x": 640,
               "depth": 0.545,
-              "level": 9,
-              "xp": 118
+              "level": 8,
+              "xp": 112
             },
             {
               "type": "frostGoblin",
@@ -11170,7 +11170,7 @@
               "type": "sirogaru",
               "x": 435,
               "depth": 0.682,
-              "level": 9,
+              "level": 8,
               "xp": 112
             },
             {
@@ -11851,7 +11851,7 @@
               "type": "lugaru",
               "x": 530,
               "depth": 0.341,
-              "level": 9,
+              "level": 8,
               "xp": 112
             },
             {
@@ -12047,7 +12047,7 @@
               "xp": 616
             },
             {
-              "type": "sirogaru",
+              "type": "lugaru",
               "x": 460,
               "depth": 0.25,
               "level": 8,

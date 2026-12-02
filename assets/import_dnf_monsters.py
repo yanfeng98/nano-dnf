@@ -86,6 +86,14 @@ ROSTER = [
 # anchor per frame, exactly like a body does.
 OVERLAYS = {
     "boss": [("sprite_monster_tau_equipment.NPK", "tau/equipment/hair02.img")],
+    # Script_70.pvf SeaGab.mob (青哥布林): body7 + native SeaGab equipment set
+    "goblinBlue": [
+        ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/bcc1-2.img"),
+        ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/tcc1-2.img"),
+        ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/gcc1-3.img"),
+        ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/hcc2.img"),
+        ("sprite_monster_goblin_equipment.NPK", "goblin/equipment/acc4.img"),
+    ],
 }
 
 # Where the ground point sits inside a cell. Not centred: a monster's art is
