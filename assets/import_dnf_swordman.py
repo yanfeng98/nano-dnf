@@ -598,10 +598,10 @@ def place(
 
     `foot` is the body mask from `composed_frame`, in this frame's own box - see
     `foot_centre` for why the finished picture is the wrong thing to measure.
-    When `use_native_x` is True (used for `run` stride frames 105..112 where the
-    lowest pixel alternates between front and back foot), align horizontally by
-    the client's native `ORIGIN[0]` instead of `foot_centre` so the torso never
-    whips left/right across frames.
+    When `use_native_x` is True (used for `run` stride frames 105..112 and `walk`
+    stride frames 180..187 where the lowest pixel alternates between front and
+    back foot), align horizontally by the client's native `ORIGIN[0]` instead
+    of `foot_centre` so the torso never whips left/right across frames.
     """
     scaled = frame.resize(
         (max(1, round(frame.width * SCALE)), max(1, round(frame.height * SCALE))),
@@ -842,7 +842,7 @@ def build(client: pathlib.Path, force: bool) -> Image.Image:
         for col, index in enumerate(CELLS[name][:COLS]):
             frame, x, y, foot = composed_frame(layer_frames, overlay_frames, index)
             cell = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
-            place(cell, frame, x, y, foot)
+            place(cell, frame, x, y, foot, use_native_x=(name in ("run", "walk")))
             sheet.alpha_composite(cell, (col * FRAME_W, row * FRAME_H))
     # 血之狂暴's arc, alone on its own row (`ragearc`): the weapon layer's own frames 188-209,
     # masked to the arc and graded to the reference's cream. `place` needs the frame's own box
@@ -925,7 +925,7 @@ def patch_movement_rows(client, force, target, rows):
                 raise SystemExit(f"{name} {index}: a clothing layer is missing this frame")
             frame, x, y, foot = composed_frame(layers, overlays, index)
             cell = Image.new("RGBA", (FRAME_W, FRAME_H))
-            place(cell, frame, x, y, foot, use_native_x=(name == "run"))
+            place(cell, frame, x, y, foot, use_native_x=(name in ("run", "walk")))
             strip.alpha_composite(cell, (col * FRAME_W, 0))
         sheet.paste(strip, (0, row * FRAME_H))
     return sheet
