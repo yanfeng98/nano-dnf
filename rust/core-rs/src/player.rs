@@ -449,7 +449,7 @@ pub fn update_player(
     };
     if effective_dir != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
         // If already dashing and the player reverses direction without double-tapping, exit dash.
-        if state.player.dashing && effective_dir != state.player.facing && fresh_dir == 0 {
+        if state.player.dashing && effective_dir != state.player.facing {
             state.player.dashing = false;
         }
         state.player.facing = effective_dir;
