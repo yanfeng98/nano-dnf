@@ -482,7 +482,7 @@ pub fn update_player(
     }
     if effective_dir != 0 && state.player.skill_timer <= 0.0 && !was_frozen {
         // If already dashing and the player reverses direction without double-tapping, exit dash.
-        if state.player.dashing && effective_dir != state.player.facing && fresh_dir == 0 {
+        if state.player.dashing && effective_dir != state.player.facing {
             state.player.dashing = false;
         }
         state.player.facing = effective_dir;
@@ -1809,7 +1809,7 @@ fn step_silver_fall(state: &mut State, dt: f64) {
 
             let height_ratio = (state.player.silver_fall_cast_height / 132.0).clamp(0.0, 1.0);
             let base_radius = active.shockwave.as_ref().map(|w| w.reach).unwrap_or(105.0);
-            let shockwave_radius = base_radius + height_ratio * 55.0;
+            let shockwave_radius = base_radius * (0.72 + height_ratio * 0.60);
             let wave_base = active.shockwave.as_ref().map(|w| w.damage).unwrap_or(10.0);
             let wave_growth = active.shockwave.as_ref().map(|w| w.growth).unwrap_or(2.0);
             let wave_kb = active
