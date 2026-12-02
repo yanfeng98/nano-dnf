@@ -44,6 +44,7 @@ fn render_dungeon_frame(
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,
+                shop_view: render_rs::ShopView::default(),
                 loadout_open: false,
                 loadout_slot: 0,
                 town_map_open: false,

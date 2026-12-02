@@ -1421,20 +1421,49 @@ pub fn can_sell_item(id: &str) -> Result<&'static ItemSpec, SellError> {
     Ok(spec)
 }
 
-pub fn try_sell_item(profile: &mut ProgressProfile, id: &str) -> Result<u32, SellError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuybackEntry {
+    pub item_id: String,
+    pub count: u32,
+    pub total_gold: u32,
+}
+
+pub fn sell_unit_price(spec: &ItemSpec) -> u32 {
+    (spec.price / 2).max(1)
+}
+
+pub fn try_sell_item_qty(
+    profile: &mut ProgressProfile,
+    id: &str,
+    qty: u32,
+) -> Result<(u32, u32), SellError> {
     let spec = can_sell_item(id)?;
     let count = profile.items.get(id).copied().unwrap_or(0);
-    if count == 0 {
+    if count == 0 || qty == 0 {
         return Err(SellError::NotInBag);
     }
-    let sell_price = (spec.price / 2).max(1);
-    if count <= 1 {
+    let sold_qty = qty.min(count);
+    let total_gold = sell_unit_price(spec).saturating_mul(sold_qty);
+    if count <= sold_qty {
         profile.items.shift_remove(id);
     } else {
-        profile.items.insert(id.to_string(), count - 1);
+        profile.items.insert(id.to_string(), count - sold_qty);
     }
-    add_gold(profile, i64::from(sell_price));
-    Ok(sell_price)
+    add_gold(profile, i64::from(total_gold));
+    Ok((sold_qty, total_gold))
+}
+
+pub fn try_sell_item(profile: &mut ProgressProfile, id: &str) -> Result<u32, SellError> {
+    try_sell_item_qty(profile, id, 1).map(|(_, gold)| gold)
+}
+
+pub fn try_buyback(profile: &mut ProgressProfile, entry: &BuybackEntry) -> bool {
+    if entry.count == 0 || item_spec(&entry.item_id).is_none() || profile.gold < entry.total_gold {
+        return false;
+    }
+    profile.gold -= entry.total_gold;
+    add_item(profile, &entry.item_id, entry.count);
+    true
 }
 
 pub fn mark_mail_read(profile: &mut ProgressProfile, idx: usize) -> bool {
@@ -2121,5 +2150,62 @@ mod tests {
         p.durability.insert("weapon".to_string(), 0);
         let broken_weapon = compute_character_stats(&p, 11);
         assert!(broken_weapon.phys_atk < with_armor.phys_atk);
+    }
+
+    #[test]
+    fn test_sell_qty_and_session_buyback_exact_price() {
+        let mut p = defaults();
+        p.gold = 100;
+        add_item(&mut p, "ironGreatsword", 1);
+        add_item(&mut p, "material", 5);
+        add_item(&mut p, "frostCrystal", 2);
+
+        // Unsellable guards apply to qty sells too
+        assert_eq!(
+            try_sell_item_qty(&mut p, "resurrectCoin", 1),
+            Err(SellError::UnsellableResurrectCoin)
+        );
+        assert_eq!(
+            try_sell_item_qty(&mut p, "frostCrystal", 2),
+            Err(SellError::UnsellableQuestItem)
+        );
+
+        // Single equipment sell returns BuybackEntry for 1 unit at half price
+        let sword_unit = sell_unit_price(item_spec("ironGreatsword").unwrap());
+        let (qty, gold) = try_sell_item_qty(&mut p, "ironGreatsword", 1).expect("sell sword");
+        assert_eq!(qty, 1);
+        assert_eq!(gold, sword_unit);
+        assert_eq!(p.items.get("ironGreatsword").copied().unwrap_or(0), 0);
+        assert_eq!(p.gold, 100 + sword_unit);
+
+        // Full-stack sell on material (qty = u32::MAX clamps to available stack of 5)
+        let mat_unit = sell_unit_price(item_spec("material").unwrap());
+        let (mat_qty, mat_gold) =
+            try_sell_item_qty(&mut p, "material", u32::MAX).expect("sell full stack");
+        assert_eq!(mat_qty, 5);
+        assert_eq!(mat_gold, mat_unit * 5);
+        assert_eq!(p.items.get("material").copied().unwrap_or(0), 0);
+        assert_eq!(p.gold, 100 + sword_unit + mat_gold);
+
+        // Buyback restores exact stack at exact sell price
+        let entry = BuybackEntry {
+            item_id: "material".to_string(),
+            count: mat_qty,
+            total_gold: mat_gold,
+        };
+        assert!(try_buyback(&mut p, &entry));
+        assert_eq!(p.items.get("material").copied(), Some(5));
+        assert_eq!(p.gold, 100 + sword_unit);
+
+        // Insufficient gold rejects buyback without mutating bag or gold
+        p.gold = 0;
+        let sword_entry = BuybackEntry {
+            item_id: "ironGreatsword".to_string(),
+            count: 1,
+            total_gold: sword_unit,
+        };
+        assert!(!try_buyback(&mut p, &sword_entry));
+        assert_eq!(p.items.get("ironGreatsword").copied().unwrap_or(0), 0);
+        assert_eq!(p.gold, 0);
     }
 }
