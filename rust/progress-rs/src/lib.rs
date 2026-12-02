@@ -26,6 +26,7 @@ pub const CONSUMABLE_QUICKBAR_SLOTS: [Option<&str>; 6] = [
 pub enum ItemCategory {
     Consumable,
     Material,
+    Profession,
     Equipment,
     Quest,
 }

@@ -28,6 +28,8 @@ pub struct Input {
     pub down: bool,
     pub jump: bool,
     pub attack: bool,
+    /// Classic DNF skill command key (`Z`), used for command inputs like `→→Z` / `←←Z` Triple Slash.
+    pub command_z: bool,
     pub skills: [bool; 20],
     /// Non-repeat key-down edge count captured between ticks for ArrowLeft (prevents dropped fast taps).
     pub tap_left: u8,
@@ -140,6 +142,8 @@ pub struct Player {
     pub jump_buffer: f64,
     pub triple_slash_stage: u8,
     pub triple_slash_window: f64,
+    pub triple_slash_cmd_dir: i32,
+    pub triple_slash_cmd_timer: f64,
     pub wave_wheel_phase: u8,
     pub wave_wheel_grabbed_id: Option<u32>,
     pub wave_wheel_elapsed: f64,
@@ -237,6 +241,8 @@ impl Player {
         self.jump_buffer = 0.0;
         self.triple_slash_stage = 0;
         self.triple_slash_window = 0.0;
+        self.triple_slash_cmd_dir = 0;
+        self.triple_slash_cmd_timer = 0.0;
         self.wave_wheel_phase = 0;
         self.wave_wheel_grabbed_id = None;
         self.wave_wheel_elapsed = 0.0;

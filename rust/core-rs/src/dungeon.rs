@@ -398,6 +398,7 @@ pub fn prop_scale(piece: &str) -> [f64; 2] {
         "treeReference" => [0.71, 0.715],
         "treeBossFruit" => [0.715, 0.715],
         "grass" | "grassThin" => [0.77, 0.62],
+        "poisonFlower" => [NATIVE_SCALE, NATIVE_SCALE],
         "grassWide" | "fgBush" => [0.85, 0.85],
         "chest" => [0.72, 0.72],
         "tomb" => [0.50, 0.50],
@@ -410,6 +411,7 @@ fn prop_art_base(piece: &str) -> Option<[f64; 2]> {
     match piece {
         "grass" => Some([39.0, 87.0]),
         "grassThin" => Some([17.0, 76.0]),
+        "poisonFlower" => Some([40.0, 72.0]),
         "grassWide" => Some([127.0, 66.0]),
         "fgBush" => Some([233.0, 234.0]),
         "grassFlower" => Some([188.0, 78.0]),
