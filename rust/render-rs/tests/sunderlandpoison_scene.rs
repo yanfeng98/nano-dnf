@@ -38,6 +38,9 @@ fn render_dungeon_frame(
             map_mode: MapMode::Window,
             overlay: ModalOverlay {
                 progress_panel: ProgressPanelKind::None,
+                character_info_open: false,
+                character_info_tab: 0,
+                character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
                 confirm_repair_all: false,

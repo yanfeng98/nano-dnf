@@ -414,9 +414,7 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
         );
     }
     if char_info_visible {
-        let char_off = if side_by_side_bag {
-            ov.character_info_offset
-        } else if ov.character_info_offset != (0.0, 0.0) {
+        let char_off = if side_by_side_bag || ov.character_info_offset != (0.0, 0.0) {
             ov.character_info_offset
         } else {
             ov.panel_offset
@@ -1046,15 +1044,15 @@ mod tests {
             hit_test_progress_panel(ProgressPanelKind::Equip, &progress, 558.0, 157.0),
             None
         );
-        let (st_ox, st_oy) = status_panel_origin_with_offset((0.0, 0.0));
+        let (cx, cy, cw, ch) = character_info_close_rect(false, (0.0, 0.0));
         assert_eq!(
             hit_test_progress_panel(
                 ProgressPanelKind::Equip,
                 &progress,
-                st_ox + 240.0,
-                st_oy + 360.0
+                cx + cw * 0.5,
+                cy + ch * 0.5
             ),
-            Some(PanelAction::Close)
+            Some(PanelAction::CloseCharacterInfo)
         );
 
         // Hit-testing Quest: row 0 at (334+22, 80+32) = (356, 112)

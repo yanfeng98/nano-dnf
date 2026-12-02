@@ -3481,8 +3481,9 @@ pub fn draw_character_info_panel_full(
             );
 
             // Middle 16-stat 2-column grid (8 rows x 2 cols, native 15x15 icons from profile_icon.img)
+            type StatCell<'a> = (usize, &'a str, String);
             let stats = progress_rs::compute_character_stats(progress, lv);
-            let stat_rows: [((usize, &str, String), (usize, &str, String)); 8] = [
+            let stat_rows: [(StatCell<'_>, StatCell<'_>); 8] = [
                 (
                     (0, "HP", format!("{}/{}", stats.max_hp, stats.max_hp)),
                     (1, "MP", format!("{}/{}", stats.max_mp, stats.max_mp)),
