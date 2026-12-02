@@ -72,6 +72,8 @@
     "sm_triple3.ogg",
     "sm_upslash.ogg",
     "sm_wave.ogg",
+    "sm_yeolpa_down.ogg",
+    "sm_yeolpa_up.ogg",
     "staff_hit.ogg",
     "tau_axeswing.ogg",
     "tau_breath.ogg",
@@ -86,7 +88,10 @@
     "tau_talk_01.ogg",
     "throw_bomb.ogg",
     "throw_stone.ogg",
-    "tstone_break.ogg"
+    "tstone_break.ogg",
+    "yeolpa_flash.ogg",
+    "yeolpa_wind.ogg",
+    "yeolpa_wind_hit.ogg"
   ],
   "map": {
     "player_attack": [
@@ -155,6 +160,21 @@
     ],
     "player_skill_silverFall": [
       "sm_wave.ogg"
+    ],
+    "player_skill_waveWheelSlasher": [
+      "sm_yeolpa_up.ogg"
+    ],
+    "player_skill_waveWheelSlasher_finish": [
+      "sm_yeolpa_down.ogg"
+    ],
+    "wave_wheel_spin": [
+      "yeolpa_wind.ogg"
+    ],
+    "wave_wheel_hit": [
+      "yeolpa_wind_hit.ogg"
+    ],
+    "wave_wheel_flash": [
+      "yeolpa_flash.ogg"
     ],
     "stone_pillar_break": [
       "tstone_break.ogg"

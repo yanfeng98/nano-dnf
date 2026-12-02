@@ -103,6 +103,10 @@ pub struct Player {
     pub jump_buffer: f64,
     pub triple_slash_stage: u8,
     pub triple_slash_window: f64,
+    pub wave_wheel_phase: u8,
+    pub wave_wheel_grabbed_id: Option<u32>,
+    pub wave_wheel_elapsed: f64,
+    pub wave_wheel_hits_done: u8,
     pub dashing: bool,
     pub dash_tap_dir: i32,
     pub dash_tap_timer: f64,
@@ -190,6 +194,10 @@ impl Player {
         self.jump_buffer = 0.0;
         self.triple_slash_stage = 0;
         self.triple_slash_window = 0.0;
+        self.wave_wheel_phase = 0;
+        self.wave_wheel_grabbed_id = None;
+        self.wave_wheel_elapsed = 0.0;
+        self.wave_wheel_hits_done = 0;
         self.invuln = 0.0;
         self.solid_invuln = 0.0;
         self.hurt_timer = 0.0;

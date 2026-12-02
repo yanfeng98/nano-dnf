@@ -554,6 +554,26 @@
         "duration": 20.0,
         "attackPower": 1.25
       }
+    },
+    "waveWheelSlasher": {
+      "id": "waveWheelSlasher",
+      "name": "裂波斩",
+      "key": "Q",
+      "mp": 20,
+      "cooldown": 8.0,
+      "damage": 14,
+      "growth": 2,
+      "duration": 0.35,
+      "groundOnly": true,
+      "activeFrom": 0.14,
+      "activeTo": 0.28,
+      "reach": 86,
+      "heightPad": 20,
+      "depthReach": 0.30,
+      "knockbackX": 80,
+      "launch": 0,
+      "radius": 135,
+      "hits": 1
     }
   },
   "SKILL_HIT_STOP": {
@@ -591,7 +611,13 @@
     ],
     "silverFall": 0.06,
     "hellbenterSlam": 0.12,
-    "tripleSlash": 0.04
+    "tripleSlash": 0.04,
+    "waveWheelSlasher": [
+      0.05,
+      0.035,
+      0.035,
+      0.07
+    ]
   },
   "SKILL_ORDER": [
     "upSlash",
@@ -610,7 +636,8 @@
     "normalWave",
     "backstep",
     "tripleSlash",
-    "kazan"
+    "kazan",
+    "waveWheelSlasher"
   ],
   "CASTABLE_SKILLS": [
     "upSlash",
@@ -632,7 +659,8 @@
     "hellbenterSlam",
     "backstep",
     "tripleSlash",
-    "kazan"
+    "kazan",
+    "waveWheelSlasher"
   ],
   "ENEMY_TYPES": {
     "grunt": {

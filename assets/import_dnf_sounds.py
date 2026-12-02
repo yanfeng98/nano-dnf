@@ -31,6 +31,7 @@ DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "sfx"
 
 SWORDMAN = "sounds_char_swordman.npk"
+SWORDMAN_EFFECT = "sounds_char_swordman_effect.npk"
 MON_ACT1 = "sounds_mon_act1.npk"
 AMB = "sounds_amb.npk"
 AMB_EFFECT = "sounds_effect_amb.npk"
@@ -84,6 +85,11 @@ SOUNDS = {
     "player_skill_berserk": [(SWORDMAN, "sounds/char/swordman/sm_flense.ogg")],
     "player_skill_hellbenter": [(SWORDMAN, "sounds/char/swordman/sm_ancient.ogg")],
     "player_skill_silverFall": [(SWORDMAN, "sounds/char/swordman/sm_wave.ogg")],
+    "player_skill_waveWheelSlasher": [(SWORDMAN, "sounds/char/swordman/sm_yeolpa_up.ogg")],
+    "player_skill_waveWheelSlasher_finish": [(SWORDMAN, "sounds/char/swordman/sm_yeolpa_down.ogg")],
+    "wave_wheel_spin": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/yeolpa_wind.ogg")],
+    "wave_wheel_hit": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/yeolpa_wind_hit.ogg")],
+    "wave_wheel_flash": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/yeolpa_flash.ogg")],
 
     # actionstonepillar.obj -> TRAP_STONE_BREAK -> audio.xml; native file, no synthesis.
     "stone_pillar_break": [(AMB_EFFECT, "sounds/effect/amb/tstone_break.ogg")],

@@ -730,6 +730,10 @@ pub fn update_player(
             state.player.skill_hit_done = false;
             state.player.field_spawned = false;
             state.player.skill_hits_done = 0;
+            state.player.wave_wheel_phase = 0;
+            state.player.wave_wheel_grabbed_id = None;
+            state.player.wave_wheel_elapsed = 0.0;
+            state.player.wave_wheel_hits_done = 0;
             state.player.channel_released_at = None;
             state.player.channel_tick_at = skill_spec
                 .channel
@@ -887,7 +891,9 @@ pub fn update_player(
 
     if state.player.skill_timer > 0.0 {
         if let Some(active_id) = state.player.skill_id.clone() {
-            if let Some(active) = TABLES.skills.get(&active_id) {
+            if active_id == "waveWheelSlasher" {
+                step_wave_wheel_slasher(state, dt);
+            } else if let Some(active) = TABLES.skills.get(&active_id) {
                 let skill_elapsed = active.duration - state.player.skill_timer;
                 let hit_count = active.hits.unwrap_or(1).max(1);
 
@@ -1228,4 +1234,246 @@ pub fn update_player(
     }
 
     !rooted
+}
+
+/// Duration of the grab-spin-launch phase of `裂波斩` (`waveWheelSlasher`) once a grabbable target is caught.
+pub const WAVE_WHEEL_GRAB_DURATION: f64 = 0.68;
+const WAVE_WHEEL_HIT_TIMES: [f64; 3] = [0.16, 0.34, 0.52];
+const WAVE_WHEEL_HOLD_AHEAD: f64 = 48.0;
+const WAVE_WHEEL_AOE_RADIUS: f64 = 135.0;
+
+fn is_enemy_grabbable(e: &Enemy) -> bool {
+    !e.dead && !e.super_armor && e.behavior != "building"
+}
+
+fn push_wave_wheel_cue(state: &mut State, kind: &str) {
+    if state.sounds.len() >= 64 {
+        state.sounds.remove(0);
+    }
+    state.sounds.push(SoundEvent {
+        kind: kind.to_string(),
+        x: state.player.x,
+        z: state.player.z,
+        t: state.time,
+        enemy_type: None,
+        attack_kind: None,
+        skill_id: Some("waveWheelSlasher".to_string()),
+        stage: None,
+        native_object: None,
+        enemy_id: None,
+    });
+}
+
+fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
+    let Some(active) = TABLES.skills.get("waveWheelSlasher") else {
+        state.player.skill_timer = 0.0;
+        state.player.skill_id = None;
+        return;
+    };
+
+    let base_damage = ((active.damage
+        + f64::from(state.player.level - 1) * active.growth
+        + state.player.attack_bonus
+        + state.player.equip_attack_bonus)
+        * state.player.skill_power
+        * buff_scale(&state.player, "attackPower")
+        + 0.5)
+        .floor();
+
+    if state.player.wave_wheel_phase == 0 {
+        let skill_elapsed = active.duration - state.player.skill_timer;
+        if !state.player.skill_hit_done
+            && skill_elapsed >= active.active_from
+            && skill_elapsed <= active.active_to
+        {
+            state.player.skill_hit_done = true;
+            let skill_box = attack_box(&state.player, active.reach, active.height_pad, None);
+            let depth_reach = active.depth_reach.unwrap_or(0.30);
+            let px = state.player.x;
+            let pz = state.player.z;
+            swing_props(state, skill_box, Some(depth_reach), Some((px, pz)), None);
+
+            let mut in_box: Vec<usize> = Vec::new();
+            for e_idx in 0..state.enemies.len() {
+                if state.enemies[e_idx].dead {
+                    continue;
+                }
+                if !in_reach_of(state.enemies[e_idx].z, pz, depth_reach) {
+                    continue;
+                }
+                let eb = body_box(
+                    state.enemies[e_idx].x,
+                    state.enemies[e_idx].y,
+                    state.enemies[e_idx].width,
+                    state.enemies[e_idx].height,
+                );
+                if boxes_overlap(skill_box, eb) {
+                    in_box.push(e_idx);
+                }
+            }
+
+            // Pick closest grabbable target in front reach
+            let grab_target = in_box
+                .iter()
+                .copied()
+                .filter(|&i| is_enemy_grabbable(&state.enemies[i]))
+                .min_by(|&a, &b| {
+                    let da = floor_distance(state.enemies[a].x, state.enemies[a].z, px, pz);
+                    let db = floor_distance(state.enemies[b].x, state.enemies[b].z, px, pz);
+                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                });
+
+            if let Some(grab_idx) = grab_target {
+                let grab_id = state.enemies[grab_idx].id;
+                let opts = DamageEnemyOptions {
+                    grabbed: WAVE_WHEEL_GRAB_DURATION,
+                    hit_stop: skill_hit_stop("waveWheelSlasher", 0),
+                    ..Default::default()
+                };
+                damage_enemy(state, grab_idx, base_damage, 0.0, px, &opts);
+
+                // Transition into grab-spin-launch with full player invincibility
+                state.player.wave_wheel_phase = 1;
+                state.player.wave_wheel_grabbed_id = Some(grab_id);
+                state.player.wave_wheel_elapsed = 0.0;
+                state.player.wave_wheel_hits_done = 0;
+                state.player.skill_timer = WAVE_WHEEL_GRAB_DURATION;
+                state.player.invuln = state.player.invuln.max(WAVE_WHEEL_GRAB_DURATION);
+                state.player.solid_invuln = state.player.solid_invuln.max(WAVE_WHEEL_GRAB_DURATION);
+
+                let wheel_x = px + f64::from(state.player.facing) * WAVE_WHEEL_HOLD_AHEAD;
+                if let Some(grabbed) = state
+                    .enemies
+                    .iter_mut()
+                    .find(|e| e.id == grab_id && !e.dead)
+                {
+                    grabbed.x = wheel_x;
+                    grabbed.z = pz;
+                    grabbed.y = ARENA_GROUND_Y - 18.0;
+                    grabbed.vx = 0.0;
+                    grabbed.vy = 0.0;
+                    grabbed.vz = 0.0;
+                    grabbed.on_ground = false;
+                }
+
+                let mut eff = Effect::new("waveWheel", WAVE_WHEEL_GRAB_DURATION);
+                eff.x = wheel_x;
+                eff.y = ARENA_GROUND_Y;
+                eff.z = pz;
+                eff.radius = WAVE_WHEEL_AOE_RADIUS;
+                state.effects.push(eff);
+                push_wave_wheel_cue(state, "waveWheelSpin");
+                return;
+            } else {
+                // Grab-immune / super-armor / whiff fallback: resolve initial forward slash only
+                for e_idx in in_box {
+                    apply_skill_hit(state, e_idx, base_damage, active, 0, None);
+                }
+            }
+        }
+
+        state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+        if state.player.skill_timer == 0.0 {
+            state.player.skill_id = None;
+            state.player.wave_wheel_phase = 0;
+            state.player.wave_wheel_grabbed_id = None;
+            state.player.wave_wheel_elapsed = 0.0;
+            state.player.wave_wheel_hits_done = 0;
+        }
+        return;
+    }
+
+    // Phase 1: grab-spin-launch (invincible + rotating wave wheel multi-hit AoE + launch finisher)
+    state.player.wave_wheel_elapsed += dt;
+    let remaining = (state.player.skill_timer - dt).max(0.0);
+    state.player.invuln = state.player.invuln.max(remaining);
+    state.player.solid_invuln = state.player.solid_invuln.max(remaining);
+
+    let wheel_x = state.player.x + f64::from(state.player.facing) * WAVE_WHEEL_HOLD_AHEAD;
+    let wheel_z = state.player.z;
+
+    // Keep the grabbed target suspended in front of the player until the finisher releases it
+    if (state.player.wave_wheel_hits_done as usize) < WAVE_WHEEL_HIT_TIMES.len() {
+        if let Some(gid) = state.player.wave_wheel_grabbed_id {
+            if let Some(grabbed) = state.enemies.iter_mut().find(|e| e.id == gid && !e.dead) {
+                grabbed.x = wheel_x;
+                grabbed.z = wheel_z;
+                grabbed.y = ARENA_GROUND_Y - 18.0;
+                grabbed.vx = 0.0;
+                grabbed.vy = 0.0;
+                grabbed.vz = 0.0;
+                grabbed.on_ground = false;
+                grabbed.grabbed = grabbed.grabbed.max(0.1);
+            }
+        }
+    }
+
+    while (state.player.wave_wheel_hits_done as usize) < WAVE_WHEEL_HIT_TIMES.len() {
+        let hit_idx = state.player.wave_wheel_hits_done as usize;
+        if state.player.wave_wheel_elapsed < WAVE_WHEEL_HIT_TIMES[hit_idx] {
+            break;
+        }
+        state.player.wave_wheel_hits_done += 1;
+        let is_finisher = hit_idx + 1 == WAVE_WHEEL_HIT_TIMES.len();
+        let hit_dmg = (base_damage * if is_finisher { 1.4 } else { 0.85 } + 0.5).floor();
+        let aoe_radius = active.radius.max(WAVE_WHEEL_AOE_RADIUS);
+        let grabbed_id = state.player.wave_wheel_grabbed_id;
+
+        for e_idx in 0..state.enemies.len() {
+            if state.enemies[e_idx].dead {
+                continue;
+            }
+            let is_grabbed = grabbed_id == Some(state.enemies[e_idx].id);
+            let in_aoe = is_grabbed
+                || floor_distance(
+                    state.enemies[e_idx].x,
+                    state.enemies[e_idx].z,
+                    wheel_x,
+                    wheel_z,
+                ) <= aoe_radius;
+            if !in_aoe {
+                continue;
+            }
+            if is_finisher {
+                state.enemies[e_idx].grabbed = 0.0;
+                let opts = DamageEnemyOptions {
+                    juggle: true,
+                    launch: -420.0,
+                    knockdown: 0.65,
+                    hit_stop: skill_hit_stop("waveWheelSlasher", 3),
+                    ..Default::default()
+                };
+                damage_enemy(state, e_idx, hit_dmg, 210.0, state.player.x, &opts);
+            } else {
+                let opts = DamageEnemyOptions {
+                    juggle: true,
+                    grabbed: if is_grabbed { remaining.max(0.15) } else { 0.0 },
+                    hit_stop: skill_hit_stop("waveWheelSlasher", 1 + hit_idx),
+                    ..Default::default()
+                };
+                damage_enemy(state, e_idx, hit_dmg, 0.0, wheel_x, &opts);
+            }
+        }
+
+        if is_finisher {
+            crate::trigger_screen_shake(state, 7.5, 0.24);
+            push_wave_wheel_cue(state, "waveWheelFinish");
+        } else {
+            push_wave_wheel_cue(state, "waveWheelHit");
+        }
+    }
+
+    state.player.skill_timer = remaining;
+    if state.player.skill_timer == 0.0 {
+        if let Some(gid) = state.player.wave_wheel_grabbed_id {
+            if let Some(grabbed) = state.enemies.iter_mut().find(|e| e.id == gid) {
+                grabbed.grabbed = 0.0;
+            }
+        }
+        state.player.skill_id = None;
+        state.player.wave_wheel_phase = 0;
+        state.player.wave_wheel_grabbed_id = None;
+        state.player.wave_wheel_elapsed = 0.0;
+        state.player.wave_wheel_hits_done = 0;
+    }
 }
