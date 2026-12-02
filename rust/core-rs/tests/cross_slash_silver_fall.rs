@@ -242,3 +242,63 @@ fn silver_fall_vertical_plunge_zero_drift_and_circular_height_scaled_shockwave()
         "higher jump must produce higher shockwave damage (high={high_behind} vs low={low_behind})"
     );
 }
+
+#[test]
+fn silver_fall_shockwave_radius_scales_tightly_with_height_and_matches_aoe_hitbox() {
+    let run_boundary = |height: f64, inside_dx: f64, outside_dx: f64| -> (f64, bool, bool) {
+        let mut s = training_state(409);
+        let px = s.player.x;
+        // Enemy 0 inside expected radius, enemy 1 just outside expected radius
+        spawn_dummy(&mut s, 1, px + inside_dx, 50.0, 500.0);
+        spawn_dummy(&mut s, 2, px + outside_dx, 50.0, 500.0);
+
+        s.player.on_ground = false;
+        s.player.y = ARENA_GROUND_Y - height;
+        s.player.vx = 0.0;
+        s.player.vy = 0.0;
+
+        let mut press_sf = Input::default();
+        press_sf.set_skill("silverFall", true);
+        let idle = Input::default();
+        step(&mut s, &press_sf, Some(DT));
+        let mut wave_radius = 0.0f64;
+        for _ in 0..45 {
+            step(&mut s, &idle, Some(DT));
+            if let Some(eff) = s.effects.iter().find(|e| e.kind == "silverShockwave") {
+                wave_radius = wave_radius.max(eff.radius);
+            }
+        }
+        (
+            wave_radius,
+            s.enemies[0].hp < 500.0,
+            s.enemies[1].hp < 500.0,
+        )
+    };
+
+    // Low hop (~24px): compact shockwave (< 95px), hits +72px, misses +98px
+    let (low_r, low_hit_in, low_hit_out) = run_boundary(24.0, 72.0, 98.0);
+    assert!(
+        (76.0..95.0).contains(&low_r),
+        "low-hop silverShockwave radius must stay compact (got {low_r:.1})"
+    );
+    assert!(low_hit_in, "low-hop shockwave must hit enemy inside radius");
+    assert!(
+        !low_hit_out,
+        "low-hop shockwave must not hit enemy outside radius (r={low_r:.1})"
+    );
+
+    // High jump (~130px): wider shockwave (~128..145px), hits +120px, misses +148px
+    let (high_r, high_hit_in, high_hit_out) = run_boundary(130.0, 120.0, 148.0);
+    assert!(
+        (125.0..=145.0).contains(&high_r),
+        "high-jump silverShockwave radius must scale proportionally without becoming oversized (got {high_r:.1})"
+    );
+    assert!(
+        high_hit_in,
+        "high-jump shockwave must hit enemy inside radius"
+    );
+    assert!(
+        !high_hit_out,
+        "high-jump shockwave must not hit enemy outside radius (r={high_r:.1})"
+    );
+}
