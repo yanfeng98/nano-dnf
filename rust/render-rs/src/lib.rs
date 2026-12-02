@@ -1133,7 +1133,12 @@ mod tests {
         progress_rs::add_item(&mut progress, "material", 3);
         progress_rs::add_item(&mut progress, "frostCrystal", 2);
 
-        // Verify bag_entries_for_tab filters cleanly by ItemCategory across all 4 tabs
+        // Verify bag_entries_for_tab filters cleanly by ItemCategory across all 5 tabs:
+        // 0=装备, 1=消耗品, 2=材料, 3=副职材料, 4=任务
+        assert_eq!(
+            BAG_TAB_LABELS,
+            ["装备", "消耗品", "材料", "副职材料", "任务"]
+        );
         assert_eq!(
             bag_entries_for_tab(&progress, 0),
             vec![("ironGreatsword", 1)]
@@ -1142,11 +1147,12 @@ mod tests {
             .iter()
             .any(|&(id, _)| id == "hpPotion"));
         assert_eq!(bag_entries_for_tab(&progress, 2), vec![("material", 3)]);
-        assert_eq!(bag_entries_for_tab(&progress, 3), vec![("frostCrystal", 2)]);
+        assert!(bag_entries_for_tab(&progress, 3).is_empty());
+        assert_eq!(bag_entries_for_tab(&progress, 4), vec![("frostCrystal", 2)]);
 
-        // Clicking each of the 4 tabs inside Bag panel (origin 334, 65; tab y = 65 + 152 = 217)
-        for tab_idx in 0..4usize {
-            let tx = 334.0 + 16.0 + tab_idx as f32 * 65.0 + 20.0;
+        // Clicking each of the 5 tabs inside Bag panel (origin 334, 65; tab y = 65 + 152 = 217)
+        for tab_idx in 0..5usize {
+            let tx = 334.0 + 15.0 + tab_idx as f32 * 52.0 + 25.0;
             let ty = 65.0 + 152.0 + 9.0;
             assert_eq!(
                 hit_test_progress_panel_with_state(ProgressPanelKind::Bag, &progress, 0, tx, ty,),
@@ -2095,6 +2101,122 @@ mod tests {
                 inv_oy + 78.0 + 14.0,
             ),
             Some(0)
+        );
+    }
+
+    #[test]
+    fn test_shop_native_dark_blue_frame_and_gloved_cursors() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sprites = SpriteStore::load_from_root(&root);
+        assert!(
+            sprites.get("shopUi").is_some(),
+            "assets/shop-ui.png must load as 'shopUi'"
+        );
+
+        let mut fonts = GlyphCache::new(None);
+        let mut progress = progress_rs::defaults();
+        progress.gold = 31_529;
+        progress_rs::add_item(&mut progress, "ironGreatsword", 1);
+
+        let mut render_mode = |mode: ShopMode, hover: Option<(f32, f32)>| -> Pixmap {
+            let mut pix = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+            let mut c = Canvas::new(&mut pix, &mut fonts);
+            draw_progress_panel_with_shop(
+                &mut c,
+                &sprites,
+                ProgressPanelKind::Shop,
+                &progress,
+                0,
+                0,
+                false,
+                ShopView {
+                    kind: ShopKind::Delilah,
+                    mode,
+                    buyback: &[],
+                },
+                SystemMenuState::default(),
+                (0.0, 0.0),
+                hover,
+                11,
+            );
+            pix
+        };
+
+        let hx = 500.0_f32;
+        let hy = 300.0_f32;
+        let pix_browse_none = render_mode(ShopMode::Browse, None);
+        let pix_browse_hov = render_mode(ShopMode::Browse, Some((hx, hy)));
+        let pix_sell_hov = render_mode(ShopMode::Sell, Some((hx, hy)));
+        let pix_repair_hov = render_mode(ShopMode::RepairSingle, Some((hx, hy)));
+
+        let diff_in_rect = |a: &Pixmap, b: &Pixmap, x0: u32, y0: u32, x1: u32, y1: u32| -> usize {
+            let mut count = 0usize;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = ((y * RENDER_WIDTH + x) * 4) as usize;
+                    if a.data()[i..i + 4] != b.data()[i..i + 4] {
+                        count += 1;
+                    }
+                }
+            }
+            count
+        };
+
+        let to_px = |lx: f32, ly: f32| -> (u32, u32) {
+            let px = ((lx - core_rs::constants::VIEW_LEFT as f32) * VIEW_TO_RENDER_SCALE)
+                .clamp(0.0, (RENDER_WIDTH - 1) as f32) as u32;
+            let py = (ly * (RENDER_HEIGHT as f32 / core_rs::constants::VIEW_HEIGHT as f32))
+                .clamp(0.0, (RENDER_HEIGHT - 1) as f32) as u32;
+            (px, py)
+        };
+
+        let (cx0, cy0) = to_px(hx, hy);
+        let (cx1, cy1) = to_px(hx + 34.0, hy + 34.0);
+        let (cx1_wide, cy1_wide) = to_px(hx + 40.0, hy + 32.0);
+
+        // Native gloved pointer renders directly at cursor hotspot in Browse mode
+        let browse_cursor_px = diff_in_rect(&pix_browse_none, &pix_browse_hov, cx0, cy0, cx1, cy1);
+        assert!(
+            browse_cursor_px >= 80,
+            "ShopMode::Browse hover must render native gloved cursor at hotspot, got {browse_cursor_px} diff px"
+        );
+
+        // Sell & RepairSingle modes render distinct native cursors at hotspot (no procedural pill above cursor)
+        let sell_vs_browse =
+            diff_in_rect(&pix_browse_hov, &pix_sell_hov, cx0, cy0, cx1_wide, cy1_wide);
+        assert!(
+            sell_vs_browse >= 80,
+            "ShopMode::Sell must render native gloved sell cursor distinct from Browse, got {sell_vs_browse} diff px"
+        );
+        let repair_vs_sell =
+            diff_in_rect(&pix_sell_hov, &pix_repair_hov, cx0, cy0, cx1_wide, cy1_wide);
+        assert!(
+            repair_vs_sell >= 80,
+            "ShopMode::RepairSingle must render native hammer repair cursor distinct from Sell, got {repair_vs_sell} diff px"
+        );
+
+        // Dark-blue native window frame check on left Shop window body border (blue > red)
+        let (shop_ox, shop_oy) = shop_panel_origin();
+        let (sample_x, sample_y) = to_px(shop_ox + 12.0, shop_oy + 120.0);
+        let idx = ((sample_y * RENDER_WIDTH + sample_x) * 4) as usize;
+        let r = pix_browse_none.data()[idx];
+        let b = pix_browse_none.data()[idx + 2];
+        assert!(
+            b > r,
+            "Shop window frame must use native dark-blue palette (b > r), got r={r}, b={b}"
+        );
+
+        // Clicking 整理 button inside Inventory returns SortBag
+        let (inv_ox, inv_oy) = inventory_panel_origin(true);
+        assert_eq!(
+            hit_test_shop_panel(
+                ShopView::default(),
+                &progress,
+                0,
+                inv_ox + 225.0 + 25.0,
+                inv_oy + 310.0 + 11.0,
+            ),
+            Some(PanelAction::SortBag)
         );
     }
 

@@ -1734,8 +1734,12 @@ impl GameSession {
                 self.salvage_first_equipment(effects);
             }
             PanelAction::SelectBagTab(tab) => {
-                self.bag_tab = tab.min(3);
+                self.bag_tab = tab.min(render_rs::BAG_TAB_LABELS.len() - 1);
                 self.confirm_repair_all = false;
+            }
+            PanelAction::SortBag => {
+                self.confirm_repair_all = false;
+                self.active_hint = Some(("物品栏已整理".to_string(), 1.6));
             }
             PanelAction::RepairAll => {
                 self.shop_mode = render_rs::ShopMode::Browse;
@@ -4061,7 +4065,7 @@ mod tests {
         );
 
         // 5. Quest item dragged to shop -> rejected with notice
-        s.bag_tab = 3; // Quest
+        s.bag_tab = 4; // Quest
         let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(shop_drop_x, shop_drop_y);
@@ -5601,7 +5605,7 @@ mod tests {
             .as_ref()
             .is_some_and(|(m, _)| m.contains("不可出售")));
 
-        s.bag_tab = 3;
+        s.bag_tab = 4;
         let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
         s.on_mouse_down(gx, gy);
         assert_eq!(s.progress.items.get("frostCrystal").copied(), Some(2));
