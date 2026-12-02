@@ -59,6 +59,7 @@ PIECES: list[tuple[str, str, str, int]] = [
     ("pillar", MAP, "sprite/map/03obj006.img", 0),
     ("bush", MAP, "sprite/map/03obj001.img", 0),
     ("flower", MAP, "sprite/map/03obj002.img", 0),
+    ("poisonFlower", TRAP, "sprite/map/trap/cryplant.img", 0),
     ("grass", BREAK, "sprite/map/breakableobject/grass1sunderland.img", 0),
     ("grassThin", BREAK, "sprite/map/breakableobject/grass2sunderland.img", 0),
     ("grassFlower", MAP, "sprite/map/03obj202.img", 0),

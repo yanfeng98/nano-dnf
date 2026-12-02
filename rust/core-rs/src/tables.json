@@ -115,15 +115,14 @@
       "growth": 2,
       "duration": 0.48,
       "activeFrom": 0.14,
-      "activeTo": 0.40,
+      "activeTo": 0.4,
       "hitAt": [
         0.14,
         0.28
       ],
-      "advance": 0,
-      "advanceAt": 0,
-      "advanceRamp": 0,
-      "advanceBack": 0,
+      "advance": 45.5,
+      "advanceAt": 0.04,
+      "advanceRamp": 0.32,
       "reach": 88,
       "heightPad": 30,
       "knockbackX": 140,
@@ -137,7 +136,7 @@
         "speed": 320,
         "reach": 84,
         "heightPad": 30,
-        "life": 0.60
+        "life": 0.6
       }
     },
     "bloodSword": {
@@ -11359,6 +11358,33 @@
                 0.7132,
                 0.7132
               ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 285,
+              "depth": 0.52,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 302,
+              "depth": 0.46,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 345,
+              "depth": 0.18,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
             }
           ]
         },
@@ -11579,6 +11605,33 @@
               "piece": "grass",
               "x": 770,
               "depth": 0.42,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 665,
+              "depth": 0.68,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 682,
+              "depth": 0.62,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 710,
+              "depth": 0.28,
               "scale": [
                 0.7132,
                 0.7132
@@ -11821,6 +11874,33 @@
               "piece": "grass",
               "x": 855,
               "depth": 0.42,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 285,
+              "depth": 0.78,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 305,
+              "depth": 0.72,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 365,
+              "depth": 0.44,
               "scale": [
                 0.7132,
                 0.7132
@@ -12336,6 +12416,42 @@
               "piece": "flower",
               "x": 695,
               "depth": 0.56,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 785,
+              "depth": 0.72,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 802,
+              "depth": 0.65,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 795,
+              "depth": 0.28,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 812,
+              "depth": 0.2,
               "scale": [
                 0.7132,
                 0.7132
@@ -13740,6 +13856,42 @@
               "piece": "grass",
               "x": 968.5,
               "depth": 0.083,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 885,
+              "depth": 0.76,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 902,
+              "depth": 0.7,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 895,
+              "depth": 0.36,
+              "scale": [
+                0.7132,
+                0.7132
+              ]
+            },
+            {
+              "piece": "poisonFlower",
+              "x": 912,
+              "depth": 0.28,
               "scale": [
                 0.7132,
                 0.7132

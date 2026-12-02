@@ -19,10 +19,11 @@ Bottom icon strip (800x60, y=600..660):
 - (0, 600, 10, 16):   Native blue player pin (`minimap_minimap_town.img` frame 3)
 - (16, 600, 24, 30):  Native cyan pin glow (`minimap_minimap_town.img` frame 5)
 - (48, 600, 44, 44):  Native cyan pulse ring (`minimap_minimap_town.img` frame 6)
-- (100 + i*20, 600, 15, 15): Native 15x15 NPC head icons from
-  `sprite_interface2_minimap_town.NPK :: minimap_npcicon.img`:
-    0=seria(3), 1=oran(36), 2=sinda(6), 3=gsd(7),
-    4=firepot(8), 5=kanna(5), 6=fengzhen(14), 7=sharan(11).
+- (100 + col*20, 600 + row*20, 15, 15) where `col = slot % 35`, `row = slot // 35`:
+  Native 15x15 NPC head icons from `sprite_interface2_minimap_town.NPK :: minimap_npcicon.img`
+  indexed 1:1 by `Script_70.pvf :: npc/npc.lst` ID:
+  - Row 0 (slots 0..21): all 22 open-zone Hendon Myre & West Coast NPCs
+  - Row 1 (slots 35..52): unopened outer-region Arad Continent NPCs matching `00003`.
 """
 
 from __future__ import annotations
@@ -56,20 +57,54 @@ DUNGEON_SWORDS_NODES: list[tuple[int, int]] = [
     (404, 212),  # 月光酒馆
 ]
 
-# Open-zone NPC head icon frame indices in `minimap_npcicon.img`
-# Indexed 1:1 by `Script_70.pvf` `npc/npc.lst` ID:
-#   2=赛丽亚(Seria), 36=奥兰(Oran), 4=辛达(Sinda), 7=G.S.D,
-#   20=火罐(Danjin1), 3=卡妮娜(Kanna), 6=风振(Poongjin), 12=莎兰(Sharan)
-NPC_ICON_INDICES: list[tuple[str, int]] = [
-    ("seria", 2),
-    ("oran", 36),
-    ("sinda", 4),
-    ("gsd", 7),
-    ("firepot", 20),
-    ("kanna", 3),
-    ("fengzhen", 6),
-    ("sharan", 12),
+# Native 15x15 NPC head icon slots packed in y=600..660 (35 columns per 20px row).
+# Each frame index matches `Script_70.pvf` `npc/npc.lst` ID 1:1 in `minimap_npcicon.img`.
+NPC_ICON_SLOTS: list[tuple[int, str, int]] = [
+    # Row 0 (slots 0..21): all 22 open-zone Hendon Myre & West Coast NPCs
+    (0, "seria", 2),       # 赛丽亚 (Seria)
+    (1, "oran", 36),       # 奥兰 (Oran)
+    (2, "sinda", 4),       # 辛达 (Sinda)
+    (3, "gsd", 7),         # G.S.D
+    (4, "firepot", 20),    # 火罐 (Danjin1)
+    (5, "kanna", 3),       # 卡妮娜 (Kanna)
+    (6, "fengzhen", 6),    # 风振 (Poongjin)
+    (7, "sharan", 12),     # 莎兰 (Sharan)
+    (8, "shylock", 9),     # 夏洛克 (Shylock)
+    (9, "birken", 18),     # 博肯 (Birken)
+    (10, "shusia", 5),     # 索西雅 (Shusia)
+    (11, "norton", 13),    # 诺顿 (Rothon)
+    (12, "kiri", 17),      # 凯丽 (Kiri)
+    (13, "grandis", 45),   # 歌兰蒂斯 (Grandis)
+    (14, "albert", 27),    # 阿尔伯特 (Albert)
+    (15, "lorian", 10),    # 罗莉安 (Lorian)
+    (16, "kagon", 11),     # 卡坤 (Kagon)
+    (17, "roger", 29),     # 罗杰 (Roger)
+    (18, "daphne", 30),    # 达芙妮 (Daphne)
+    (19, "waterpot", 21),  # 水罐 (Danjin2)
+    (20, "iris", 28),      # 艾丽丝 (Iris)
+    (21, "woodpot", 38),   # 木罐 (Danjin3)
+    (22, "robato", 149),   # 洛巴赫 (Lobato)
+    # Row 1 (slots 35..52): unopened outer-region Arad Continent NPCs (00003)
+    (35, "linus", 1),      # 林纳斯 (艾尔文防线)
+    (36, "earthpot", 8),   # 土罐 (艾尔文防线)
+    (37, "ophelia", 19),   # 奥菲利亚 (西海岸/天帷巨兽港口)
+    (38, "breeze", 24),    # 布莱斯 (阿法利亚营地)
+    (39, "gale", 25),      # 盖尔 (阿法利亚营地)
+    (40, "klonter", 26),   # 克伦特 (阿法利亚营地)
+    (41, "ironpot", 44),   # 铁罐/金罐 (阿法利亚营地)
+    (42, "minet", 64),     # 米内特 (阿法利亚营地)
+    (43, "mintai", 39),    # 敏泰 (斯顿雪域)
+    (44, "orca", 40),      # 奥尔卡 (斯顿雪域)
+    (45, "balena", 41),    # 巴尔雷娜 (斯顿雪域)
+    (46, "rino", 42),      # 雷诺 (斯顿雪域)
+    (47, "marlene", 56),   # 玛琳 (陌路者要塞/海岸三番街)
+    (48, "simona", 72),    # 西莫娜 (亡者峡谷通道)
+    (49, "board", 15),     # 公告栏 (赫顿玛尔南街)
+    (50, "bqm", 31),       # 巴尔雷娜/军官 (赫顿玛尔南街)
+    (51, "officer", 62),   # 暗黑城守卫 (阿法利亚南通道)
+    (52, "runa", 74),      # 露娜 (海岸三番街西)
 ]
+NPC_ICON_STRIP_COLS = 35
 
 
 def locate_npk(client: pathlib.Path, candidates: list[str]) -> pathlib.Path:
@@ -179,9 +214,11 @@ def main() -> int:
     npc_img = open_img(
         npcicon_npk, "sprite/interface2/minimap/town/minimap_npcicon.img"
     )
-    for idx, (_name, frame_idx) in enumerate(NPC_ICON_INDICES):
+    for slot, _name, frame_idx in NPC_ICON_SLOTS:
+        col = slot % NPC_ICON_STRIP_COLS
+        row = slot // NPC_ICON_STRIP_COLS
         icon = npc_img.build(npc_img.images[frame_idx]).convert("RGBA")
-        atlas.alpha_composite(icon, (100 + idx * 20, 600))
+        atlas.alpha_composite(icon, (100 + col * 20, 600 + row * 20))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(OUT)

@@ -542,6 +542,16 @@ pub enum TownNpcAction {
     Bag,
     Mail,
     Region,
+    /// Open an authentic flavor dialogue popup for a classic town NPC.
+    Dialogue(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TownNpcFlavor {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub title: &'static str,
+    pub greeting: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -549,6 +559,7 @@ pub struct TownNpcPlacement {
     pub id: &'static str,
     pub x: f64,
     pub z: f64,
+    pub facing: i32,
     pub label: &'static str,
     pub action: TownNpcAction,
 }
@@ -558,6 +569,7 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
         id: "storage",
         x: 185.0,
         z: 92.0,
+        facing: -1,
         label: "闪耀的黄金金库",
         action: TownNpcAction::Bag,
     },
@@ -565,6 +577,7 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
         id: "seria",
         x: 360.0,
         z: 102.0,
+        facing: -1,
         label: "赛丽亚",
         action: TownNpcAction::Quest,
     },
@@ -572,23 +585,42 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
         id: "mailbox",
         x: 575.0,
         z: 82.0,
+        facing: 1,
         label: "邮件箱",
         action: TownNpcAction::Mail,
     },
 ];
 
-const ALLEY_NPCS: [TownNpcPlacement; 3] = [
+const ALLEY_NPCS: [TownNpcPlacement; 6] = [
+    TownNpcPlacement {
+        id: "shylock",
+        x: 138.0,
+        z: 74.0,
+        facing: 1,
+        label: "夏洛克",
+        action: TownNpcAction::Dialogue("shylock"),
+    },
     TownNpcPlacement {
         id: "oran",
         x: 365.0,
         z: 74.0,
+        facing: -1,
         label: "奥兰",
         action: TownNpcAction::Quest,
+    },
+    TownNpcPlacement {
+        id: "birken",
+        x: 905.0,
+        z: 74.0,
+        facing: -1,
+        label: "博肯",
+        action: TownNpcAction::Dialogue("birken"),
     },
     TownNpcPlacement {
         id: "sinda",
         x: 1075.0,
         z: 74.0,
+        facing: -1,
         label: "辛达",
         action: TownNpcAction::Bag,
     },
@@ -596,42 +628,253 @@ const ALLEY_NPCS: [TownNpcPlacement; 3] = [
         id: "gsd",
         x: 1385.0,
         z: 74.0,
+        facing: -1,
         label: "G.S.D",
         action: TownNpcAction::Loadout,
     },
+    TownNpcPlacement {
+        id: "shusia",
+        x: 1518.0,
+        z: 74.0,
+        facing: -1,
+        label: "索西雅",
+        action: TownNpcAction::Dialogue("shusia"),
+    },
 ];
 
-const PLAZA_NPCS: [TownNpcPlacement; 3] = [
+const PLAZA_NPCS: [TownNpcPlacement; 8] = [
     TownNpcPlacement {
         id: "firepot",
         x: 344.0,
         z: 74.0,
+        facing: -1,
         label: "火罐",
         action: TownNpcAction::DanjiMenu,
+    },
+    TownNpcPlacement {
+        id: "robato",
+        x: 695.0,
+        z: 74.0,
+        facing: -1,
+        label: "洛巴赫",
+        action: TownNpcAction::Dialogue("robato"),
+    },
+    TownNpcPlacement {
+        id: "norton",
+        x: 890.0,
+        z: 74.0,
+        facing: -1,
+        label: "诺顿",
+        action: TownNpcAction::Dialogue("norton"),
+    },
+    TownNpcPlacement {
+        id: "kiri",
+        x: 1055.0,
+        z: 74.0,
+        facing: -1,
+        label: "凯丽",
+        action: TownNpcAction::Dialogue("kiri"),
     },
     TownNpcPlacement {
         id: "kanna",
         x: 1227.0,
         z: 74.0,
+        facing: -1,
         label: "卡妮娜",
         action: TownNpcAction::Shop,
+    },
+    TownNpcPlacement {
+        id: "grandis",
+        x: 1445.0,
+        z: 74.0,
+        facing: -1,
+        label: "歌兰蒂斯",
+        action: TownNpcAction::Dialogue("grandis"),
     },
     TownNpcPlacement {
         id: "fengzhen",
         x: 1627.0,
         z: 74.0,
+        facing: -1,
         label: "风振",
         action: TownNpcAction::Quest,
     },
+    TownNpcPlacement {
+        id: "albert",
+        x: 1758.0,
+        z: 74.0,
+        facing: -1,
+        label: "阿尔伯特",
+        action: TownNpcAction::Dialogue("albert"),
+    },
 ];
 
-const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 1] = [TownNpcPlacement {
-    id: "sharan",
-    x: 760.0,
-    z: 74.0,
-    label: "莎兰",
-    action: TownNpcAction::Quest,
-}];
+const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
+    TownNpcPlacement {
+        id: "lorian",
+        x: 665.0,
+        z: 74.0,
+        facing: 1,
+        label: "罗莉安",
+        action: TownNpcAction::Dialogue("lorian"),
+    },
+    TownNpcPlacement {
+        id: "kagon",
+        x: 805.0,
+        z: 74.0,
+        facing: -1,
+        label: "卡坤",
+        action: TownNpcAction::Dialogue("kagon"),
+    },
+    TownNpcPlacement {
+        id: "roger",
+        x: 1165.0,
+        z: 74.0,
+        facing: -1,
+        label: "罗杰",
+        action: TownNpcAction::Dialogue("roger"),
+    },
+    TownNpcPlacement {
+        id: "daphne",
+        x: 1320.0,
+        z: 74.0,
+        facing: 1,
+        label: "达芙妮",
+        action: TownNpcAction::Dialogue("daphne"),
+    },
+    TownNpcPlacement {
+        id: "waterpot",
+        x: 1465.0,
+        z: 74.0,
+        facing: -1,
+        label: "水罐",
+        action: TownNpcAction::Dialogue("waterpot"),
+    },
+];
+
+const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
+    TownNpcPlacement {
+        id: "sharan",
+        x: 760.0,
+        z: 74.0,
+        facing: 1,
+        label: "莎兰",
+        action: TownNpcAction::Quest,
+    },
+    TownNpcPlacement {
+        id: "iris",
+        x: 1045.0,
+        z: 74.0,
+        facing: -1,
+        label: "艾丽丝",
+        action: TownNpcAction::Dialogue("iris"),
+    },
+    TownNpcPlacement {
+        id: "woodpot",
+        x: 1235.0,
+        z: 74.0,
+        facing: -1,
+        label: "木罐",
+        action: TownNpcAction::Dialogue("woodpot"),
+    },
+];
+
+pub fn town_npc_flavor(id: &str) -> Option<TownNpcFlavor> {
+    match id {
+        "shylock" => Some(TownNpcFlavor {
+            id: "shylock",
+            name: "夏洛克",
+            title: "后街哥布林商人",
+            greeting: "嘿嘿，冒险家！想要便宜又稀奇的宝贝吗？后街的生意可从来不会让你吃亏！",
+        }),
+        "birken" => Some(TownNpcFlavor {
+            id: "birken",
+            name: "博肯",
+            title: "贝尔玛尔公国情报官",
+            greeting: "公国境内的异变越来越频繁了……如果发现可疑的情报，请立刻向我汇报。",
+        }),
+        "shusia" => Some(TownNpcFlavor {
+            id: "shusia",
+            name: "索西雅",
+            title: "月光酒馆老板娘",
+            greeting: "欢迎来到赫顿玛尔，疲惫的旅人。月光酒馆永远为你留着一杯温暖的精灵美酒。",
+        }),
+        "norton" => Some(TownNpcFlavor {
+            id: "norton",
+            name: "诺顿",
+            title: "赫顿玛尔炼金术师",
+            greeting: "万物皆可分解与重组。带上不需要的装备，让我们一起探索炼金术的奥秘吧！",
+        }),
+        "kiri" => Some(TownNpcFlavor {
+            id: "kiri",
+            name: "凯丽",
+            title: "天界神枪手 · 装备强化师",
+            greeting: "哟，这不是很有干劲的冒险家嘛！想不想试试把武器强化到闪闪发光？",
+        }),
+        "grandis" => Some(TownNpcFlavor {
+            id: "grandis",
+            name: "歌兰蒂斯",
+            title: "雷米迪亚大圣堂圣职者",
+            greeting: "愿圣光庇佑你，冒险家。若你在暗影中迷失方向，圣堂的钟声会指引你的归途。",
+        }),
+        "albert" => Some(TownNpcFlavor {
+            id: "albert",
+            name: "阿尔伯特",
+            title: "赫顿玛尔决斗场天才",
+            greeting: "哼，看起来身手还不错嘛。想要向我请教偷师技能，可先得在决斗场证明自己！",
+        }),
+        "lorian" => Some(TownNpcFlavor {
+            id: "lorian",
+            name: "罗莉安",
+            title: "西海岸魔法师",
+            greeting: "哎呀，你也是来西海岸逛街的吗？这里的海风和精致的饰品最让人心情愉快了！",
+        }),
+        "kagon" => Some(TownNpcFlavor {
+            id: "kagon",
+            name: "卡坤",
+            title: "西海岸暗精灵铁匠",
+            greeting: "……别老盯着我看，我可不是在偷看赛丽亚！要挑趁手的武器就快点选。",
+        }),
+        "roger" => Some(TownNpcFlavor {
+            id: "roger",
+            name: "罗杰",
+            title: "西海岸工艺大师",
+            greeting:
+                "好的材料必须配上顶级的工艺！把粗糙的布片和矿石交给我，我能把它们化腐朽为神奇。",
+        }),
+        "daphne" => Some(TownNpcFlavor {
+            id: "daphne",
+            name: "达芙妮",
+            title: "西海岸徽章匠人",
+            greeting: "每一枚闪亮的徽章都寄宿着冒险家的心愿。今天也要元气满满地出发哦！",
+        }),
+        "waterpot" => Some(TownNpcFlavor {
+            id: "waterpot",
+            name: "水罐",
+            title: "袖珍罐五兄弟 · 水罐",
+            greeting: "咕噜咕噜！西海岸的海水真清凉呀，要不要来试试手气，看看罐子里藏着什么？",
+        }),
+        "iris" => Some(TownNpcFlavor {
+            id: "iris",
+            name: "艾丽丝",
+            title: "吟游诗人 · 占卜师",
+            greeting: "命运的琴弦正在轻颤……冒险家，你在格兰之森听见风的低语了吗？",
+        }),
+        "woodpot" => Some(TownNpcFlavor {
+            id: "woodpot",
+            name: "木罐",
+            title: "袖珍罐五兄弟 · 木罐",
+            greeting: "魔导师公会这边真是安静呢！兄弟们都在各处摆摊，我也不能偷懒呀。",
+        }),
+        "robato" => Some(TownNpcFlavor {
+            id: "robato",
+            name: "洛巴赫",
+            title: "赫顿玛尔废墟卫士 · 洛巴赫",
+            greeting: "为了贝尔玛尔与阿拉德的安宁，请时刻保持警惕，年轻的剑士。",
+        }),
+        _ => None,
+    }
+}
 
 pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
     match zone {
@@ -639,7 +882,7 @@ pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
         TownZone::Alley => &ALLEY_NPCS,
         TownZone::Plaza => &PLAZA_NPCS,
         TownZone::WestBridge => &[],
-        TownZone::WestCoast => &[],
+        TownZone::WestCoast => &WEST_COAST_NPCS,
         TownZone::WestCoastNorth => &WEST_COAST_NORTH_NPCS,
     }
 }
@@ -850,5 +1093,97 @@ mod tests {
             town_interact_action(TownZone::SeriaRoom, mailbox.x, mailbox.z),
             Some(TownNpcAction::Mail)
         );
+    }
+
+    #[test]
+    fn test_hendonmyre_and_westcoast_classic_npc_roster_spacing_facing_and_dialogue() {
+        type ExpectedNpc = (&'static str, &'static str, i32);
+        // Every outdoor street includes its verified Script_70.pvf classic NPCs
+        let expected: &[(TownZone, &[ExpectedNpc])] = &[
+            (
+                TownZone::Alley,
+                &[
+                    ("shylock", "夏洛克", 1),
+                    ("oran", "奥兰", -1),
+                    ("birken", "博肯", -1),
+                    ("sinda", "辛达", -1),
+                    ("gsd", "G.S.D", -1),
+                    ("shusia", "索西雅", -1),
+                ],
+            ),
+            (
+                TownZone::Plaza,
+                &[
+                    ("firepot", "火罐", -1),
+                    ("norton", "诺顿", -1),
+                    ("kiri", "凯丽", -1),
+                    ("kanna", "卡妮娜", -1),
+                    ("grandis", "歌兰蒂斯", -1),
+                    ("fengzhen", "风振", -1),
+                    ("albert", "阿尔伯特", -1),
+                ],
+            ),
+            (
+                TownZone::WestCoast,
+                &[
+                    ("lorian", "罗莉安", 1),
+                    ("kagon", "卡坤", -1),
+                    ("roger", "罗杰", -1),
+                    ("daphne", "达芙妮", 1),
+                    ("waterpot", "水罐", -1),
+                ],
+            ),
+            (
+                TownZone::WestCoastNorth,
+                &[
+                    ("sharan", "莎兰", 1),
+                    ("iris", "艾丽丝", -1),
+                    ("woodpot", "木罐", -1),
+                ],
+            ),
+        ];
+
+        for &(zone, roster) in expected {
+            let npcs = town_npcs_for_zone(zone);
+            for &(id, label, facing) in roster {
+                let npc = npcs
+                    .iter()
+                    .find(|n| n.id == id)
+                    .unwrap_or_else(|| panic!("zone {zone:?} missing classic NPC {id}"));
+                assert_eq!(npc.label, label, "label mismatch for {id}");
+                assert_eq!(npc.facing, facing, "facing mismatch for {id}");
+                assert!(
+                    npc.x >= zone.min_x() && npc.x <= zone.max_x(),
+                    "NPC {id} x={} out of walkable range for {zone:?}",
+                    npc.x
+                );
+                assert_eq!(
+                    town_interact_action(zone, npc.x, npc.z),
+                    Some(npc.action),
+                    "interacting directly in front of {id} must resolve to its action"
+                );
+                if let TownNpcAction::Dialogue(dlg_id) = npc.action {
+                    assert_eq!(dlg_id, id);
+                    let flavor = town_npc_flavor(dlg_id)
+                        .unwrap_or_else(|| panic!("missing flavor dialogue for {dlg_id}"));
+                    assert_eq!(flavor.name, label);
+                    assert!(!flavor.title.is_empty());
+                    assert!(!flavor.greeting.is_empty());
+                }
+            }
+
+            // No two NPCs in the same zone overlap within 100px horizontally
+            for i in 0..npcs.len() {
+                for j in (i + 1)..npcs.len() {
+                    let dx = (npcs[i].x - npcs[j].x).abs();
+                    assert!(
+                        dx >= 100.0,
+                        "NPCs {} and {} in {zone:?} are too close (dx={dx})",
+                        npcs[i].id,
+                        npcs[j].id
+                    );
+                }
+            }
+        }
     }
 }

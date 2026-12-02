@@ -1822,7 +1822,13 @@ fn emit_leaf_debris(state: &mut State, x: f64, z: f64, count: usize) {
 fn is_interactive_grass(piece: &str) -> bool {
     matches!(
         piece,
-        "grass" | "grassThin" | "grassPatch" | "grassWide" | "grassFlower" | "bush"
+        "grass"
+            | "grassThin"
+            | "poisonFlower"
+            | "grassPatch"
+            | "grassWide"
+            | "grassFlower"
+            | "bush"
     )
 }
 

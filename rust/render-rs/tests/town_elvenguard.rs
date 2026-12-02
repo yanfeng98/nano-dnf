@@ -698,10 +698,10 @@ fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
     //    (WestCoast road & Alley road must show warm beige parchment road, not dark box fills)
     let mut warm_road_px = 0usize;
     for &(rx, ry) in &[
-        (480u32, 278u32), // 西海岸 main road
-        (560u32, 278u32), // 西海岸 east road
-        (300u32, 248u32), // 赫顿玛尔 upper alley road
-        (520u32, 202u32), // 海岸三番街 north road (Sharan)
+        (480u32, 278u32), // 西海岸 main road (west of Lorian)
+        (550u32, 286u32), // 西海岸 road gap (below 西海岸 label, between Kagon & Roger)
+        (270u32, 248u32), // 赫顿玛尔 upper alley road gap (between Oran & Birken)
+        (510u32, 198u32), // 海岸三番街 north road (west of Sharan)
     ] {
         let p = plaza_map.pixel(rx, ry).expect("road pixel");
         if p.red() >= 165 && p.green() >= 135 && p.blue() >= 80 && p.red() > p.blue() + 25 {
@@ -942,4 +942,325 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
         x2 > x1 + 40.0 && y2 < y1 - 15.0,
         "crossing Plaza -> WestCoast must move rendered blue marker to WestCoast road: plaza=({x1:.1},{y1:.1}), westcoast=({x2:.1},{y2:.1})"
     );
+}
+
+#[test]
+fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sprites = SpriteStore::load_from_root(&root);
+    assert!(
+        sprites.get("hendonmyreNpcs").is_some(),
+        "assets/hendonmyre-npcs.png must be loaded into SpriteStore as 'hendonmyreNpcs'"
+    );
+
+    // Hit-test added NPCs across all 4 outdoor zones (in arena view coords)
+    let cases = [
+        (TownZone::Alley, 0.0, 138.0, "shylock"),
+        (TownZone::Plaza, 650.0, 1055.0, "kiri"),
+        (TownZone::WestCoast, 350.0, 665.0, "lorian"),
+        (TownZone::WestCoastNorth, 600.0, 1045.0, "iris"),
+    ];
+    for (zone, cam, npc_x, expected_id) in cases {
+        let ax = core_rs::constants::VIEW_LEFT as f32 + (npc_x as f32 - cam as f32);
+        let ay = 425.0 - 74.0 - 45.0; // mid-torso of NPC standing at z=74
+        assert_eq!(
+            render_rs::hit_test_town_npc(zone, cam, ax, ay),
+            Some(TownNpcAction::Dialogue(expected_id)),
+            "clicking {expected_id} in {zone:?} must return Dialogue(\"{expected_id}\")"
+        );
+    }
+
+    // Offscreen render of Plaza with Kiri + Norton visible and WestCoast with Lorian + Kagon
+    let mut glyphs = GlyphCache::new(None);
+    let mut pm_plaza = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_plaza, &mut glyphs);
+        let view = TownView {
+            zone: TownZone::Plaza,
+            player_x: 1055.0,
+            player_z: 20.0,
+            facing: 1,
+            camera_x: 695.0,
+            time: 0.5,
+            moving: false,
+            walk: 0.0,
+            player_level: 5,
+            player_name: "测试",
+            zone_fade_alpha: 0.0,
+            title_alpha: 0.0,
+        };
+        draw_town_view(&mut c, &view, &sprites);
+    }
+    let mut pm_wc = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_wc, &mut glyphs);
+        let view = TownView {
+            zone: TownZone::WestCoast,
+            player_x: 665.0,
+            player_z: 20.0,
+            facing: 1,
+            camera_x: 305.0,
+            time: 0.5,
+            moving: false,
+            walk: 0.0,
+            player_level: 5,
+            player_name: "测试",
+            zone_fade_alpha: 0.0,
+            title_alpha: 0.0,
+        };
+        draw_town_view(&mut c, &view, &sprites);
+    }
+
+    // Flavor dialogue panel renders and its close button resolves to PanelAction::Close
+    let progress = progress_rs::defaults();
+    let panel = ProgressPanelKind::NpcDialogue("kiri");
+    let mut pm_dlg = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm_dlg, &mut glyphs);
+        render_rs::draw_progress_panel(&mut c, &sprites, panel, &progress, None);
+    }
+    let non_black = pm_dlg
+        .data()
+        .chunks_exact(4)
+        .filter(|px| px[3] > 200 && (px[0] > 30 || px[1] > 30 || px[2] > 30))
+        .count();
+    assert!(
+        non_black > 5000,
+        "NpcDialogue panel must render a visible dialog frame, got {non_black} lit px"
+    );
+    assert_eq!(
+        render_rs::hit_test_progress_panel(panel, &progress, 480.0, 326.0),
+        Some(render_rs::PanelAction::Close),
+        "clicking Close button on NpcDialogue panel must return PanelAction::Close"
+    );
+}
+
+#[test]
+fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_aligns_player_pin() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let sprites = SpriteStore::load_from_root(&repo_root);
+    let tm = sprites.get("townmap").expect("townmap.png must be loaded");
+    let mut fonts = GlyphCache::new(None);
+
+    // 1. Exact native 800x600 beige road box bounds for every open zone.
+    let road_bounds = |zone: TownZone| -> (f32, f32, f32, f32) {
+        match zone {
+            TownZone::WestBridge => (155.0, 209.0, 291.0, 323.0),
+            TownZone::SeriaRoom => (290.0, 324.0, 218.0, 238.0),
+            TownZone::Alley => (212.0, 363.0, 231.0, 263.0),
+            TownZone::Plaza => (205.0, 425.0, 285.0, 325.0),
+            TownZone::WestCoast => (430.0, 619.0, 255.0, 293.0),
+            TownZone::WestCoastNorth => (465.0, 613.0, 180.0, 215.0),
+        }
+    };
+
+    let open_zones = [
+        TownZone::SeriaRoom,
+        TownZone::Alley,
+        TownZone::Plaza,
+        TownZone::WestBridge,
+        TownZone::WestCoast,
+        TownZone::WestCoastNorth,
+    ];
+
+    // Check monotonic east progression & road containment across every open zone
+    for zone in open_zones {
+        let (rx0, rx1, ry0, ry1) = road_bounds(zone);
+        let mut prev_x = f32::NEG_INFINITY;
+        for step in 0..=20 {
+            let t = step as f64 / 20.0;
+            let px = zone.min_x() + t * (zone.max_x() - zone.min_x());
+            let (nx, ny) = render_rs::town_map_marker_native_pos(zone, px);
+            assert!(
+                nx >= rx0 + 7.5 && nx <= rx1 - 7.5 && ny >= ry0 + 7.5 && ny <= ry1 - 7.5,
+                "{zone:?} player_x={px:.1} -> ({nx:.1},{ny:.1}) clips outside road box [{rx0}..{rx1}, {ry0}..{ry1}]"
+            );
+            assert!(
+                nx >= prev_x,
+                "{zone:?} projection must be monotonically non-decreasing: prev={prev_x:.2}, cur={nx:.2}"
+            );
+            prev_x = nx;
+        }
+    }
+
+    // 2. Render map with player standing in WestBridge (away from all 22 NPCs) and verify
+    //    all 22 open-zone NPCs render distinct portrait pixels vs the raw base map, with zero overlap.
+    let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+    {
+        let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
+        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::WestBridge, 180.0);
+    }
+
+    let mut total_npc_portraits = 0usize;
+    for zone in open_zones {
+        let (rx0, rx1, ry0, ry1) = road_bounds(zone);
+        let mut xs_in_zone: Vec<(&str, f32, f32)> = Vec::new();
+        for npc in core_rs::town::town_npcs_for_zone(zone) {
+            if matches!(npc.id, "storage" | "mailbox") {
+                continue;
+            }
+            total_npc_portraits += 1;
+            let (nx, ny) = render_rs::town_map_marker_native_pos(zone, npc.x);
+            assert!(
+                nx >= rx0 + 7.5 && nx <= rx1 - 7.5 && ny >= ry0 + 7.5 && ny <= ry1 - 7.5,
+                "NPC {} in {zone:?} ({nx:.1},{ny:.1}) must sit cleanly inside road box [{rx0}..{rx1}, {ry0}..{ry1}]",
+                npc.id
+            );
+            xs_in_zone.push((npc.id, nx, ny));
+
+            // Compare rendered 15x15 portrait region against raw base townmap.png (y=0..600)
+            let x_start = (nx - 7.0).round().max(0.0) as u32;
+            let y_start = (ny - 7.0).round().max(0.0) as u32;
+            let mut diff_px = 0usize;
+            for dy in 0..14u32 {
+                for dx in 0..14u32 {
+                    let sx = (x_start + dx).min(799);
+                    let sy = (y_start + dy).min(599);
+                    let rendered = pixmap.pixel(sx, sy).expect("rendered px");
+                    let base = tm.pixel(sx, sy).expect("base px");
+                    let d = (rendered.red() as i32 - base.red() as i32).abs()
+                        + (rendered.green() as i32 - base.green() as i32).abs()
+                        + (rendered.blue() as i32 - base.blue() as i32).abs();
+                    if d > 35 {
+                        diff_px += 1;
+                    }
+                }
+            }
+            assert!(
+                diff_px >= 60,
+                "open-zone NPC '{}' in {zone:?} at ({nx:.1},{ny:.1}) must render native 15x15 portrait (>=60 diff px vs parchment), got {diff_px}",
+                npc.id
+            );
+        }
+
+        // Verify zero horizontal overlap between any two NPC portraits in the same zone
+        xs_in_zone.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for pair in xs_in_zone.windows(2) {
+            let (id_a, xa, _) = pair[0];
+            let (id_b, xb, _) = pair[1];
+            let gap = xb - xa;
+            assert!(
+                gap >= 15.0,
+                "NPC portraits '{}' ({xa:.1}) and '{}' ({xb:.1}) in {zone:?} overlap (dx={gap:.1} < 15.0)",
+                id_a,
+                id_b
+            );
+        }
+    }
+    assert_eq!(
+        total_npc_portraits, 23,
+        "expected exactly 23 open-zone NPC portraits (Seria + 22 outdoor NPCs including Robato)"
+    );
+
+    // 3. Walking up to any NPC places the blue player marker directly on top of that NPC's portrait
+    for &(zone, npc_id) in &[
+        (TownZone::Alley, "shylock"),
+        (TownZone::Alley, "shusia"),
+        (TownZone::Plaza, "robato"),
+        (TownZone::Plaza, "kiri"),
+        (TownZone::Plaza, "albert"),
+        (TownZone::WestCoast, "lorian"),
+        (TownZone::WestCoast, "waterpot"),
+        (TownZone::WestCoastNorth, "iris"),
+    ] {
+        let npc = core_rs::town::town_npcs_for_zone(zone)
+            .iter()
+            .find(|n| n.id == npc_id)
+            .expect("npc exists");
+        let (expected_nx, expected_ny) = render_rs::town_map_marker_native_pos(zone, npc.x);
+
+        let mut at_npc = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("pixmap");
+        {
+            let mut canvas = Canvas::new(&mut at_npc, &mut fonts);
+            render_rs::draw_town_map_overlay(&mut canvas, &sprites, zone, npc.x);
+        }
+        let mut sx = 0.0f64;
+        let mut sy = 0.0f64;
+        let mut cnt = 0usize;
+        for y in 34..566u32 {
+            for x in 10..790u32 {
+                let pt = at_npc.pixel(x, y).expect("pt");
+                let pr = pixmap.pixel(x, y).expect("pr");
+                let diff = (pt.red() as i32 - pr.red() as i32).abs()
+                    + (pt.green() as i32 - pr.green() as i32).abs()
+                    + (pt.blue() as i32 - pr.blue() as i32).abs();
+                if diff > 60 && pt.blue() >= 145 && pt.blue() > pt.red().saturating_add(30) {
+                    sx += x as f64;
+                    sy += y as f64;
+                    cnt += 1;
+                }
+            }
+        }
+        assert!(cnt >= 25, "blue pin must be visible at {npc_id}");
+        let cx = (sx / cnt as f64) as f32;
+        let cy = (sy / cnt as f64) as f32;
+        let dist = ((cx - expected_nx).powi(2) + (cy - expected_ny).powi(2)).sqrt();
+        assert!(
+            dist <= 5.0,
+            "blue player pin at {npc_id} ({cx:.1},{cy:.1}) must sit on top of portrait ({expected_nx:.1},{expected_ny:.1}), dist={dist:.1}"
+        );
+    }
+}
+
+#[test]
+fn town_map_renders_static_outer_region_arad_npc_portraits_matching_00003() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let sprites = SpriteStore::load_from_root(&repo_root);
+    let tm = sprites.get("townmap").expect("townmap.png must be loaded");
+    let mut fonts = GlyphCache::new(None);
+
+    let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
+    {
+        let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
+        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::WestBridge, 180.0);
+    }
+
+    // Representative unopened outer-region landmarks across Arad Continent (matching 00003):
+    let outer_regions = [
+        ("斯顿雪域 Balena", 150u32, 162u32),
+        ("斯顿雪域 Orca", 170u32, 162u32),
+        ("斯顿雪域 Mintai", 218u32, 182u32),
+        ("亡者峡谷通道 Simona", 438u32, 182u32),
+        ("海岸三番街 Marlene", 584u32, 148u32),
+        ("西海岸外围 Ophelia", 618u32, 198u32),
+        ("艾尔文防线 Linus", 480u32, 344u32),
+        ("艾尔文防线 土罐", 544u32, 344u32),
+        ("阿法利亚营地 Breeze", 510u32, 430u32),
+        ("阿法利亚营地 Klonter", 574u32, 430u32),
+        ("阿法利亚营地 铁罐", 594u32, 430u32),
+    ];
+
+    for (label, cx, cy) in outer_regions {
+        let mut diff_px = 0usize;
+        for dy in 0..14u32 {
+            for dx in 0..14u32 {
+                let sx = (cx.saturating_sub(7) + dx).min(799);
+                let sy = (cy.saturating_sub(7) + dy).min(599);
+                let rendered = pixmap.pixel(sx, sy).expect("rendered px");
+                let base = tm.pixel(sx, sy).expect("base px");
+                let d = (rendered.red() as i32 - base.red() as i32).abs()
+                    + (rendered.green() as i32 - base.green() as i32).abs()
+                    + (rendered.blue() as i32 - base.blue() as i32).abs();
+                if d > 35 {
+                    diff_px += 1;
+                }
+            }
+        }
+        assert!(
+            diff_px >= 60,
+            "outer-region portrait '{label}' at ({cx},{cy}) must render native 15x15 icon (>=60 diff px vs base parchment), got {diff_px}"
+        );
+    }
 }

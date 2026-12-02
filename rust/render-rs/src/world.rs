@@ -2209,9 +2209,19 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
             }
             "silverFall" => {
                 if !p.silver_fall_landed {
-                    // Airborne downward sword plunge (row 6, cols 7..11: windup -> vertical blade hold)
-                    let air_p = (1.0 - (p.skill_timer / 0.65)).clamp(0.0, 0.999);
-                    (6, 7 + ((air_p * 5.0) as u32).min(4))
+                    // Immediately snap into forward-leaning downward-angled blade plunge
+                    // (row 6, cols 8..11; skips upright windup col 7 so short hops never stall upright).
+                    let elapsed = (0.65 - p.skill_timer).max(0.0);
+                    let col = if elapsed < 0.04 {
+                        8
+                    } else if elapsed < 0.08 {
+                        9
+                    } else if elapsed < 0.14 {
+                        10
+                    } else {
+                        11
+                    };
+                    (6, col)
                 } else {
                     // Landed ground impact & sword pull-out recovery (row 6, cols 12..14)
                     let rec_p = (1.0 - p.skill_timer / core_rs::player::SILVER_FALL_LAND_RECOVERY)
@@ -3721,13 +3731,14 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     }
                 }
             } else if sk_id == "silverFall" {
-                // Native `.NPK` aerial downward blade plunge streak (`jumpattackhold.img`)
+                // Native `.NPK` aerial downward-angled blade plunge streak (`jumpattackhold.img`),
+                // aligned along the forward-leaning downward blade trajectory.
                 if !state.player.silver_fall_landed {
                     if let Some(sf) = sprites.get("silverFallVfx") {
-                        let sw = 132.0f32;
-                        let sh = 156.0f32;
-                        let sx = state.player.x as f32 + facing_f * 8.0;
-                        let sy = feet - 54.0;
+                        let sw = 118.0f32;
+                        let sh = 136.0f32;
+                        let sx = state.player.x as f32 + facing_f * 20.0;
+                        let sy = feet - 32.0;
                         c.draw_image_additive(
                             sf,
                             0,
@@ -3739,7 +3750,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                             sw,
                             sh,
                             flip,
-                            0.94,
+                            0.92,
                             0.0,
                         );
                     }
@@ -4379,10 +4390,14 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
             let cx = effect.x as f32;
             let cy = floor_y(effect.z);
             if let Some(sf) = sprites.get("silverFallVfx") {
-                // Circular ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256)
+                // Crisp silver-white ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256).
+                // Peak ring (`wave_d3`/`wave_d4`) fills 464/512 of cell width and ~150/256 of cell height;
+                // sizing `dw = 2 * R / 0.90625` and `dh = dw * 0.34` aligns both horizontal outer edge (`±R`)
+                // and ground-plane depth (`±R * DEPTH_SCALE`) 1:1 with the actual AoE hitbox.
+                const WAVE_D_RING_FILL_X: f32 = 464.0 / 512.0;
                 let col = ((elapsed_ratio * 5.0) as u32).min(4);
-                let dw = (effect.radius as f32 * 2.25).max(160.0);
-                let dh = dw * 0.50;
+                let dw = (effect.radius as f32 * 2.0) / WAVE_D_RING_FILL_X;
+                let dh = dw * 0.34;
                 c.draw_image_additive(
                     sf,
                     col * 512,
@@ -4390,17 +4405,18 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                     512,
                     256,
                     cx - dw * 0.5,
-                    cy - dh * 0.52,
+                    cy - dh * 0.50,
                     dw,
                     dh,
                     false,
-                    (alpha * 1.15).min(0.96),
+                    (alpha * 1.10).min(0.95),
                     0.0,
                 );
-                // Vertical silver/cyan impact flash & dome (`shockwavearea/wave-u.img`, 2 frames)
-                if elapsed_ratio < 0.48 {
-                    let u_col = if elapsed_ratio < 0.22 { 1u32 } else { 2u32 };
-                    let usz = 168.0f32;
+                // Brief vertical silver impact flash (`shockwavearea/wave-u.img`, 2 frames),
+                // scaled proportionally to shockwave radius.
+                if elapsed_ratio < 0.42 {
+                    let u_col = if elapsed_ratio < 0.20 { 1u32 } else { 2u32 };
+                    let usz = (effect.radius as f32 * 0.95).clamp(76.0, 132.0);
                     c.draw_image_additive(
                         sf,
                         u_col * 256,
@@ -4412,19 +4428,19 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                         usz,
                         usz,
                         false,
-                        ((1.0 - elapsed_ratio / 0.48) * 0.95).clamp(0.0, 0.95),
+                        ((1.0 - elapsed_ratio / 0.42) * 0.78).clamp(0.0, 0.78),
                         0.0,
                     );
                 }
             } else {
-                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.65);
+                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.55);
                 c.stroke_ellipse(
                     cx,
                     cy,
                     r,
                     r * DEPTH_SCALE as f32,
-                    Rgba::new(196, 232, 255, 255).with_alpha(alpha * 0.9),
-                    4.5,
+                    Rgba::new(236, 244, 255, 255).with_alpha(alpha * 0.9),
+                    3.5,
                 );
             }
         }
@@ -5221,6 +5237,7 @@ enum NpcAtlas {
     Npc,
     SeriaRoom,
     SunderlandNpcs,
+    HendonMyreNpcs,
 }
 
 struct NpcVisual {
@@ -5298,6 +5315,108 @@ const SHARAN_FRAMES: [[u32; 4]; 4] = [
 
 const POSTBOX_FRAMES: [[u32; 4]; 1] = [SR_POSTBOX];
 
+// Classic Hendon Myre & West Coast NPCs in `assets/hendonmyre-npcs.png`
+// (baked from `ImagePacks2_70/sprite_map_npc.NPK` by `assets/import_dnf_hendonmyre_npcs.py`).
+const SHYLOCK_FRAMES: [[u32; 4]; 6] = [
+    [0, 0, 52, 80],
+    [52, 0, 52, 80],
+    [104, 0, 52, 80],
+    [156, 0, 52, 80],
+    [208, 0, 52, 80],
+    [260, 0, 52, 80],
+];
+const BIRKEN_FRAMES: [[u32; 4]; 4] = [
+    [312, 0, 59, 149],
+    [371, 0, 59, 149],
+    [430, 0, 59, 149],
+    [489, 0, 59, 149],
+];
+const SHUSIA_FRAMES: [[u32; 4]; 6] = [
+    [548, 0, 48, 135],
+    [596, 0, 48, 135],
+    [644, 0, 48, 135],
+    [692, 0, 48, 135],
+    [740, 0, 48, 135],
+    [788, 0, 48, 135],
+];
+const NORTON_FRAMES: [[u32; 4]; 4] = [
+    [836, 0, 44, 96],
+    [880, 0, 44, 96],
+    [924, 0, 44, 96],
+    [968, 0, 44, 96],
+];
+const KIRI_FRAMES: [[u32; 4]; 4] = [
+    [0, 149, 43, 141],
+    [43, 149, 43, 141],
+    [86, 149, 43, 141],
+    [129, 149, 43, 141],
+];
+const GRANDIS_FRAMES: [[u32; 4]; 4] = [
+    [172, 149, 84, 117],
+    [256, 149, 84, 117],
+    [340, 149, 84, 117],
+    [424, 149, 84, 117],
+];
+const ALBERT_FRAMES: [[u32; 4]; 4] = [
+    [508, 149, 38, 117],
+    [546, 149, 38, 117],
+    [584, 149, 38, 117],
+    [622, 149, 38, 117],
+];
+const LORIAN_FRAMES: [[u32; 4]; 6] = [
+    [660, 149, 77, 106],
+    [737, 149, 77, 106],
+    [814, 149, 77, 106],
+    [891, 149, 77, 106],
+    [0, 290, 77, 106],
+    [77, 290, 77, 106],
+];
+const KAGON_FRAMES: [[u32; 4]; 4] = [
+    [154, 290, 65, 133],
+    [219, 290, 65, 133],
+    [284, 290, 65, 133],
+    [349, 290, 65, 133],
+];
+const ROGER_FRAMES: [[u32; 4]; 4] = [
+    [414, 290, 51, 158],
+    [465, 290, 51, 158],
+    [516, 290, 51, 158],
+    [567, 290, 51, 158],
+];
+const DAPHNE_FRAMES: [[u32; 4]; 4] = [
+    [618, 290, 31, 114],
+    [649, 290, 31, 114],
+    [680, 290, 31, 114],
+    [711, 290, 31, 114],
+];
+const WATERPOT_FRAMES: [[u32; 4]; 4] = [
+    [742, 290, 41, 121],
+    [783, 290, 41, 121],
+    [824, 290, 41, 121],
+    [865, 290, 41, 121],
+];
+const IRIS_FRAMES: [[u32; 4]; 5] = [
+    [906, 290, 75, 115],
+    [0, 448, 75, 115],
+    [75, 448, 75, 115],
+    [150, 448, 75, 115],
+    [225, 448, 75, 115],
+];
+const WOODPOT_FRAMES: [[u32; 4]; 4] = [
+    [300, 448, 41, 122],
+    [341, 448, 41, 122],
+    [382, 448, 41, 122],
+    [423, 448, 41, 122],
+];
+const ROBATO_FRAMES: [[u32; 4]; 6] = [
+    [464, 448, 74, 120],
+    [538, 448, 74, 120],
+    [612, 448, 74, 120],
+    [686, 448, 74, 120],
+    [760, 448, 74, 120],
+    [834, 448, 74, 120],
+];
+
 fn npc_visual(id: &str) -> NpcVisual {
     match id {
         "storage" => NpcVisual {
@@ -5358,6 +5477,96 @@ fn npc_visual(id: &str) -> NpcVisual {
             atlas: NpcAtlas::SunderlandNpcs,
             frames: &SHARAN_FRAMES,
             scale: 1.0,
+            overhead_paw_icon: false,
+        },
+        "shylock" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &SHYLOCK_FRAMES,
+            scale: 1.02,
+            overhead_paw_icon: false,
+        },
+        "birken" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &BIRKEN_FRAMES,
+            scale: 0.88,
+            overhead_paw_icon: false,
+        },
+        "shusia" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &SHUSIA_FRAMES,
+            scale: 0.92,
+            overhead_paw_icon: false,
+        },
+        "norton" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &NORTON_FRAMES,
+            scale: 1.04,
+            overhead_paw_icon: false,
+        },
+        "kiri" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &KIRI_FRAMES,
+            scale: 0.90,
+            overhead_paw_icon: false,
+        },
+        "grandis" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &GRANDIS_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "albert" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ALBERT_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "lorian" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &LORIAN_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "kagon" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &KAGON_FRAMES,
+            scale: 0.94,
+            overhead_paw_icon: false,
+        },
+        "roger" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ROGER_FRAMES,
+            scale: 0.84,
+            overhead_paw_icon: false,
+        },
+        "daphne" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &DAPHNE_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "waterpot" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &WATERPOT_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "iris" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &IRIS_FRAMES,
+            scale: 1.00,
+            overhead_paw_icon: false,
+        },
+        "woodpot" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &WOODPOT_FRAMES,
+            scale: 1.05,
+            overhead_paw_icon: false,
+        },
+        "robato" => NpcVisual {
+            atlas: NpcAtlas::HendonMyreNpcs,
+            frames: &ROBATO_FRAMES,
+            scale: 0.96,
             overhead_paw_icon: false,
         },
         _ => NpcVisual {
@@ -5860,6 +6069,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
     let npc_sheet = sprites.get("npc");
     let seria_sheet = sprites.get("seriaroom");
     let sunderland_npc_sheet = sprites.get("sunderlandNpcs");
+    let hendonmyre_npc_sheet = sprites.get("hendonmyreNpcs");
     let mut near_hint: Option<String> = None;
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
@@ -5868,16 +6078,17 @@ pub fn draw_town_view_with_weapon_and_dwell(
             let sx = npc.x as f32 - cam;
             let bottom = ground_y - npc.z as f32;
             if (npc.x - view.player_x).abs() < 72.0 && (npc.z - view.player_z).abs() < 52.0 {
-                let action = match npc.id {
-                    "gsd" => "配置技能",
-                    "seria" | "oran" | "fengzhen" => "查看任务",
-                    "sharan" => "查看/交付主线任务",
-                    "firepot" => "打开商店/罐子/修理",
-                    "kanna" => "打开商店",
-                    "sinda" => "打开背包/分解",
-                    "storage" => "打开仓库/背包",
-                    "mailbox" => "查看邮件",
-                    _ => "交互",
+                let action = match npc.action {
+                    TownNpcAction::Loadout => "配置技能",
+                    TownNpcAction::Quest if npc.id == "sharan" => "查看/交付主线任务",
+                    TownNpcAction::Quest => "查看任务",
+                    TownNpcAction::DanjiMenu => "打开商店/罐子/修理",
+                    TownNpcAction::Shop => "打开商店",
+                    TownNpcAction::Bag if npc.id == "storage" => "打开仓库/背包",
+                    TownNpcAction::Bag => "打开背包/分解",
+                    TownNpcAction::Mail => "查看邮件",
+                    TownNpcAction::Dialogue(_) => "对话",
+                    TownNpcAction::Region => "进入地下城",
                 };
                 near_hint = Some(format!("按 [Space/Enter] 与 {} {action}", npc.label));
             }
@@ -5889,12 +6100,14 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 NpcAtlas::Npc => npc_sheet,
                 NpcAtlas::SeriaRoom => seria_sheet,
                 NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
+                NpcAtlas::HendonMyreNpcs => hendonmyre_npc_sheet.or(npc_sheet),
             };
             if let Some(nsh) = sheet_opt {
                 let fidx = ((view.time * 6.0) as usize) % vis.frames.len();
                 let [fx, fy, fw, fh] = vis.frames[fidx];
                 let dw = fw as f32 * vis.scale;
                 let dh = fh as f32 * vis.scale;
+                let flip = vis.atlas == NpcAtlas::HendonMyreNpcs && npc.facing > 0;
                 c.draw_image(
                     nsh,
                     fx,
@@ -5905,7 +6118,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
                     bottom - dh,
                     dw,
                     dh,
-                    false,
+                    flip,
                     1.0,
                     0.0,
                 );
@@ -6369,25 +6582,72 @@ pub fn hit_test_town_npc(zone: TownZone, camera_x: f64, ax: f32, ay: f32) -> Opt
     None
 }
 
+fn piecewise_linear_x(x: f64, knots: &[(f64, f32)]) -> f32 {
+    if x <= knots[0].0 {
+        return knots[0].1;
+    }
+    for pair in knots.windows(2) {
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        if x <= x1 {
+            let t = ((x - x0) / (x1 - x0).max(1e-6)).clamp(0.0, 1.0) as f32;
+            return y0 + t * (y1 - y0);
+        }
+    }
+    knots[knots.len() - 1].1
+}
+
 /// Map a walkable town `(zone, player_x)` to its native 800x600 Arad parchment road coordinate.
+/// Open-zone streets use strictly monotonic mappings calibrated to the beige road boxes in
+/// `assets/townmap.png` so every open-zone NPC portrait sits cleanly inside its street with
+/// at least 16px center-to-center spacing (zero overlap) and walking up to any NPC places the blue
+/// player marker directly on top of that NPC's portrait.
 pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     let ratio =
         ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
     match zone {
-        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=160..205, y=291..321)
-        TownZone::WestBridge => (164.0 + ratio * 40.0, 306.0),
-        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (y=231)
-        TownZone::SeriaRoom => (298.0 + ratio * 16.0, 231.0),
-        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=214..363, y=231..263; 奥兰 / 辛达 / G.S.D)
-        TownZone::Alley => (226.0 + ratio * 126.0, 247.0),
-        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=212..423, y=291..325)
-        TownZone::Plaza => (224.0 + ratio * 188.0, 308.0),
-        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=427..615, y=264..293)
-        TownZone::WestCoast => (440.0 + ratio * 164.0, 278.0),
-        // 魔导师公会 / 海岸三番街北分支 (road box x=472..613, y=191..215; 莎兰)
-        TownZone::WestCoastNorth => (484.0 + ratio * 118.0, 203.0),
+        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=155..209, y=291..323)
+        TownZone::WestBridge => (164.0 + ratio * 36.0, 307.0),
+        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (x=290..324, y=218..238)
+        TownZone::SeriaRoom => (299.0 + ratio * 16.0, 228.0),
+        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=212..363, y=231..263; 6 NPCs)
+        TownZone::Alley => {
+            const ALLEY_KNOTS: [(f64, f32); 8] = [
+                (80.0, 220.5),
+                (138.0, 225.5),  // shylock
+                (365.0, 246.5),  // oran
+                (905.0, 295.0),  // birken
+                (1075.0, 312.5), // sinda
+                (1385.0, 336.5), // gsd
+                (1518.0, 353.5), // shusia
+                (1540.0, 354.5),
+            ];
+            (piecewise_linear_x(player_x, &ALLEY_KNOTS), 248.0)
+        }
+        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 8 NPCs)
+        TownZone::Plaza => {
+            const PLAZA_KNOTS: [(f64, f32); 10] = [
+                (80.0, 218.0),
+                (344.0, 248.0),  // firepot
+                (695.0, 280.0),  // robato
+                (890.0, 311.0),  // norton
+                (1055.0, 330.0), // kiri
+                (1227.0, 350.0), // kanna
+                (1445.0, 375.0), // grandis
+                (1627.0, 395.0), // fengzhen
+                (1758.0, 412.5), // albert
+                (1792.0, 415.0),
+            ];
+            (piecewise_linear_x(player_x, &PLAZA_KNOTS), 299.0)
+        }
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=430..619, y=255..293; 5 NPCs)
+        TownZone::WestCoast => (439.0 + ratio * 171.0, 268.0),
+        // 魔导师公会 / 海岸三番街北分支 (road box x=465..613, y=180..215; 3 NPCs)
+        TownZone::WestCoastNorth => (474.0 + ratio * 130.0, 198.0),
     }
 }
+
+const TOWN_MAP_ICON_STRIP_COLS: u32 = 35;
 
 fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
     match npc_id {
@@ -6399,9 +6659,152 @@ fn town_map_npc_icon_slot(npc_id: &str) -> Option<u32> {
         "kanna" => Some(5),
         "fengzhen" => Some(6),
         "sharan" => Some(7),
+        "shylock" => Some(8),
+        "birken" => Some(9),
+        "shusia" => Some(10),
+        "norton" => Some(11),
+        "kiri" => Some(12),
+        "grandis" => Some(13),
+        "albert" => Some(14),
+        "lorian" => Some(15),
+        "kagon" => Some(16),
+        "roger" => Some(17),
+        "daphne" => Some(18),
+        "waterpot" => Some(19),
+        "iris" => Some(20),
+        "woodpot" => Some(21),
+        "robato" => Some(22),
         _ => None,
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OuterRegionNpcPin {
+    slot: u32,
+    x: f32,
+    y: f32,
+}
+
+/// Authentic static native NPC portraits for unopened outer regions of Arad Continent
+/// matching `00003-过去的城镇1.mp4`, in 800x600 map space.
+const OUTER_REGION_TOWN_MAP_NPCS: &[OuterRegionNpcPin] = &[
+    // 斯顿雪域 (Storm Pass)
+    OuterRegionNpcPin {
+        slot: 45,
+        x: 150.0,
+        y: 162.0,
+    }, // 巴尔雷娜 (Balena)
+    OuterRegionNpcPin {
+        slot: 44,
+        x: 170.0,
+        y: 162.0,
+    }, // 奥尔卡 (Orca)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 202.0,
+        y: 146.0,
+    }, // 斯顿雪域赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 46,
+        x: 150.0,
+        y: 194.0,
+    }, // 雷诺 (Rino)
+    OuterRegionNpcPin {
+        slot: 43,
+        x: 218.0,
+        y: 182.0,
+    }, // 敏泰 (Mintai)
+    // 赫顿玛尔北郊 / 亡者峡谷通道
+    OuterRegionNpcPin {
+        slot: 48,
+        x: 438.0,
+        y: 182.0,
+    }, // 西莫娜 (Simona)
+    // 西海岸外围 / 海岸三番街 / 陌路者要塞
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 478.0,
+        y: 246.0,
+    }, // 西海岸赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 52,
+        x: 456.0,
+        y: 138.0,
+    }, // 露娜 (Runa)
+    OuterRegionNpcPin {
+        slot: 47,
+        x: 584.0,
+        y: 148.0,
+    }, // 玛琳 (Marlene)
+    OuterRegionNpcPin {
+        slot: 37,
+        x: 618.0,
+        y: 198.0,
+    }, // 奥菲利亚 (Ophelia)
+    // 赫顿玛尔南街 (Hendon South)
+    OuterRegionNpcPin {
+        slot: 49,
+        x: 380.0,
+        y: 358.0,
+    }, // 公告栏 (Board)
+    OuterRegionNpcPin {
+        slot: 50,
+        x: 402.0,
+        y: 358.0,
+    }, // 军官 (BQM)
+    // 艾尔文防线 (Elvenguard)
+    OuterRegionNpcPin {
+        slot: 35,
+        x: 480.0,
+        y: 344.0,
+    }, // 林纳斯 (Linus)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 512.0,
+        y: 326.0,
+    }, // 艾尔文防线赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 36,
+        x: 544.0,
+        y: 344.0,
+    }, // 土罐 (Danjin)
+    // 阿法利亚营地 (Alfhlyra)
+    OuterRegionNpcPin {
+        slot: 0,
+        x: 468.0,
+        y: 412.0,
+    }, // 阿法利亚赛丽亚旅馆 (Seria Gate)
+    OuterRegionNpcPin {
+        slot: 42,
+        x: 448.0,
+        y: 430.0,
+    }, // 米内特 (Minet)
+    OuterRegionNpcPin {
+        slot: 38,
+        x: 510.0,
+        y: 430.0,
+    }, // 布莱斯 (Breeze)
+    OuterRegionNpcPin {
+        slot: 39,
+        x: 542.0,
+        y: 430.0,
+    }, // 盖尔 (Gale)
+    OuterRegionNpcPin {
+        slot: 40,
+        x: 574.0,
+        y: 430.0,
+    }, // 克伦特 (Klonter)
+    OuterRegionNpcPin {
+        slot: 41,
+        x: 594.0,
+        y: 430.0,
+    }, // 铁罐/金罐 (Danjin4)
+    OuterRegionNpcPin {
+        slot: 51,
+        x: 414.0,
+        y: 480.0,
+    }, // 暗黑城守卫 (Officer)
+];
 
 /// Render the native 60/70 Arad Continent parchment 城镇地图 (`assets/townmap.png`, 800x660)
 /// baked from `sprite_interface2(ex).NPK` + `sprite_interface2_minimap_town(简体补丁).NPK`.
@@ -6436,9 +6839,44 @@ pub fn draw_town_map_overlay(
             0.0,
         );
 
-        // 2. Native 15x15 NPC head icons dynamically projected from actual town NPC coordinates
-        // (packed in townmap.png y=600..660; matches player blue marker X when standing at each NPC)
-        if tm.height() >= 620 {
+        // 2. Native 15x15 NPC head icons:
+        //    (a) Static outer-region Arad Continent NPCs (matching 00003)
+        //    (b) Dynamic open-zone Hendon Myre & West Coast NPCs projected from actual town coords
+        if tm.height() >= 640 {
+            let icon_w = 15.0 / s;
+            let icon_h = 15.0 / s;
+            let draw_portrait = |c: &mut Canvas<'_>, slot: u32, nx: f32, ny: f32| {
+                let ix = nx_to_vx(nx - 7.5);
+                let iy = ny_to_vy(ny - 7.5);
+                c.fill_rect(
+                    ix - 1.0 / s,
+                    iy - 1.0 / s,
+                    icon_w + 2.0 / s,
+                    icon_h + 2.0 / s,
+                    Rgba::new(22, 16, 10, 235),
+                );
+                let col = slot % TOWN_MAP_ICON_STRIP_COLS;
+                let row = slot / TOWN_MAP_ICON_STRIP_COLS;
+                c.draw_image(
+                    tm,
+                    100 + col * 20,
+                    600 + row * 20,
+                    15,
+                    15,
+                    ix,
+                    iy,
+                    icon_w,
+                    icon_h,
+                    false,
+                    1.0,
+                    0.0,
+                );
+            };
+
+            for pin in OUTER_REGION_TOWN_MAP_NPCS {
+                draw_portrait(c, pin.slot, pin.x, pin.y);
+            }
+
             const OPEN_ZONES: [TownZone; 6] = [
                 TownZone::SeriaRoom,
                 TownZone::Alley,
@@ -6447,37 +6885,13 @@ pub fn draw_town_map_overlay(
                 TownZone::WestCoast,
                 TownZone::WestCoastNorth,
             ];
-            let icon_w = 15.0 / s;
-            let icon_h = 15.0 / s;
             for zone in OPEN_ZONES {
                 for npc in core_rs::town::town_npcs_for_zone(zone) {
                     let Some(slot) = town_map_npc_icon_slot(npc.id) else {
                         continue;
                     };
                     let (nx, ny) = town_map_marker_native_pos(zone, npc.x);
-                    let ix = nx_to_vx(nx - 7.5);
-                    let iy = ny_to_vy(ny - 7.5);
-                    c.fill_rect(
-                        ix - 1.0 / s,
-                        iy - 1.0 / s,
-                        icon_w + 2.0 / s,
-                        icon_h + 2.0 / s,
-                        Rgba::new(22, 16, 10, 235),
-                    );
-                    c.draw_image(
-                        tm,
-                        100 + slot * 20,
-                        600,
-                        15,
-                        15,
-                        ix,
-                        iy,
-                        icon_w,
-                        icon_h,
-                        false,
-                        1.0,
-                        0.0,
-                    );
+                    draw_portrait(c, slot, nx, ny);
                 }
             }
         }
@@ -6548,4 +6962,74 @@ pub fn draw_town_map_overlay(
         TextAlign::Right,
         Some(Rgba::new(0, 0, 0, 235)),
     );
+}
+
+#[cfg(test)]
+mod town_map_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn test_town_map_has_no_duplicate_unique_npc_portraits_and_includes_robato() {
+        let mut seen_unique_slots = HashSet::new();
+        for pin in OUTER_REGION_TOWN_MAP_NPCS {
+            if pin.slot != 0 {
+                assert!(
+                    seen_unique_slots.insert(pin.slot),
+                    "duplicate static outer-region NPC slot {} on Town Map",
+                    pin.slot
+                );
+            }
+        }
+        const OPEN_ZONES: [TownZone; 6] = [
+            TownZone::SeriaRoom,
+            TownZone::Alley,
+            TownZone::Plaza,
+            TownZone::WestBridge,
+            TownZone::WestCoast,
+            TownZone::WestCoastNorth,
+        ];
+        let mut robato_seen = false;
+        for zone in OPEN_ZONES {
+            for npc in core_rs::town::town_npcs_for_zone(zone) {
+                if let Some(slot) = town_map_npc_icon_slot(npc.id) {
+                    if npc.id == "robato" {
+                        robato_seen = true;
+                        assert_eq!(zone, TownZone::Plaza);
+                        assert_eq!(slot, 22);
+                    }
+                    if slot != 0 {
+                        assert!(
+                            seen_unique_slots.insert(slot),
+                            "NPC '{}' (slot {}) duplicated between static outer-region and dynamic open-zone Town Map pins",
+                            npc.id,
+                            slot
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            robato_seen,
+            "Robato (洛巴赫) must be projected on the Town Map"
+        );
+
+        // Verify Plaza NPC portraits do not overlap (minimum 16px horizontal separation for 15px portraits)
+        let plaza_xs: Vec<(&str, f32)> = core_rs::town::town_npcs_for_zone(TownZone::Plaza)
+            .iter()
+            .map(|n| (n.id, town_map_marker_native_pos(TownZone::Plaza, n.x).0))
+            .collect();
+        for pair in plaza_xs.windows(2) {
+            let gap = (pair[1].1 - pair[0].1).abs();
+            assert!(
+                gap >= 16.0,
+                "Plaza Town Map portraits '{}' ({:.1}) and '{}' ({:.1}) overlap (gap={:.1}px)",
+                pair[0].0,
+                pair[0].1,
+                pair[1].0,
+                pair[1].1,
+                gap
+            );
+        }
+    }
 }

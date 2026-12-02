@@ -1630,6 +1630,9 @@ impl GameSession {
             TownNpcAction::Region => {
                 self.mode = ScreenMode::Region;
             }
+            TownNpcAction::Dialogue(npc_id) => {
+                self.progress_panel = ProgressPanelKind::NpcDialogue(npc_id);
+            }
         }
     }
 
@@ -1734,8 +1737,16 @@ impl GameSession {
                 self.salvage_first_equipment(effects);
             }
             PanelAction::SelectBagTab(tab) => {
-                self.bag_tab = tab.min(3);
+                self.bag_tab = tab.min(render_rs::BAG_TAB_LABELS.len() - 1);
                 self.confirm_repair_all = false;
+            }
+            PanelAction::SortBag => {
+                self.confirm_repair_all = false;
+                let changed = self.progress.sort_inventory();
+                if changed {
+                    effects.push(SessionEffect::Save);
+                }
+                self.active_hint = Some(("物品栏已整理".to_string(), 1.6));
             }
             PanelAction::RepairAll => {
                 self.shop_mode = render_rs::ShopMode::Browse;
@@ -2177,6 +2188,7 @@ impl GameSession {
             jump: self.held_keys.contains(&SessionKey::KeyC)
                 || self.held_keys.contains(&SessionKey::Space),
             attack: self.held_keys.contains(&SessionKey::KeyX),
+            command_z: self.held_keys.contains(&SessionKey::KeyZ),
             tap_left: std::mem::take(&mut self.pending_tap_left),
             tap_right: std::mem::take(&mut self.pending_tap_right),
             ..Input::default()
@@ -3486,6 +3498,62 @@ mod tests {
     }
 
     #[test]
+    fn test_hendonmyre_added_npcs_left_click_dialogue_and_functional_npcs_intact() {
+        use core_rs::constants::VIEW_LEFT;
+        use core_rs::town::TownZone;
+
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+
+        // 1. Plaza: left-click Kiri -> opens flavor dialogue; click Close -> closes
+        s.town.zone = TownZone::Plaza;
+        s.town.camera_x = 650.0;
+        let kiri_ax = VIEW_LEFT as f32 + (1055.0 - 650.0);
+        let npc_ay = 425.0 - 74.0 - 45.0;
+        s.on_mouse_down(kiri_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
+        s.on_mouse_down(480.0, 326.0);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 2. Plaza: existing functional NPCs (Kanna Shop & Firepot DanjiMenu) stay intact
+        let kanna_ax = VIEW_LEFT as f32 + (1227.0 - 650.0);
+        s.on_mouse_down(kanna_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.town.camera_x = 0.0;
+        let firepot_ax = VIEW_LEFT as f32 + 344.0;
+        s.on_mouse_down(firepot_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
+        s.town.zone = TownZone::WestCoast;
+        s.town.camera_x = 350.0;
+        let lorian_ax = VIEW_LEFT as f32 + (665.0 - 350.0);
+        s.on_mouse_down(lorian_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        // 4. Alley: left-click Shylock -> flavor dialogue; Space at G.S.D -> Loadout
+        s.town.zone = TownZone::Alley;
+        s.town.camera_x = 0.0;
+        let shylock_ax = VIEW_LEFT as f32 + 138.0;
+        s.on_mouse_down(shylock_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("shylock"));
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.town.x = 1385.0;
+        s.town.z = 74.0;
+        s.on_key(SessionKey::Space, true);
+        assert!(s.loadout_open, "G.S.D must still open skill loadout");
+    }
+
+    #[test]
     fn test_sunderland_clear_card_flip_fast_forward_and_key_selection() {
         use reward_rs::{RewardPhase, TIME_CHEST, TIME_FADE, TIME_FLIP, TIME_REVEAL};
 
@@ -4061,7 +4129,7 @@ mod tests {
         );
 
         // 5. Quest item dragged to shop -> rejected with notice
-        s.bag_tab = 3; // Quest
+        s.bag_tab = 4; // Quest
         let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(shop_drop_x, shop_drop_y);
@@ -4429,11 +4497,10 @@ mod tests {
         };
         let bag_pt = pt(430.0, 555.0);
         let skill_pt = pt(370.0, 555.0);
-        let quest_text_pt = pt(528.0, 542.0);
-        let quest_orange_pt = pt(624.0, 542.0);
+        let quest_pt = pt(346.0, 522.0);
         let char_info_pt = pt(358.0, 585.0);
         let cash_shop_pt = pt(400.0, 544.0);
-        let mail_pt = pt(696.0, 521.0);
+        let mail_pt = pt(454.0, 522.0);
         let sys_menu_pt = pt(442.0, 585.0);
 
         // --- Town mode ---
@@ -4452,16 +4519,16 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(!s.loadout_open);
 
-        // Quest toggle via "任务" text + Esc close
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        // Quest toggle via center-cluster Quest button + Esc close
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        // Quest toggle via orange quest-tracker icon
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        // Quest toggle off by clicking the same Quest button again
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
         // CharacterInfo toggle
@@ -4476,17 +4543,17 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(s.loadout_open);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert!(!s.loadout_open);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
-        s.on_mouse_down(quest_text_pt.0, quest_text_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
         // Clicking any panel button while town_map_open is true closes town_map_open
         for (btn, expected_panel, expected_loadout) in [
             (bag_pt, ProgressPanelKind::Bag, false),
             (skill_pt, ProgressPanelKind::None, true),
-            (quest_orange_pt, ProgressPanelKind::Quest, false),
+            (quest_pt, ProgressPanelKind::Quest, false),
             (char_info_pt, ProgressPanelKind::Equip, false),
         ] {
             s.progress_panel = ProgressPanelKind::None;
@@ -4542,7 +4609,7 @@ mod tests {
         s.on_mouse_down(skill_pt.0, skill_pt.1);
         assert!(!s.loadout_open);
 
-        s.on_mouse_down(quest_orange_pt.0, quest_orange_pt.1);
+        s.on_mouse_down(quest_pt.0, quest_pt.1);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
@@ -4687,7 +4754,7 @@ mod tests {
     #[test]
     fn test_singleplayer_mail_hud_button_seria_mailbox_claim_delete_and_dungeon_notice() {
         let to_view = |nx: f32, ny: f32| -> (f32, f32) { (VIEW_LEFT as f32 + nx * 0.9, ny * 0.9) };
-        let mail_btn = to_view(696.0, 521.0);
+        let mail_btn = to_view(454.0, 522.0);
         let mut s = GameSession::default_headless();
         s.mode = ScreenMode::Town;
         s.town = TownMotion::enter_seria_room();
@@ -5601,7 +5668,7 @@ mod tests {
             .as_ref()
             .is_some_and(|(m, _)| m.contains("不可出售")));
 
-        s.bag_tab = 3;
+        s.bag_tab = 4;
         let (gx, gy) = bag_cell_pos(&s, "frostCrystal");
         s.on_mouse_down(gx, gy);
         assert_eq!(s.progress.items.get("frostCrystal").copied(), Some(2));
@@ -5833,5 +5900,321 @@ mod tests {
             (s.state.player.x - start_x).abs() < 2.0,
             "silverFall via KeyE must plunge vertically without horizontal drift"
         );
+    }
+
+    #[test]
+    fn test_triple_slash_command_input_right_and_left_without_quickbar_slot() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 99);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        s.state.enemies.clear();
+
+        // Unequip tripleSlash from every quickbar slot to prove command input is independent.
+        for slot in 0..s.loadout.len() {
+            if s.loadout[slot].as_deref() == Some("tripleSlash") {
+                s.loadout = loadout_rs::assign(&s.loadout, slot, None);
+            }
+        }
+        assert!(
+            !s.loadout
+                .iter()
+                .any(|id| id.as_deref() == Some("tripleSlash")),
+            "tripleSlash must not be equipped on quickbar for this test"
+        );
+
+        // 1. Face left first, then input → → Z within 0.25s: must trigger tripleSlash facing right (+1).
+        s.state.player.facing = -1;
+        s.state.player.mp = s.state.player.max_mp;
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        // Wait 0.10s (6 ticks, well inside 0.25s window) before pressing Z.
+        for _ in 0..6 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+
+        assert_eq!(
+            s.state.player.skill_id.as_deref(),
+            Some("tripleSlash"),
+            "→→Z within 0.25s must cast tripleSlash even when unequipped"
+        );
+        assert_eq!(
+            s.state.player.triple_slash_stage, 1,
+            "→→Z must start tripleSlash at stage 1"
+        );
+        assert_eq!(s.state.player.facing, 1, "→→Z must face right (+1)");
+
+        // Reset skill state and cooldown to test ← ← Z.
+        s.state.player.skill_id = None;
+        s.state.player.skill_timer = 0.0;
+        s.state.player.triple_slash_stage = 0;
+        s.state.player.triple_slash_window = 0.0;
+        s.state
+            .player
+            .skill_cooldowns
+            .insert("tripleSlash".to_string(), 0.0);
+        s.state.player.mp = s.state.player.max_mp;
+        s.state.player.facing = 1;
+        // Let previous movement settle.
+        for _ in 0..20 {
+            let _ = s.tick(DT);
+        }
+
+        // 2. Face right first, then input ← ← Z within 0.25s: must trigger tripleSlash facing left (-1).
+        let _ = s.on_key(SessionKey::ArrowLeft, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowLeft, false);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowLeft, true);
+        for _ in 0..6 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        let _ = s.on_key(SessionKey::ArrowLeft, false);
+
+        assert_eq!(
+            s.state.player.skill_id.as_deref(),
+            Some("tripleSlash"),
+            "←←Z within 0.25s must cast tripleSlash even when unequipped"
+        );
+        assert_eq!(
+            s.state.player.triple_slash_stage, 1,
+            "←←Z must start tripleSlash at stage 1"
+        );
+        assert_eq!(s.state.player.facing, -1, "←←Z must face left (-1)");
+    }
+
+    #[test]
+    fn test_triple_slash_z_chaining_and_shared_cooldown_and_mp() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 99);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        s.state.enemies.clear();
+        // Ensure tripleSlash is bound to KeyD (slot 2) so we can verify shared cooldown & mixed chaining.
+        s.loadout = loadout_rs::assign(&s.loadout, 2, Some("tripleSlash"));
+        s.state.player.mp = s.state.player.max_mp;
+        let mp_before = s.state.player.mp;
+        let expected_mp_cost = core_rs::tables::TABLES
+            .skills
+            .get("tripleSlash")
+            .expect("tripleSlash spec")
+            .mp;
+
+        // Stage 1 via →→Z
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+
+        assert_eq!(s.state.player.skill_id.as_deref(), Some("tripleSlash"));
+        assert_eq!(s.state.player.triple_slash_stage, 1);
+        assert!(
+            (mp_before - s.state.player.mp - expected_mp_cost).abs() < 1.0,
+            "stage 1 must deduct tripleSlash MP once"
+        );
+        let mp_after_stage1 = s.state.player.mp;
+
+        // Advance into follow-up window (12 ticks = 0.20s, skill_timer <= 0.18), then press Z for stage 2
+        for _ in 0..12 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+
+        assert_eq!(s.state.player.skill_id.as_deref(), Some("tripleSlash"));
+        assert_eq!(
+            s.state.player.triple_slash_stage, 2,
+            "pressing Z during tripleSlash chain window must continue to stage 2"
+        );
+        assert!(
+            s.state.player.mp >= mp_after_stage1 - 0.5,
+            "stage 2 follow-up must not spend extra MP"
+        );
+
+        // Advance into stage 3 window, then press Z for stage 3
+        for _ in 0..12 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+
+        assert_eq!(s.state.player.skill_id.as_deref(), Some("tripleSlash"));
+        assert_eq!(
+            s.state.player.triple_slash_stage, 3,
+            "pressing Z during stage 2 chain window must continue to stage 3"
+        );
+        assert!(
+            s.state
+                .player
+                .skill_cooldowns
+                .get("tripleSlash")
+                .copied()
+                .unwrap_or(0.0)
+                > 3.0,
+            "completing stage 3 via Z must put tripleSlash on shared cooldown"
+        );
+
+        // Wait for stage 3 animation to finish (0.36s -> 24 ticks), cooldown is still active (> 3s)
+        for _ in 0..24 {
+            let _ = s.tick(DT);
+        }
+        assert_eq!(s.state.player.skill_id, None);
+
+        // Quickbar KeyD must be blocked by the shared cooldown
+        let _ = s.on_key(SessionKey::KeyD, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyD, false);
+        assert_ne!(
+            s.state.player.skill_id.as_deref(),
+            Some("tripleSlash"),
+            "quickbar KeyD must respect cooldown started by command input"
+        );
+
+        // Command input →→Z must also be blocked from casting tripleSlash while on cooldown
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        assert_ne!(
+            s.state.player.skill_id.as_deref(),
+            Some("tripleSlash"),
+            "→→Z must respect cooldown and not cast tripleSlash while on cooldown"
+        );
+
+        // Mixed chaining: start via quickbar KeyD, continue stage 2 via Z, continue stage 3 via KeyD
+        s.state.player.skill_id = None;
+        s.state.player.skill_timer = 0.0;
+        s.state.player.triple_slash_stage = 0;
+        s.state.player.triple_slash_window = 0.0;
+        s.state
+            .player
+            .skill_cooldowns
+            .insert("tripleSlash".to_string(), 0.0);
+        s.state.player.mp = s.state.player.max_mp;
+
+        let _ = s.on_key(SessionKey::KeyD, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyD, false);
+        assert_eq!(s.state.player.triple_slash_stage, 1);
+
+        for _ in 0..12 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        assert_eq!(
+            s.state.player.triple_slash_stage, 2,
+            "quickbar stage 1 must chain into stage 2 via Z"
+        );
+
+        for _ in 0..12 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyD, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyD, false);
+        assert_eq!(
+            s.state.player.triple_slash_stage, 3,
+            "stage 2 via Z must chain into stage 3 via quickbar KeyD"
+        );
+    }
+
+    #[test]
+    fn test_dash_longer_than_command_window_plus_z_casts_up_slash() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 99);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        s.state.enemies.clear();
+        s.state.player.mp = s.state.player.max_mp;
+
+        // Start a dash right (→→) and keep dashing for > 0.25s (18 ticks = 0.30s).
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        for _ in 0..18 {
+            let _ = s.tick(DT);
+        }
+        assert!(
+            s.state.player.dashing,
+            "player must still be dashing after 0.30s of holding →"
+        );
+
+        // Now press Z: must cast upSlash (not tripleSlash).
+        let _ = s.on_key(SessionKey::KeyZ, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyZ, false);
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+
+        assert_eq!(
+            s.state.player.skill_id.as_deref(),
+            Some("upSlash"),
+            "dashing longer than 0.25s then pressing Z must cast upSlash, not tripleSlash"
+        );
+        assert_eq!(
+            s.state.player.triple_slash_stage, 0,
+            "upSlash after long dash must not advance tripleSlash stage"
+        );
+    }
+
+    #[test]
+    fn test_sort_bag_button_compacts_orders_and_saves() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.progress.items.clear();
+        s.progress.items.insert("rustyBlade".to_string(), 1);
+        s.progress.items.insert("staleZero".to_string(), 0);
+        s.progress.items.insert("ironGreatsword".to_string(), 1);
+        s.progress.items.insert("hpPotion".to_string(), 5);
+        s.progress.items.insert("resurrectCoin".to_string(), 2);
+
+        // Open inventory panel and click the native `整理` button
+        let _ = s.on_key(SessionKey::KeyI, true);
+        let (ox, oy) = render_rs::inventory_panel_origin_with_offset(false, s.panel_offset);
+        let effects = s.on_mouse_down(ox + 250.0, oy + 320.0);
+
+        assert!(
+            effects.iter().any(|e| matches!(e, SessionEffect::Save)),
+            "SortBag must persist reordered inventory via SessionEffect::Save"
+        );
+        let keys: Vec<&str> = s.progress.items.keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            vec!["ironGreatsword", "rustyBlade", "resurrectCoin", "hpPotion"]
+        );
+        assert!(s
+            .active_hint
+            .as_ref()
+            .is_some_and(|(msg, _)| msg == "物品栏已整理"));
     }
 }
