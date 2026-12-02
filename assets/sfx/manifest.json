@@ -11,6 +11,7 @@
     "bloodgaru_dmg_02.ogg",
     "bloodgaru_slayer.ogg",
     "bomb_ex.ogg",
+    "ccrash_crash.ogg",
     "coin_pick_01.ogg",
     "coin_pick_02.ogg",
     "coin_pick_03.ogg",
@@ -34,6 +35,8 @@
     "gbn_talk_04.ogg",
     "gbn_talk_05.ogg",
     "gbn_thw.ogg",
+    "gorecross_atk3.ogg",
+    "gorecross_cross.ogg",
     "grass_pass.ogg",
     "grasshash.ogg",
     "icicle_fire.ogg",
@@ -65,13 +68,13 @@
     "sm_gue_01.ogg",
     "sm_gue_02.ogg",
     "sm_jump.ogg",
+    "sm_jumpatk_01.ogg",
     "sm_outrage_break_01.ogg",
     "sm_outrage_break_02.ogg",
     "sm_triple1.ogg",
     "sm_triple2.ogg",
     "sm_triple3.ogg",
     "sm_upslash.ogg",
-    "sm_wave.ogg",
     "sm_yeolpa_down.ogg",
     "sm_yeolpa_up.ogg",
     "staff_hit.ogg",
@@ -124,6 +127,12 @@
     "player_skill_crossSlash": [
       "sm_gorecross.ogg"
     ],
+    "cross_slash_carve": [
+      "gorecross_cross.ogg"
+    ],
+    "cross_slash_wave": [
+      "gorecross_atk3.ogg"
+    ],
     "player_skill_bloodSword": [
       "sm_bloodriven_01.ogg",
       "sm_bloodriven_02.ogg"
@@ -159,7 +168,10 @@
       "sm_ancient.ogg"
     ],
     "player_skill_silverFall": [
-      "sm_wave.ogg"
+      "sm_jumpatk_01.ogg"
+    ],
+    "silver_fall_land": [
+      "ccrash_crash.ogg"
     ],
     "player_skill_waveWheelSlasher": [
       "sm_yeolpa_up.ogg"

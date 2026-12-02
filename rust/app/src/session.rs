@@ -5090,4 +5090,107 @@ mod tests {
         assert_eq!(s.progress.gold, 200);
         assert!(s.shop_buyback.is_empty());
     }
+
+    #[test]
+    fn test_cross_slash_and_silver_fall_session_controls() {
+        let mut s = GameSession::default_headless();
+        s.restart_run("sunderlandpoison", 99);
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+        }
+        assert_eq!(s.loadout[8].as_deref(), Some("silverFall")); // E
+        assert_eq!(s.loadout[9].as_deref(), Some("crossSlash")); // R
+
+        // 1. Single press R casts fast crossSlash opener without launching a wave projectile
+        s.state.enemies.clear();
+        s.state.player.mp = s.state.player.max_mp;
+        let _ = s.on_key(SessionKey::KeyR, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyR, false);
+        let mut saw_wave_single = false;
+        for _ in 0..36 {
+            let _ = s.tick(DT);
+            if s.state.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
+                saw_wave_single = true;
+            }
+        }
+        assert!(
+            !saw_wave_single,
+            "single KeyR press must not launch crossSlash wave projectile"
+        );
+        assert_eq!(
+            s.state.player.skill_id, None,
+            "single KeyR press must recover quickly within 0.6s"
+        );
+
+        // 2. Double press R launches the blood-cross wave projectile
+        s.state
+            .player
+            .skill_cooldowns
+            .insert("crossSlash".to_string(), 0.0);
+        s.state.player.mp = s.state.player.max_mp;
+        let _ = s.on_key(SessionKey::KeyR, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyR, false);
+        for _ in 0..10 {
+            let _ = s.tick(DT);
+        }
+        let _ = s.on_key(SessionKey::KeyR, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyR, false);
+        let mut saw_wave_double = false;
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+            if s.state.shots.iter().any(|sh| sh.skill_id == "crossSlash") {
+                saw_wave_double = true;
+            }
+        }
+        assert!(
+            saw_wave_double,
+            "2nd KeyR press during crossSlash window must launch blood-cross wave"
+        );
+
+        // 3. Jump (KeyC) + KeyE casts silverFall vertically and lands with silverShockwave
+        s.state.player.skill_id = None;
+        s.state.player.skill_timer = 0.0;
+        s.state
+            .player
+            .skill_cooldowns
+            .insert("silverFall".to_string(), 0.0);
+        s.state.player.mp = s.state.player.max_mp;
+        let start_x = s.state.player.x;
+        let _ = s.on_key(SessionKey::KeyC, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyC, false);
+        for _ in 0..10 {
+            let _ = s.tick(DT);
+        }
+        assert!(
+            !s.state.player.on_ground,
+            "player must be airborne after KeyC"
+        );
+        let _ = s.on_key(SessionKey::KeyE, true);
+        let _ = s.tick(DT);
+        let _ = s.on_key(SessionKey::KeyE, false);
+        assert_eq!(
+            s.state.player.skill_id.as_deref(),
+            Some("silverFall"),
+            "KeyE mid-air must cast silverFall"
+        );
+        let mut saw_shockwave = false;
+        for _ in 0..30 {
+            let _ = s.tick(DT);
+            if s.state.effects.iter().any(|e| e.kind == "silverShockwave") {
+                saw_shockwave = true;
+            }
+        }
+        assert!(
+            saw_shockwave,
+            "silverFall landing must spawn silverShockwave"
+        );
+        assert!(
+            (s.state.player.x - start_x).abs() < 2.0,
+            "silverFall via KeyE must plunge vertically without horizontal drift"
+        );
+    }
 }
