@@ -2209,9 +2209,19 @@ fn player_sprite_frame(state: &State, p: &Player) -> (u32, u32) {
             }
             "silverFall" => {
                 if !p.silver_fall_landed {
-                    // Airborne downward sword plunge (row 6, cols 7..11: windup -> vertical blade hold)
-                    let air_p = (1.0 - (p.skill_timer / 0.65)).clamp(0.0, 0.999);
-                    (6, 7 + ((air_p * 5.0) as u32).min(4))
+                    // Immediately snap into forward-leaning downward-angled blade plunge
+                    // (row 6, cols 8..11; skips upright windup col 7 so short hops never stall upright).
+                    let elapsed = (0.65 - p.skill_timer).max(0.0);
+                    let col = if elapsed < 0.04 {
+                        8
+                    } else if elapsed < 0.08 {
+                        9
+                    } else if elapsed < 0.14 {
+                        10
+                    } else {
+                        11
+                    };
+                    (6, col)
                 } else {
                     // Landed ground impact & sword pull-out recovery (row 6, cols 12..14)
                     let rec_p = (1.0 - p.skill_timer / core_rs::player::SILVER_FALL_LAND_RECOVERY)
@@ -3721,13 +3731,14 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                     }
                 }
             } else if sk_id == "silverFall" {
-                // Native `.NPK` aerial downward blade plunge streak (`jumpattackhold.img`)
+                // Native `.NPK` aerial downward-angled blade plunge streak (`jumpattackhold.img`),
+                // aligned along the forward-leaning downward blade trajectory.
                 if !state.player.silver_fall_landed {
                     if let Some(sf) = sprites.get("silverFallVfx") {
-                        let sw = 132.0f32;
-                        let sh = 156.0f32;
-                        let sx = state.player.x as f32 + facing_f * 8.0;
-                        let sy = feet - 54.0;
+                        let sw = 118.0f32;
+                        let sh = 136.0f32;
+                        let sx = state.player.x as f32 + facing_f * 20.0;
+                        let sy = feet - 32.0;
                         c.draw_image_additive(
                             sf,
                             0,
@@ -3739,7 +3750,7 @@ pub fn draw_world(c: &mut Canvas<'_>, state: &State, sprites: &SpriteStore) {
                             sw,
                             sh,
                             flip,
-                            0.94,
+                            0.92,
                             0.0,
                         );
                     }
@@ -4379,10 +4390,14 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
             let cx = effect.x as f32;
             let cy = floor_y(effect.z);
             if let Some(sf) = sprites.get("silverFallVfx") {
-                // Circular ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256)
+                // Crisp silver-white ground shockwave ring (`shockwavearea/wave-d.img`, 5 frames of 512x256).
+                // Peak ring (`wave_d3`/`wave_d4`) fills 464/512 of cell width and ~150/256 of cell height;
+                // sizing `dw = 2 * R / 0.90625` and `dh = dw * 0.34` aligns both horizontal outer edge (`±R`)
+                // and ground-plane depth (`±R * DEPTH_SCALE`) 1:1 with the actual AoE hitbox.
+                const WAVE_D_RING_FILL_X: f32 = 464.0 / 512.0;
                 let col = ((elapsed_ratio * 5.0) as u32).min(4);
-                let dw = (effect.radius as f32 * 2.25).max(160.0);
-                let dh = dw * 0.50;
+                let dw = (effect.radius as f32 * 2.0) / WAVE_D_RING_FILL_X;
+                let dh = dw * 0.34;
                 c.draw_image_additive(
                     sf,
                     col * 512,
@@ -4390,17 +4405,18 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                     512,
                     256,
                     cx - dw * 0.5,
-                    cy - dh * 0.52,
+                    cy - dh * 0.50,
                     dw,
                     dh,
                     false,
-                    (alpha * 1.15).min(0.96),
+                    (alpha * 1.10).min(0.95),
                     0.0,
                 );
-                // Vertical silver/cyan impact flash & dome (`shockwavearea/wave-u.img`, 2 frames)
-                if elapsed_ratio < 0.48 {
-                    let u_col = if elapsed_ratio < 0.22 { 1u32 } else { 2u32 };
-                    let usz = 168.0f32;
+                // Brief vertical silver impact flash (`shockwavearea/wave-u.img`, 2 frames),
+                // scaled proportionally to shockwave radius.
+                if elapsed_ratio < 0.42 {
+                    let u_col = if elapsed_ratio < 0.20 { 1u32 } else { 2u32 };
+                    let usz = (effect.radius as f32 * 0.95).clamp(76.0, 132.0);
                     c.draw_image_additive(
                         sf,
                         u_col * 256,
@@ -4412,19 +4428,19 @@ pub fn draw_effect(c: &mut Canvas<'_>, state: &State, effect: &Effect, sprites: 
                         usz,
                         usz,
                         false,
-                        ((1.0 - elapsed_ratio / 0.48) * 0.95).clamp(0.0, 0.95),
+                        ((1.0 - elapsed_ratio / 0.42) * 0.78).clamp(0.0, 0.78),
                         0.0,
                     );
                 }
             } else {
-                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.65);
+                let r = (effect.radius as f32) * (0.45 + elapsed_ratio * 0.55);
                 c.stroke_ellipse(
                     cx,
                     cy,
                     r,
                     r * DEPTH_SCALE as f32,
-                    Rgba::new(196, 232, 255, 255).with_alpha(alpha * 0.9),
-                    4.5,
+                    Rgba::new(236, 244, 255, 255).with_alpha(alpha * 0.9),
+                    3.5,
                 );
             }
         }
