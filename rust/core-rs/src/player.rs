@@ -215,6 +215,17 @@ pub fn apply_skill_hit(
         let heal = ((damage * skill.drain) + 0.5).floor();
         heal_player(state, heal);
     }
+    if skill.id == "crossSlash" && applied > 0 && !state.enemies[enemy_idx].dead {
+        let bleed_proc = hit_index >= 2 || crate::next_random(state) < 0.45;
+        if bleed_proc {
+            state.enemies[enemy_idx].bleed = Some(EnemyBleed {
+                damage: (damage * 0.22).max(2.0).floor(),
+                remaining: 3.0,
+                timer: 0.5,
+                interval: 0.5,
+            });
+        }
+    }
     if !state.enemies[enemy_idx].dead && was_airborne {
         state.stats.air_hits += 1;
         state.player.air_hit_timer = 0.6;
@@ -482,7 +493,10 @@ pub fn update_player(
             if let Some(spec) = active_spec {
                 if spec.dive > 0.0 {
                     state.player.vy = state.player.vy.max(spec.dive);
-                    if state.player.vx == 0.0 {
+                    if spec.dive_forward == 0.0 {
+                        state.player.vx = 0.0;
+                        state.player.vz = 0.0;
+                    } else if state.player.vx == 0.0 {
                         state.player.vx = f64::from(state.player.facing) * spec.dive_forward;
                     }
                 }
@@ -586,7 +600,7 @@ pub fn update_player(
         state.player.skill_timer <= 0.0 && (state.player.attack_timer <= 0.0 || attack_recovering);
 
     let silver_fall_spec = TABLES.skills.get("silverFall");
-    let wants_air_dive = input.skill_pressed("upSlash")
+    let wants_air_dive = (input.skill_pressed("silverFall") || input.skill_pressed("upSlash"))
         && !state.player.on_ground
         && can_cast_window
         && state
@@ -696,6 +710,7 @@ pub fn update_player(
                 };
                 input.skill_pressed(sid)
                     && (!spec.ground_only || state.player.on_ground)
+                    && (!spec.air_only || !state.player.on_ground)
                     && state
                         .player
                         .skill_cooldowns
@@ -734,6 +749,11 @@ pub fn update_player(
             state.player.wave_wheel_grabbed_id = None;
             state.player.wave_wheel_elapsed = 0.0;
             state.player.wave_wheel_hits_done = 0;
+            state.player.cross_slash_stage = if sid == "crossSlash" { 1 } else { 0 };
+            state.player.cross_slash_key_released = false;
+            state.player.cross_slash_followup_queued = false;
+            state.player.silver_fall_cast_height = 0.0;
+            state.player.silver_fall_landed = false;
             state.player.channel_released_at = None;
             state.player.channel_tick_at = skill_spec
                 .channel
@@ -781,9 +801,14 @@ pub fn update_player(
             state.player.jump_buffer = 0.0;
             state.player.leap_done = false;
             if skill_spec.dive > 0.0 && !state.player.on_ground {
+                state.player.silver_fall_cast_height = (ARENA_GROUND_Y - state.player.y).max(0.0);
+                state.player.silver_fall_landed = false;
                 state.player.vy = state.player.vy.max(skill_spec.dive);
                 if skill_spec.dive_forward != 0.0 {
                     state.player.vx = f64::from(state.player.facing) * skill_spec.dive_forward;
+                } else {
+                    state.player.vx = 0.0;
+                    state.player.vz = 0.0;
                 }
             }
         }
@@ -893,6 +918,10 @@ pub fn update_player(
         if let Some(active_id) = state.player.skill_id.clone() {
             if active_id == "waveWheelSlasher" {
                 step_wave_wheel_slasher(state, dt);
+            } else if active_id == "crossSlash" {
+                step_cross_slash(state, input, dt, walk_left, walk_right);
+            } else if active_id == "silverFall" {
+                step_silver_fall(state, dt);
             } else if let Some(active) = TABLES.skills.get(&active_id) {
                 let skill_elapsed = active.duration - state.player.skill_timer;
                 let hit_count = active.hits.unwrap_or(1).max(1);
@@ -1475,5 +1504,271 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
         state.player.wave_wheel_grabbed_id = None;
         state.player.wave_wheel_elapsed = 0.0;
         state.player.wave_wheel_hits_done = 0;
+    }
+}
+
+/// Duration of the optional 2nd-press `血十字波` push-out follow-up of `十字斩` (`crossSlash`).
+pub const CROSS_SLASH_PUSH_DURATION: f64 = 0.32;
+
+fn push_skill_cue(state: &mut State, kind: &str, skill_id: &str) {
+    if state.sounds.len() >= 64 {
+        state.sounds.remove(0);
+    }
+    state.sounds.push(SoundEvent {
+        kind: kind.to_string(),
+        x: state.player.x,
+        z: state.player.z,
+        t: state.time,
+        enemy_type: None,
+        attack_kind: None,
+        skill_id: Some(skill_id.to_string()),
+        stage: None,
+        native_object: None,
+        enemy_id: None,
+    });
+}
+
+fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, walk_right: f64) {
+    let Some(active) = TABLES.skills.get("crossSlash") else {
+        state.player.skill_timer = 0.0;
+        state.player.skill_id = None;
+        state.player.cross_slash_stage = 0;
+        return;
+    };
+
+    if state.player.cross_slash_stage <= 1 {
+        state.player.cross_slash_stage = 1;
+        let pressed = input.skill_pressed("crossSlash");
+        if !pressed {
+            state.player.cross_slash_key_released = true;
+        } else if state.player.cross_slash_key_released {
+            state.player.cross_slash_followup_queued = true;
+        }
+
+        let skill_elapsed = active.duration - state.player.skill_timer;
+        let hit_count = active.hits.unwrap_or(2).max(1);
+        let skill_damage = ((active.damage
+            + f64::from(state.player.level - 1) * active.growth
+            + state.player.attack_bonus
+            + state.player.equip_attack_bonus)
+            * state.player.skill_power
+            * buff_scale(&state.player, "attackPower")
+            + 0.5)
+            .floor();
+
+        while state.player.skill_hits_done < hit_count
+            && skill_elapsed >= hit_time(active, state.player.skill_hits_done, &state.player)
+        {
+            let hit_index = state.player.skill_hits_done;
+            state.player.skill_hits_done += 1;
+            state.player.skill_hit_done = state.player.skill_hits_done >= hit_count;
+
+            if hit_index == 1 {
+                push_skill_cue(state, "crossSlashCarve", "crossSlash");
+            }
+
+            let skill_box = attack_box(&state.player, active.reach, active.height_pad, None);
+            let depth_reach = active.depth_reach.unwrap_or(DEPTH_REACH_MELEE);
+            let px = state.player.x;
+            let pz = state.player.z;
+            swing_props(state, skill_box, Some(depth_reach), Some((px, pz)), None);
+
+            for e_idx in 0..state.enemies.len() {
+                if state.enemies[e_idx].dead {
+                    continue;
+                }
+                if !in_reach_of(state.enemies[e_idx].z, pz, depth_reach) {
+                    continue;
+                }
+                let eb = body_box(
+                    state.enemies[e_idx].x,
+                    state.enemies[e_idx].y,
+                    state.enemies[e_idx].width,
+                    state.enemies[e_idx].height,
+                );
+                if boxes_overlap(skill_box, eb) {
+                    apply_skill_hit(state, e_idx, skill_damage, active, hit_index, None);
+                }
+            }
+        }
+
+        // Optional 2nd press launches the `血十字波` projectile once the cross is carved (hit 2 done)
+        if state.player.cross_slash_followup_queued && state.player.skill_hits_done >= hit_count {
+            state.player.cross_slash_stage = 2;
+            state.player.cross_slash_followup_queued = false;
+            state.player.skill_timer = CROSS_SLASH_PUSH_DURATION;
+            let target_x = (state.player.x + f64::from(state.player.facing) * 22.0)
+                .clamp(walk_left, walk_right);
+            let fp = (state.player.walk_width, state.player.walk_depth);
+            state.player.x =
+                stop_at_horizontal_prop(state, state.player.x, state.player.z, Some(fp), target_x);
+            state.player.cast_origin_x = Some(state.player.x);
+            let wave_damage = (skill_damage * 1.15 + 0.5).floor();
+            spawn_shot(state, "crossSlash", wave_damage, 2);
+            push_skill_cue(state, "crossSlashWave", "crossSlash");
+            return;
+        }
+
+        state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+        if state.player.skill_timer == 0.0 {
+            state.player.skill_id = None;
+            state.player.cross_slash_stage = 0;
+            state.player.cross_slash_key_released = false;
+            state.player.cross_slash_followup_queued = false;
+        }
+        return;
+    }
+
+    // Stage 2: forward push-out recovery after launching `血十字波`
+    state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+    if state.player.skill_timer == 0.0 {
+        state.player.skill_id = None;
+        state.player.cross_slash_stage = 0;
+        state.player.cross_slash_key_released = false;
+        state.player.cross_slash_followup_queued = false;
+    }
+}
+
+/// Ground recovery duration after `银光落刃` (`silverFall`) lands and fires its circular shockwave.
+pub const SILVER_FALL_LAND_RECOVERY: f64 = 0.24;
+
+fn step_silver_fall(state: &mut State, dt: f64) {
+    let Some(active) = TABLES.skills.get("silverFall") else {
+        state.player.skill_timer = 0.0;
+        state.player.skill_id = None;
+        state.player.silver_fall_landed = false;
+        return;
+    };
+
+    if !state.player.silver_fall_landed {
+        // Keep downward plunge strictly vertical while airborne
+        state.player.vx = 0.0;
+        state.player.vz = 0.0;
+
+        // Plunge blade melee hit while descending
+        if !state.player.skill_hit_done {
+            let plunge_box = attack_box(&state.player, active.reach, active.height_pad, None);
+            let depth_reach = active.depth_reach.unwrap_or(DEPTH_REACH_MELEE);
+            let px = state.player.x;
+            let pz = state.player.z;
+            let plunge_damage = ((active.damage
+                + f64::from(state.player.level - 1) * active.growth
+                + state.player.attack_bonus
+                + state.player.equip_attack_bonus)
+                * state.player.skill_power
+                * buff_scale(&state.player, "attackPower")
+                + 0.5)
+                .floor();
+            let mut hit_any = false;
+            for e_idx in 0..state.enemies.len() {
+                if state.enemies[e_idx].dead {
+                    continue;
+                }
+                if !in_reach_of(state.enemies[e_idx].z, pz, depth_reach) {
+                    continue;
+                }
+                let eb = body_box(
+                    state.enemies[e_idx].x,
+                    state.enemies[e_idx].y,
+                    state.enemies[e_idx].width,
+                    state.enemies[e_idx].height,
+                );
+                if boxes_overlap(plunge_box, eb) {
+                    hit_any = true;
+                    apply_skill_hit(state, e_idx, plunge_damage, active, 0, None);
+                }
+            }
+            if hit_any {
+                state.player.skill_hit_done = true;
+                swing_props(state, plunge_box, Some(depth_reach), Some((px, pz)), None);
+            }
+        }
+
+        // Landing triggers the height-scaled circular silver shockwave centered on the player
+        if state.player.on_ground {
+            state.player.silver_fall_landed = true;
+            state.player.skill_timer = SILVER_FALL_LAND_RECOVERY;
+
+            let height_ratio = (state.player.silver_fall_cast_height / 132.0).clamp(0.0, 1.0);
+            let base_radius = active.shockwave.as_ref().map(|w| w.reach).unwrap_or(105.0);
+            let shockwave_radius = base_radius + height_ratio * 55.0;
+            let wave_base = active.shockwave.as_ref().map(|w| w.damage).unwrap_or(10.0);
+            let wave_growth = active.shockwave.as_ref().map(|w| w.growth).unwrap_or(2.0);
+            let wave_kb = active
+                .shockwave
+                .as_ref()
+                .map(|w| w.knockback_x)
+                .unwrap_or(150.0);
+            let wave_kd = active
+                .shockwave
+                .as_ref()
+                .map(|w| w.knockdown)
+                .unwrap_or(0.7);
+            let wave_launch = active
+                .shockwave
+                .as_ref()
+                .map(|w| w.launch)
+                .filter(|&v| v != 0.0)
+                .unwrap_or(-190.0);
+
+            let wave_damage = ((wave_base
+                + f64::from(state.player.level - 1) * wave_growth
+                + state.player.attack_bonus
+                + state.player.equip_attack_bonus)
+                * state.player.skill_power
+                * buff_scale(&state.player, "attackPower")
+                * (1.0 + height_ratio * 0.35)
+                + 0.5)
+                .floor();
+
+            let px = state.player.x;
+            let pz = state.player.z;
+            let prop_box = Rect {
+                left: px - shockwave_radius,
+                right: px + shockwave_radius,
+                top: ARENA_GROUND_Y - 72.0,
+                bottom: ARENA_GROUND_Y + 16.0,
+            };
+            swing_props(state, prop_box, Some(1.0), Some((px, pz)), None);
+
+            for e_idx in 0..state.enemies.len() {
+                if state.enemies[e_idx].dead {
+                    continue;
+                }
+                if floor_distance(state.enemies[e_idx].x, state.enemies[e_idx].z, px, pz)
+                    <= shockwave_radius
+                {
+                    let opts = DamageEnemyOptions {
+                        knockdown: wave_kd,
+                        launch: wave_launch,
+                        juggle: true,
+                        hit_stop: skill_hit_stop("silverFall", 0),
+                        ..Default::default()
+                    };
+                    damage_enemy(state, e_idx, wave_damage, wave_kb, px, &opts);
+                }
+            }
+
+            let mut eff = Effect::new("silverShockwave", 0.38);
+            eff.x = px;
+            eff.y = ARENA_GROUND_Y;
+            eff.z = pz;
+            eff.radius = shockwave_radius;
+            state.effects.push(eff);
+            push_skill_cue(state, "silverFallLand", "silverFall");
+            crate::trigger_screen_shake(state, 6.5, 0.22);
+            return;
+        }
+
+        // Hold airborne plunge state until landing
+        state.player.skill_timer = (state.player.skill_timer - dt).max(0.28);
+        return;
+    }
+
+    // Ground recovery after landing shockwave
+    state.player.skill_timer = (state.player.skill_timer - dt).max(0.0);
+    if state.player.skill_timer == 0.0 {
+        state.player.skill_id = None;
+        state.player.silver_fall_landed = false;
     }
 }

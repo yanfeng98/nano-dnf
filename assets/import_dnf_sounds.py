@@ -62,6 +62,8 @@ SOUNDS = {
     "player_skill_upSlash": [(SWORDMAN, "sounds/char/swordman/sm_upslash.ogg")],
     "player_skill_mountainBreaker": [(SWORDMAN, "sounds/char/swordman/sm_boongsan.ogg")],
     "player_skill_crossSlash": [(SWORDMAN, "sounds/char/swordman/sm_gorecross.ogg")],
+    "cross_slash_carve": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/gorecross_cross.ogg")],
+    "cross_slash_wave": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/gorecross_atk3.ogg")],
     "player_skill_bloodSword": [
         (SWORDMAN, "sounds/char/swordman/sm_bloodriven_01.ogg"),
         (SWORDMAN, "sounds/char/swordman/sm_bloodriven_02.ogg"),
@@ -84,7 +86,8 @@ SOUNDS = {
     ],
     "player_skill_berserk": [(SWORDMAN, "sounds/char/swordman/sm_flense.ogg")],
     "player_skill_hellbenter": [(SWORDMAN, "sounds/char/swordman/sm_ancient.ogg")],
-    "player_skill_silverFall": [(SWORDMAN, "sounds/char/swordman/sm_wave.ogg")],
+    "player_skill_silverFall": [(SWORDMAN, "sounds/char/swordman/sm_jumpatk_01.ogg")],
+    "silver_fall_land": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/ccrash_crash.ogg")],
     "player_skill_waveWheelSlasher": [(SWORDMAN, "sounds/char/swordman/sm_yeolpa_up.ogg")],
     "player_skill_waveWheelSlasher_finish": [(SWORDMAN, "sounds/char/swordman/sm_yeolpa_down.ogg")],
     "wave_wheel_spin": [(SWORDMAN_EFFECT, "sounds/char/swordman/effect/yeolpa_wind.ogg")],
