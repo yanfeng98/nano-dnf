@@ -1,5 +1,7 @@
 # 战绩与奖励参考复核（进行中）
 
+> 历史复核记录。日期、状态和结论反映当时的调查，当前规则请查阅 [文档目录](../README.md)。
+
 2026-11-06。总目标“实现所有待完成的问题”仍为 active；第二十二、二十三批已部署，
 本文件记录下一批的源证据及尚未实施的工作，不把调研结果写成已修复。
 
@@ -140,7 +142,7 @@ V2可见77/140且被击数-23。可能与每项70分及每击-1有关，但仍�
 时间均为348.333333s；V2后三张约400.90–400.93s，第一张另有重复金色高亮，原因未确认，
 不能据此实现左到右级联。两段录像都显示同一宝箱牌面覆盖青色光层后同步消退。
 可复跑：`python3 scripts/measure-reference-card-sequence.py`；逐帧数据及接触表见
-`reference-evidence/26-card-*`。
+`../reference-evidence/26-card-*`。
 
 联合展开与提示事件拟合的牌阶段起点为V1 346.633333s、V2 399.2s；这是展示模型，
 不是客户端隐藏公式。当前采用1.2秒从中心展开，1.2–1.9秒同步消退青光，2秒出现提示，
@@ -156,14 +158,14 @@ V2可见77/140且被击数-23。可能与每项70分及每击-1有关，但仍�
 尚未完成：两片不同长度的宝箱列表、第一张独立高亮的触发规则、领奖动画与停留时间、
 战绩表与经验分解、Continue回到可操作世界。宝箱1.2秒及领奖2.5秒仍是待替换旧值。
 
-完整回归：329项单元测试、9组串行浏览器检查通过；前后截图见`reference-evidence/26-card-before-after.jpg`。
+完整回归：329项单元测试、9组串行浏览器检查通过；前后截图见`../reference-evidence/26-card-before-after.jpg`。
 
 
 ## 第二十七批：领奖后恢复房间操作与 Continue
 
 V1 356–358s显示领奖页后回到原房间；V2 409–414s更清楚地展示人物移动、挥剑、
 破坏道具和拾取，Continue一直在右上角。两片均点返回城镇后进入城镇。
-可重跑`python3 scripts/measure-reference-continue.py`，接触表为`reference-evidence/27-v*-continue-reference.jpg`。
+可重跑`python3 scripts/measure-reference-continue.py`，接触表为`../reference-evidence/27-v*-continue-reference.jpg`。
 这不是新开局，也不能清掉victory再跑一次房间清空判定。
 
 已增加明确的`postClear`状态。只有领奖状态机到done后恢复世界操作；保留victory、
@@ -185,7 +187,7 @@ eplpnew.img f1/f2底板、f3高亮、f5/f9/f13中文按钮。原件共7帧追加
 仍待：领奖页淡出插值与准确停留时间、宝箱列表各行、选牌奖品实际入包、战绩/经验分解，
 以及全局审计其余未完成项。本批恢复可操作流程，不表示整个结算已按录像还原。
 
-本批330项单元测试及9组串行浏览器回归通过；真实Continue截图及菜单/HUD像素计数见`reference-evidence/27-continue-renderer.png`与`27-post-clear-measurement.json`。
+本批330项单元测试及9组串行浏览器回归通过；真实Continue截图及菜单/HUD像素计数见`../reference-evidence/27-continue-renderer.png`与`27-post-clear-measurement.json`。
 
 
 ## 第二十八批：领奖淡出与结算下的 HUD
@@ -196,7 +198,7 @@ V1自动选牌约352.133s、V2约404.7s；各约3秒后开始淡出，约0.8秒�
 取不包含人物、鼠标、奖品行和Continue的固定标题区域(300,60,120,70)，以完整奖励页和
 最后清晰场景作线性RGB投影，拟合得到V1起点355.117s/时长0.823s、V2 407.707s/0.810s。
 压缩、底纹旋转及底层场景变化会影响该估计；当前采用两片共同支持的3秒停留与0.8秒淡出，
-不声称这些是隐藏客户端公式。逐帧读数、方法和接触表见`reference-evidence/28-*`。
+不声称这些是隐藏客户端公式。逐帧读数、方法和接触表见`../reference-evidence/28-*`。
 
 Reward增加fade阶段与opacity，跨阶段仍保留剩余帧时间。先合成整张奖励页，再整体混入
 同一个场景；分别降低各绘制层透明度会改变重叠区域，不能等价代替整页淡出。
@@ -216,7 +218,7 @@ Continue及人物控制仍在淡出结束后交还。录像没有足够按键证
 仍待：宝箱列表各行与时长、选牌后卡片翻转、奖品图标和实际入包、战绩/经验表、
 原生HUD皮肤及全局审计其他未完成项。当前宝箱1.2秒仍是待替换旧值，总流程时长尚未还原。
 
-完整回归：331项单元测试、9组串行浏览器检查通过。实绘指标见`reference-evidence/28-result-renderer-measurement.json`。
+完整回归：331项单元测试、9组串行浏览器检查通过。实绘指标见`../reference-evidence/28-result-renderer-measurement.json`。
 
 
 ## 第二十九批：为奖品入包修复基础存档
@@ -227,7 +229,7 @@ Continue及人物控制仍在淡出结束后交还。录像没有足够按键证
 装备以及通关后金币/两类通关历史均加入刷新回归。详情见ADR0065的第二十九批记录。
 奖品目录、图标、数值规则与实际发奖仍待继续，此次不把它们标记为已还原。
 
-本批333项单元测试、9组串行浏览器回归通过。背包刷新后的数据与实绘截图见`reference-evidence/29-inventory-persistence.json`、`29-inventory-after-reload.png`；截图用于验证物品保留和名称显示，背包排版与本地化仍待还原。
+本批333项单元测试、9组串行浏览器回归通过。背包刷新后的数据与实绘截图见`../reference-evidence/29-inventory-persistence.json`、`29-inventory-after-reload.png`；截图用于验证物品保留和名称显示，背包排版与本地化仍待还原。
 
 
 ## 第三十批：奖品身份、原生卡面与入包
@@ -239,7 +241,7 @@ V1 354s为古老的法杖+3526金币，V2 406s为古老的库尼族图腾+6094�
 ttpole_ocunic.equ最低5级、圣职者，图标totem.img f2。另一狩猎图腾为15级、棕色f4，
 与录像绿色图案不符。客户端名“古老的庫尼圖騰”没有族字，网页标签依录像本地化显示。
 可重跑`python3 scripts/inspect-reference-prize-items.py`和`python3 scripts/measure-reference-prize-icons.py`；
-Script、单条数据及图像RGBA哈希和源/原件接触表存于reference-evidence/30-*。
+Script、单条数据及图像RGBA哈希和源/原件接触表存于../reference-evidence/30-*。
 独立图标模板匹配NCC约0.836/0.874，留出355s/407s复核约0.833/0.876，结合脚本链接与颜色形态确认身份，不作为整页一致指标。
 
 此前seed抽青名材料/药剂、500–3499金币没有这两张领奖卡的证据。
@@ -297,7 +299,7 @@ reward_ver2 f60名条。撤回旧“客户端无正脸”的判断；血条70像
 
 本轮重新提取V1 342–347秒、V2 396.5–400秒的30fps原帧，
 每6帧组成接触表。可重跑`python3 scripts/measure-reference-chest.py`；
-结果见`reference-evidence/36-chest-measurement.json`及`36-chest-v1/v2-contact.png`。
+结果见`../reference-evidence/36-chest-measurement.json`及`36-chest-v1/v2-contact.png`。
 V1奖励页约342.8秒至牌行346.633秒；V2约397.0至399.2秒。
 奖励页起点跨淡入，估计存在约0.2秒误差，不能把这些锚点称为逐帧无误差的起点。
 
@@ -527,7 +529,7 @@ S/SS的精确原生字形仍待核，本批保留既有字体绘制等级；不�
 | V2 | 386.7s，Lv6，125/160 | 410s，Lv7，69/160 | 6318 |
 
 升级后紧接的333.2s/387.4s仍呈接近满条，不能当作升级后剩余经验。
-稳定条联系表见`reference-evidence/42-xp-stable-bars.png`，原始结果与假设区间见同名JSON。
+稳定条联系表见`../reference-evidence/42-xp-stable-bars.png`，原始结果与假设区间见同名JSON。
 
 对第四十一批客户端99项表，分别检验“每级需求”和“累计阈值”解释，以及
 当前等级对应`level-1`索引前后各一项的三种对齐。假设两帧之间仅净增加已观察通关总额，
@@ -658,8 +660,8 @@ Python/JS语法、diff检查通过，8080服务已起；实玩尚待业主确认
 ### 联合检验成长表的单一缩放模型
 
 将普通 Lv3 的 7 帧、普通 Lv4 的 7 个累计经验锚点、深处 Lv6 的 10 帧
-及两关结算后的稳定读数联合检验。普通数据见 [录像审计](reference-video-audit.md)，
-深处数据见 [149-deep-xp-crosscheck.json](reference-evidence/149-deep-xp-crosscheck.json)。
+及两关结算后的稳定读数联合检验。普通数据见 [录像审计](../reference-video-audit.md)，
+深处数据见 [149-deep-xp-crosscheck.json](../reference-evidence/149-deep-xp-crosscheck.json)。
 结算后的普通 357s、深处 410s，以扩大后的绿色连通区读取右端（不含）
 分别为 x=152、x=203，累计击杀加通关经验分别为 4456、11198。
 

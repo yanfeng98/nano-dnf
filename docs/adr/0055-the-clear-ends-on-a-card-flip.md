@@ -71,7 +71,7 @@
 ## 2026-11-06：结算数据固定，展示节奏另行按录像重审
 
 本ADR有意压缩展示时间的旧选择已被业主“全部严格照录像，包括重审此前确认的规则”覆盖。
-逐帧复核见`docs/results-reference-review.md`；当前尚未完成界面及全部时序的替换。
+逐帧复核见`docs/archive/results-reference-review.md`；当前尚未完成界面及全部时序的替换。
 
 先修复独立的数据错误：结束后`state.time`仍推进，`ratingOf`原先因此继续扣时间分。
 胜负确定时保存`resultRating`冻结快照；胜利/失败展示期间均读该快照。
@@ -80,7 +80,7 @@
 
 ## 2026-11-06：纠正奖励原件与旋转底纹（第二十五批）
 
-逐帧复核及可重跑工具见`docs/results-reference-review.md`第二十五批。
+逐帧复核及可重跑工具见`docs/archive/results-reference-review.md`第二十五批。
 旧“rewardMagic f33就是魔法阵”“地图宝箱可作结算开盖”“f104..113就是录像倒计时”均不成立。
 圆形阵取`newresult/result.img` f1，420×420、1.125倍、逆时针2度/秒；
 奖励箱取`reward_ver2.img` f53，倒计时0..9取现代包f62..71。
@@ -100,7 +100,7 @@
 上一批“左到右变金”判断撤回。逐帧显示四张牌同步消退青光；V2首张独立反复高亮，
 触发原因尚未确认。已恢复约10秒战绩、中心展开、同步青光、延迟提示与倒计时，
 并保留跨阶段帧时间。使用本地原件f36/f40/f58，图集扩至15帧且旧区域像素保持一致。
-源事件、拟合边界与回归证据详见`docs/results-reference-review.md`第二十六批。
+源事件、拟合边界与回归证据详见`docs/archive/results-reference-review.md`第二十六批。
 宝箱列表、领奖时序、战绩/经验表及Continue仍待完成，不能据此称结算全面还原。
 
 

@@ -2,7 +2,7 @@
 
 DNF 风格的 2D 横版动作地下城游戏，现已全面迁移为**纯 Rust 原生桌面端应用**（Windows 便携版 `nano-dnf.exe` + Linux 本地调试），告别浏览器 Canvas 2D 卡顿，提供稳定 60 FPS 固定步长手感与原生音频播放。
 
-> 原先的浏览器 JS 前端（`src/`、`index.html`、`tests/`）已完成迁移并移除；历史开发切片、录像考据与 ADR 决策仍保留在 [docs/](docs/) 与 Git 历史中。
+> 原先的浏览器 JS 前端（`src/`、`index.html`、`tests/`）已完成迁移并移除；历史开发切片、录像考据与 ADR 决策仍保留在 [文档目录](docs/README.md) 与 Git 历史中。
 
 ## 游戏特性
 

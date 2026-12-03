@@ -1,9 +1,11 @@
 # 人物外观复核（2026-11-08）
 
-状态：调查中，未选定替换套装，未关闭人物外观待办。
+> 历史复核记录。日期、状态和结论反映当时的调查，当前规则请查阅 [文档目录](../README.md)。
+
+归档时记录的状态：调查中，未选定替换套装，未关闭人物外观待办。
 
 当前使用sm_body0000、coat0000a、pants0000a/b、shoes0000a/b、hair0000a、face0000b，
-并在烘焙时加入转职eye/blood叠层。原生分件图见reference-evidence/35-player-native-parts.png。
+并在烘焙时加入转职eye/blood叠层。原生分件图见../reference-evidence/35-player-native-parts.png。
 当前蓝色上衣、窄裤、头部饰件与录像中的浅色上衣、宽松深色裤装存在明显差异。
 
 核实缓存：当前六类默认部件缓存逐字节等于ImagePacks2原件；该版本各242帧。
@@ -35,15 +37,15 @@ ImagePacks2_70对应默认部件为210帧且字节不同。因此本次不能把
 此次排序与旧单层排名明显不同，前列出现3800、10500等；不能据此自动采用。
 局部背景近似、缺少皮肤/脸层、尺度和平移以及ROI截断仍影响结果，
 尚未通过独立留出帧和完整头部轮廓检验。这否定了把旧0800单层排名直接当作发型身份的做法。
-原始结果见reference-evidence/35-hair-fixed-roi-probe.json。
+原始结果见../reference-evidence/35-hair-fixed-roi-probe.json。
 下一步应固定完整头部前景轮廓，并将皮肤与发型组合后再比较；当前运行资产保持。
 
 ## 皮肤组合与留出姿势（2026-11-08）
 
 已将70版皮肤与同版发型组合，42姿势用于排序，46及城镇185姿势用于留出检查；
 185按录像朝向翻转。371个候选的完整结果见
-[35-hair-skin-validation.json](reference-evidence/35-hair-skin-validation.json)，
-原帧与候选并排见[35-hair-skin-preview.png](reference-evidence/35-hair-skin-preview.png)。
+[35-hair-skin-validation.json](../reference-evidence/35-hair-skin-validation.json)，
+原帧与候选并排见[35-hair-skin-preview.png](../reference-evidence/35-hair-skin-preview.png)。
 42首位10803的训练误差2222.9，留出均值2720.9；留出首位1604为2625.9。
 默认0000留出均值3331.6。数值是当前近似模型的RGB均方误差，不是身份概率。
 
@@ -59,8 +61,8 @@ ImagePacks2_70对应默认部件为210帧且字节不同。因此本次不能把
 
 工具新增`--head-padding 8`，将每个原生头部区域向四周扩大8像素；
 `--candidate sm_hair1300a.img`可把指定候选加入并排图，避免仅观看排名前列。
-结果见[扩大区域排名](reference-evidence/35-hair-expanded-validation.json)与
-[扩大区域并排图](reference-evidence/35-hair-expanded-preview.png)。
+结果见[扩大区域排名](../reference-evidence/35-hair-expanded-validation.json)与
+[扩大区域并排图](../reference-evidence/35-hair-expanded-preview.png)。
 扩大后42训练首位仍为10803，但完整发束向后伸展，与参考向上尖束有区别；
 不是单纯原裁切漏掉发尾即可解释。另核实`sm_hair1300a`为绿色长发，
 临时目录中`1300-0001-1001-*`文件名的1300不能当作发型编号，该图使用的是另一组服装组合。
@@ -73,6 +75,6 @@ ImagePacks2_70对应默认部件为210帧且字节不同。因此本次不能把
 
 现代包另有740条旧版没有的发型分件，685条共有分件字节不同；本轮新增
 `--pack-dir ImagePacks2`，皮肤与发型始终来自同版，不以旧版帧缓存解码现代分件。
-扩区检索结果与预览见`reference-evidence/35-hair-modern-validation.json`及
+扩区检索结果与预览见`../reference-evidence/35-hair-modern-validation.json`及
 `35-hair-modern-preview.png`。现代候选20500在42姿势尖束相似，但46有巨大的长发尾，
 与参考不符；12501、6100也未在三个姿势中同时解释参考，继续保留未知，不采用单帧造型。
