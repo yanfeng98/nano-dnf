@@ -4,9 +4,10 @@ use core_rs::types::CreateStateOptions;
 use render_rs::{
     draw_town_hud, draw_town_view, step_town_motion, town_interact_action, Canvas, GlyphCache,
     MapMode, ProgressPanelKind, RenderMeta, SpriteStore, TownMotion, TownNpcAction, TownStepEvent,
-    TownView, TownZone, PLAZA_WIDTH, RENDER_HEIGHT, RENDER_WIDTH, TOWN_CAMERA_EASE_K,
-    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_MAX_Z, TOWN_WALK_ROW, TOWN_WALK_SPEED,
-    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    TownView, TownZone, PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X, PLAZA_WIDTH, RENDER_HEIGHT,
+    RENDER_WIDTH, SOUTH_PLAZA_NORTH_ARCH_X, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
+    TOWN_DEPTH_SPEED_RATIO, TOWN_MAX_Z, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_ZONE_FADE_DUR,
+    WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
 };
 use std::path::Path;
 use tiny_skia::Pixmap;
@@ -69,8 +70,8 @@ fn town_camera_uses_exponential_easing() {
     m.facing = 1;
     m.camera_x = 0.0;
     let dt = 1.0 / 60.0;
-    let target = (m.x - TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5)
-        .clamp(0.0, WEST_BRIDGE_WIDTH - VIEW_WIDTH);
+    let target =
+        (m.x - TOWN_CAMERA_HALF_WINDOW - VIEW_WIDTH * 0.5).clamp(0.0, PLAZA_WIDTH - VIEW_WIDTH);
     step_town_motion(&mut m, 0, 0, dt);
     let expected_first = target * (1.0 - (-TOWN_CAMERA_EASE_K * dt).exp());
     assert!(
@@ -101,16 +102,16 @@ fn town_walk_uses_dedicated_row_12() {
 }
 
 #[test]
-fn hendonmyre_entry_starts_in_seria_room_and_dungeon_return_lands_on_west_bridge() {
+fn hendonmyre_entry_starts_in_seria_room_and_dungeon_return_lands_at_plaza_west() {
     let entry = TownMotion::enter_seria_room();
     assert_eq!(entry.zone, TownZone::SeriaRoom);
     assert_eq!(TownMotion::default().zone, TownZone::SeriaRoom);
 
     let ret = TownMotion::return_from_dungeon();
-    assert_eq!(ret.zone, TownZone::WestBridge);
+    assert_eq!(ret.zone, TownZone::Plaza);
     assert!(
-        ret.x < WEST_BRIDGE_WIDTH * 0.5,
-        "dungeon return should spawn on WestBridge near west end, got {}",
+        ret.x < PLAZA_WIDTH * 0.25,
+        "dungeon return should spawn at west end of Plaza (Center Street), got {}",
         ret.x
     );
     assert_eq!(ret.facing, 1, "returning from Gran Floris faces east (+1)");
@@ -118,32 +119,32 @@ fn hendonmyre_entry_starts_in_seria_room_and_dungeon_return_lands_on_west_bridge
 }
 
 #[test]
-fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
+fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
     assert!((TOWN_ZONE_FADE_DUR - 0.35).abs() < 1e-6);
 
-    // 1. Walk SOUTH out of Seria's Room bottom purple carpet -> fade -> Alley knight-statue archway
+    // 1. Walk SOUTH out of Seria's Room -> fade -> Plaza (Center Street tree portal)
     let mut m = TownMotion::enter_seria_room();
     m.z = 2.0;
     let mut saw_fade = false;
-    let mut entered_alley = false;
+    let mut entered_plaza = false;
     for _ in 0..45 {
         let ev = step_town_motion(&mut m, 0, -1, 1.0 / 60.0);
         if m.zone_fade_alpha() > 0.1 {
             saw_fade = true;
         }
-        if ev == TownStepEvent::ZoneSwitched(TownZone::Alley) {
-            entered_alley = true;
+        if ev == TownStepEvent::ZoneSwitched(TownZone::Plaza) {
+            entered_plaza = true;
         }
     }
     assert!(saw_fade, "exiting SeriaRoom must display smooth black fade");
     assert!(
-        entered_alley,
-        "walking south out of SeriaRoom must enter Alley"
+        entered_plaza,
+        "walking south out of SeriaRoom must enter Plaza (Center Street)"
     );
-    assert_eq!(m.zone, TownZone::Alley);
+    assert_eq!(m.zone, TownZone::Plaza);
     assert!(
         m.title_timer > 0.0,
-        "exiting SeriaRoom into Alley must trigger 赫顿玛尔 / HendonMyre entry title"
+        "exiting SeriaRoom into Plaza must trigger 赫顿玛尔 / HendonMyre entry title"
     );
 
     // Finish fade
@@ -151,8 +152,8 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
         step_town_motion(&mut m, 0, 0, 1.0 / 60.0);
     }
 
-    // 2. Walk NORTH back into knight-statue archway -> fade -> Seria's Room
-    m.x = 672.0;
+    // 2. Walk NORTH back into Plaza Seria tree portal -> fade -> Seria's Room
+    m.x = PLAZA_SERIA_ARCH_X;
     m.z = 96.0;
     let mut reentered_seria = false;
     for _ in 0..45 {
@@ -164,24 +165,24 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     }
     assert!(
         reentered_seria,
-        "walking north into Alley knight-statue archway must re-enter SeriaRoom"
+        "walking north into Plaza Seria tree portal must re-enter SeriaRoom"
     );
     assert_eq!(m.zone, TownZone::SeriaRoom);
 
-    // 3. Walk SOUTH through Alley bottom archway -> fade -> Plaza colorful archway (next to Fire Pot)
+    // 3. Walk SOUTH through Alley bottom archway -> fade -> Plaza
     let mut m_alley = TownMotion::enter_alley();
-    m_alley.x = 432.0;
+    m_alley.x = 508.0;
     m_alley.z = 2.0;
-    let mut entered_plaza = false;
+    let mut entered_plaza_from_alley = false;
     for _ in 0..45 {
         if step_town_motion(&mut m_alley, 0, -1, 1.0 / 60.0)
             == TownStepEvent::ZoneSwitched(TownZone::Plaza)
         {
-            entered_plaza = true;
+            entered_plaza_from_alley = true;
         }
     }
     assert!(
-        entered_plaza,
+        entered_plaza_from_alley,
         "walking south through Alley bottom archway must enter Plaza"
     );
     assert_eq!(m_alley.zone, TownZone::Plaza);
@@ -189,7 +190,7 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
         step_town_motion(&mut m_alley, 0, 0, 1.0 / 60.0);
     }
 
-    // 4. Walk NORTH through Plaza colorful archway -> fade -> back to Alley bottom archway
+    // 4. Walk NORTH through Plaza north archway -> fade -> back to Alley
     m_alley.x = 508.0;
     m_alley.z = 96.0;
     let mut back_to_alley = false;
@@ -202,35 +203,35 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     }
     assert!(
         back_to_alley,
-        "walking north through Plaza colorful archway must return to Alley"
+        "walking north through Plaza north archway must return to Alley"
     );
     assert_eq!(m_alley.zone, TownZone::Alley);
 
-    // 5. Walk WEST off Plaza west edge -> fade -> WestBridge, then EAST back -> Plaza
-    let mut m_bridge = TownMotion::enter_alley();
-    m_bridge.zone = TownZone::Plaza;
-    m_bridge.x = 92.0;
-    m_bridge.z = 36.0;
-    let mut entered_bridge = false;
+    // 5. Walk SOUTH through Plaza south archway -> fade -> SouthPlaza, then NORTH back -> Plaza
+    let mut m_south = TownMotion::return_from_dungeon();
+    m_south.x = PLAZA_SOUTH_ARCH_X;
+    m_south.z = 2.0;
+    let mut entered_south = false;
     for _ in 0..45 {
-        if step_town_motion(&mut m_bridge, -1, 0, 1.0 / 60.0)
-            == TownStepEvent::ZoneSwitched(TownZone::WestBridge)
+        if step_town_motion(&mut m_south, 0, -1, 1.0 / 60.0)
+            == TownStepEvent::ZoneSwitched(TownZone::SouthPlaza)
         {
-            entered_bridge = true;
+            entered_south = true;
         }
     }
     assert!(
-        entered_bridge,
-        "walking west off Plaza west edge must black-fade into WestBridge"
+        entered_south,
+        "walking south through Plaza south archway must enter SouthPlaza"
     );
-    assert_eq!(m_bridge.zone, TownZone::WestBridge);
+    assert_eq!(m_south.zone, TownZone::SouthPlaza);
     for _ in 0..30 {
-        step_town_motion(&mut m_bridge, 0, 0, 1.0 / 60.0);
+        step_town_motion(&mut m_south, 0, 0, 1.0 / 60.0);
     }
-    m_bridge.x = WEST_BRIDGE_WIDTH - 92.0;
+    m_south.x = SOUTH_PLAZA_NORTH_ARCH_X;
+    m_south.z = 96.0;
     let mut back_to_plaza = false;
     for _ in 0..45 {
-        if step_town_motion(&mut m_bridge, 1, 0, 1.0 / 60.0)
+        if step_town_motion(&mut m_south, 0, 1, 1.0 / 60.0)
             == TownStepEvent::ZoneSwitched(TownZone::Plaza)
         {
             back_to_plaza = true;
@@ -238,11 +239,11 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     }
     assert!(
         back_to_plaza,
-        "walking east off WestBridge must black-fade back into Plaza"
+        "walking north through SouthPlaza north archway must return to Plaza"
     );
-    assert_eq!(m_bridge.zone, TownZone::Plaza);
+    assert_eq!(m_south.zone, TownZone::Plaza);
 
-    // 6. Walk WEST to far-west end of WestBridge -> opens Gran Floris Region Select
+    // 6. Walk WEST to far-west end of Plaza -> opens Gran Floris Region Select
     let mut m_west = TownMotion::return_from_dungeon();
     m_west.x = 92.0;
     let mut opened_region = false;
@@ -254,7 +255,7 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     }
     assert!(
         opened_region,
-        "walking west off WestBridge must trigger OpenRegion"
+        "walking west off Plaza must trigger OpenRegion"
     );
 
     // 7. Verify authentic NPC interaction mappings across all zones (and None on empty ground)
@@ -268,44 +269,56 @@ fn hendonmyre_three_zone_doorways_and_west_bridge_exit_work_end_to_end() {
     );
     assert_eq!(town_interact_action(TownZone::SeriaRoom, 520.0, 20.0), None);
     assert_eq!(
-        town_interact_action(TownZone::Alley, 365.0, 74.0),
+        town_interact_action(TownZone::Alley, 340.0, 74.0),
         Some(TownNpcAction::Quest)
     );
     assert_eq!(
-        town_interact_action(TownZone::Alley, 1075.0, 74.0),
+        town_interact_action(TownZone::Alley, 680.0, 74.0),
+        Some(TownNpcAction::Shop)
+    );
+    assert_eq!(
+        town_interact_action(TownZone::Alley, 1040.0, 74.0),
         Some(TownNpcAction::Bag)
     );
     assert_eq!(
-        town_interact_action(TownZone::Alley, 1385.0, 74.0),
+        town_interact_action(TownZone::Alley, 1360.0, 74.0),
         Some(TownNpcAction::Loadout)
     );
     assert_eq!(town_interact_action(TownZone::Alley, 700.0, 20.0), None);
     assert_eq!(
-        town_interact_action(TownZone::Plaza, 344.0, 74.0),
+        town_interact_action(TownZone::Plaza, 340.0, 74.0),
         Some(TownNpcAction::DanjiMenu)
     );
     assert_eq!(
-        town_interact_action(TownZone::Plaza, 1227.0, 74.0),
-        Some(TownNpcAction::Shop)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::Plaza, 1627.0, 74.0),
+        town_interact_action(TownZone::Plaza, 680.0, 74.0),
         Some(TownNpcAction::Quest)
     );
-    assert_eq!(town_interact_action(TownZone::Plaza, 800.0, 20.0), None);
+    assert_eq!(
+        town_interact_action(TownZone::Plaza, 100.0, 30.0),
+        Some(TownNpcAction::Region)
+    );
+    assert_eq!(town_interact_action(TownZone::Plaza, 820.0, 20.0), None);
+    assert_eq!(
+        town_interact_action(TownZone::SouthPlaza, 420.0, 74.0),
+        Some(TownNpcAction::Dialogue("grandis"))
+    );
+    assert_eq!(
+        town_interact_action(TownZone::SouthPlaza, 880.0, 74.0),
+        Some(TownNpcAction::Dialogue("birken"))
+    );
+    assert_eq!(
+        town_interact_action(TownZone::SouthPlaza, 1320.0, 74.0),
+        Some(TownNpcAction::Dialogue("albert"))
+    );
+    assert_eq!(
+        town_interact_action(TownZone::SouthPlaza, 650.0, 20.0),
+        None
+    );
     assert_eq!(
         town_interact_action(TownZone::WestCoastNorth, 760.0, 74.0),
         Some(TownNpcAction::Quest)
     );
     assert_eq!(town_interact_action(TownZone::WestCoast, 300.0, 20.0), None);
-    assert_eq!(
-        town_interact_action(TownZone::WestBridge, 100.0, 30.0),
-        Some(TownNpcAction::Region)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::WestBridge, 600.0, 30.0),
-        None
-    );
 
     // 8. Plaza -> WestCoast -> WestCoastNorth (Sharan) -> WestCoast -> Plaza round trip
     let mut m_wc = TownMotion::enter_alley();
@@ -411,7 +424,16 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
         (TownZone::SeriaRoom, 360.0, 36.0, 0.0, false, 0.0, 1, 0.0),
         (TownZone::Alley, 432.0, 46.0, 110.0, false, 0.0, 1, 1.0),
         (TownZone::Plaza, 312.0, 32.0, 122.0, true, 0.35, -1, 0.0),
-        (TownZone::WestBridge, 390.0, 26.0, 90.0, true, 0.72, -1, 0.0),
+        (
+            TownZone::SouthPlaza,
+            820.0,
+            26.0,
+            460.0,
+            true,
+            0.72,
+            -1,
+            0.0,
+        ),
         (TownZone::WestCoast, 960.0, 50.0, 600.0, false, 0.0, 1, 0.0),
         (
             TownZone::WestCoastNorth,
@@ -629,7 +651,7 @@ fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
     };
 
     let zones = [
-        TownZone::WestBridge,
+        TownZone::SouthPlaza,
         TownZone::SeriaRoom,
         TownZone::Alley,
         TownZone::Plaza,
@@ -772,19 +794,19 @@ fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
             .map(|&(_, x, y, _)| (x, y))
             .expect("zone centroid")
     };
-    let (wb_x, _wb_y) = pos_of(TownZone::WestBridge);
+    let (sp_x, sp_y) = pos_of(TownZone::SouthPlaza);
     let (al_x, al_y) = pos_of(TownZone::Alley);
     let (pl_x, pl_y) = pos_of(TownZone::Plaza);
     let (wc_x, wc_y) = pos_of(TownZone::WestCoast);
     let (wcn_x, wcn_y) = pos_of(TownZone::WestCoastNorth);
 
     assert!(
-        wb_x < pl_x && pl_x < wc_x,
-        "west-to-east topology must hold: WestBridge({wb_x:.1}) < Plaza({pl_x:.1}) < WestCoast({wc_x:.1})"
+        pl_x < wc_x,
+        "west-to-east topology must hold: Plaza({pl_x:.1}) < WestCoast({wc_x:.1})"
     );
     assert!(
-        al_y < pl_y - 30.0,
-        "Alley({al_x:.1},{al_y:.1}) must sit north of Plaza({pl_x:.1},{pl_y:.1})"
+        al_y < pl_y - 30.0 && pl_y < sp_y - 30.0,
+        "3-tier Hendon Myre north-to-south topology must hold: Alley({al_x:.1},{al_y:.1}) < Plaza({pl_x:.1},{pl_y:.1}) < SouthPlaza({sp_x:.1},{sp_y:.1})"
     );
     assert!(
         wcn_y < wc_y - 45.0,
@@ -953,11 +975,11 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
         "assets/hendonmyre-npcs.png must be loaded into SpriteStore as 'hendonmyreNpcs'"
     );
 
-    // Hit-test added NPCs across all 4 outdoor zones (in arena view coords)
+    // Hit-test added NPCs across all outdoor zones (in arena view coords)
     let cases = [
-        (TownZone::Alley, 0.0, 138.0, "shylock"),
-        (TownZone::Plaza, 650.0, 1055.0, "kiri"),
-        (TownZone::WestCoast, 350.0, 665.0, "lorian"),
+        (TownZone::SouthPlaza, 520.0, 880.0, "birken"),
+        (TownZone::Plaza, 1100.0, 1480.0, "kiri"),
+        (TownZone::WestCoast, 300.0, 640.0, "lorian"),
         (TownZone::WestCoastNorth, 600.0, 1045.0, "iris"),
     ];
     for (zone, cam, npc_x, expected_id) in cases {
@@ -1054,13 +1076,13 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
     let tm = sprites.get("townmap").expect("townmap.png must be loaded");
     let mut fonts = GlyphCache::new(None);
 
-    // 1. Exact native 800x600 beige road box bounds for every open zone.
+    // 1. Exact native 800x600 beige road box bounds for every open zone (matching `00003-过去的城镇1.mp4`).
     let road_bounds = |zone: TownZone| -> (f32, f32, f32, f32) {
         match zone {
-            TownZone::WestBridge => (155.0, 209.0, 291.0, 323.0),
-            TownZone::SeriaRoom => (290.0, 324.0, 218.0, 238.0),
+            TownZone::SeriaRoom => (310.0, 350.0, 266.0, 286.0),
             TownZone::Alley => (212.0, 363.0, 231.0, 263.0),
-            TownZone::Plaza => (205.0, 425.0, 285.0, 325.0),
+            TownZone::Plaza => (204.0, 425.0, 285.0, 325.0),
+            TownZone::SouthPlaza => (190.0, 418.0, 345.0, 375.0),
             TownZone::WestCoast => (430.0, 619.0, 255.0, 293.0),
             TownZone::WestCoastNorth => (465.0, 613.0, 180.0, 215.0),
         }
@@ -1070,7 +1092,7 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         TownZone::SeriaRoom,
         TownZone::Alley,
         TownZone::Plaza,
-        TownZone::WestBridge,
+        TownZone::SouthPlaza,
         TownZone::WestCoast,
         TownZone::WestCoastNorth,
     ];
@@ -1095,12 +1117,12 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         }
     }
 
-    // 2. Render map with player standing in WestBridge (away from all 22 NPCs) and verify
-    //    all 22 open-zone NPCs render distinct portrait pixels vs the raw base map, with zero overlap.
+    // 2. Render map with player standing at far-west SouthPlaza (away from NPCs) and verify
+    //    all 20 open-zone NPCs render distinct portrait pixels vs the raw base map, with zero overlap.
     let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
     {
         let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
-        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::WestBridge, 180.0);
+        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::SouthPlaza, 80.0);
     }
 
     let mut total_npc_portraits = 0usize;
@@ -1160,20 +1182,21 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         }
     }
     assert_eq!(
-        total_npc_portraits, 23,
-        "expected exactly 23 open-zone NPC portraits (Seria + 22 outdoor NPCs including Robato)"
+        total_npc_portraits, 20,
+        "expected exactly 20 open-zone NPC portraits (Seria + 4 Alley + 4 Plaza + 3 SouthPlaza + 5 WestCoast + 3 WestCoastNorth)"
     );
 
     // 3. Walking up to any NPC places the blue player marker directly on top of that NPC's portrait
     for &(zone, npc_id) in &[
-        (TownZone::Alley, "shylock"),
-        (TownZone::Alley, "shusia"),
-        (TownZone::Plaza, "robato"),
+        (TownZone::Alley, "kanna"),
+        (TownZone::Alley, "gsd"),
+        (TownZone::Plaza, "norton"),
         (TownZone::Plaza, "kiri"),
-        (TownZone::Plaza, "albert"),
+        (TownZone::SouthPlaza, "grandis"),
+        (TownZone::SouthPlaza, "albert"),
         (TownZone::WestCoast, "lorian"),
-        (TownZone::WestCoast, "waterpot"),
-        (TownZone::WestCoastNorth, "iris"),
+        (TownZone::WestCoast, "woodpot"),
+        (TownZone::WestCoastNorth, "waterpot"),
     ] {
         let npc = core_rs::town::town_npcs_for_zone(zone)
             .iter()
@@ -1224,7 +1247,7 @@ fn town_map_renders_static_outer_region_arad_npc_portraits_matching_00003() {
     let mut pixmap = Pixmap::new(RENDER_WIDTH, RENDER_HEIGHT).expect("800x600 pixmap");
     {
         let mut canvas = Canvas::new(&mut pixmap, &mut fonts);
-        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::WestBridge, 180.0);
+        render_rs::draw_town_map_overlay(&mut canvas, &sprites, TownZone::SouthPlaza, 80.0);
     }
 
     // Representative unopened outer-region landmarks across Arad Continent (matching 00003):

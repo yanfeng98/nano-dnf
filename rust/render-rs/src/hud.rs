@@ -1808,8 +1808,8 @@ pub const BAG_TAB_LABELS: [&str; 5] = ["装备", "消耗品", "材料", "副职�
 const SHOP_SIDE_GAP: f32 = 12.0;
 pub const STATUS_WIN_W: f32 = 282.0;
 pub const STATUS_WIN_H: f32 = 398.0;
-pub const CHARACTER_INFO_TAB_LABELS: [&str; 4] = ["角色", "装扮/宠物", "好感度", "竞技大赛"];
-const CHARACTER_INFO_TAB_WIDTHS: [f32; 4] = [64.0, 72.0, 62.0, 66.0];
+pub const CHARACTER_INFO_TAB_LABELS: [&str; 3] = ["角色", "装扮/宠物", "好感度"];
+const CHARACTER_INFO_TAB_WIDTHS: [f32; 3] = [88.0, 90.0, 86.0];
 
 fn clamp_panel_origin(ox: f32, oy: f32, w: f32, h: f32) -> (f32, f32) {
     let min_x = VIEW_LEFT as f32 + 4.0;
@@ -3882,7 +3882,7 @@ pub fn draw_character_info_panel_full(
         None,
     );
 
-    // 4 clickable tabs: 角色 / 装扮/宠物 / 好感度 / 竞技大赛
+    // 3 clickable single-player tabs: 角色 / 装扮/宠物 / 好感度
     for (tab_idx, label) in CHARACTER_INFO_TAB_LABELS.iter().enumerate() {
         let Some((tx, ty, tw, th)) =
             character_info_tab_rect(tab_idx, side_by_side_with_bag, offset)
@@ -4318,7 +4318,7 @@ pub fn draw_character_info_panel_full(
                 None,
             );
         }
-        2 => {
+        _ => {
             // --- Tab 2: 好感度 (read-only authentic view) ---
             c.fill_text(
                 "NPC 好感度一览",
@@ -4361,43 +4361,6 @@ pub fn draw_character_info_panel_full(
             }
             c.fill_text(
                 "好感度系统暂为只读展示",
-                ix + 133.0,
-                iy + 322.0,
-                9.0,
-                Rgba::new(150, 158, 172, 220),
-                TextAlign::Center,
-                None,
-            );
-        }
-        _ => {
-            // --- Tab 3: 竞技大赛 (read-only authentic view) ---
-            let rows = [
-                (17.0, "决斗场等级", "10级 (新手)"),
-                (76.0, "个人战绩", "0胜 0负 (0.0%)"),
-                (120.0, "竞技大赛积分", "0 点"),
-            ];
-            for (dy, title, val) in rows {
-                c.fill_text(
-                    title,
-                    ix + 34.0,
-                    iy + dy,
-                    9.5,
-                    Rgba::new(242, 226, 176, 255),
-                    TextAlign::Left,
-                    None,
-                );
-                c.fill_text(
-                    val,
-                    ix + 252.0,
-                    iy + dy,
-                    9.5,
-                    Rgba::new(224, 232, 242, 245),
-                    TextAlign::Right,
-                    None,
-                );
-            }
-            c.fill_text(
-                "竞技大赛暂为只读展示",
                 ix + 133.0,
                 iy + 322.0,
                 9.0,

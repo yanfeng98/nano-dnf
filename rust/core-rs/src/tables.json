@@ -120,9 +120,9 @@
         0.14,
         0.28
       ],
-      "advance": 45.5,
-      "advanceAt": 0.04,
-      "advanceRamp": 0.32,
+      "advance": 0,
+      "advanceAt": 0,
+      "advanceRamp": 0,
       "reach": 88,
       "heightPad": 30,
       "knockbackX": 140,
