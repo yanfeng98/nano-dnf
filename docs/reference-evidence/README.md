@@ -7,6 +7,7 @@
 | 四职业融合角色建模 | [八视图总览](four-path-swordsman/overview.png) · [单张图说明](four-path-swordsman/README.txt) · [服装和头部定稿](four-path-swordsman/reference/approved-costume-and-head.png) |
 | 赛丽亚 70 版角色原图 | [总览](seria/overview.png) · [透明 PNG 与素材来源](seria/README.md) |
 | 原创城镇向导建模 | [八视图总览](original-town-guide/overview.png) · [单张图与生成设定](original-town-guide/README.md) |
+| 幽暗密林原创怪物建模 | [全员正面总览](mirkwood-monsters/overview.png) · [10 种怪物八视图](mirkwood-monsters/README.md) |
 | 幽暗密林与深处原帧 | [抽帧清单](frames/manifest.json) · [历史逐批录像审计](../reference-video-audit.md) |
 | 旧版和新版 HUD 取证 | [素材候选](hud-candidates-2026-11-01/manifest.json) · [图层对照](hud-layers-2026-11-01/manifest.json) |
 | 城镇与战绩结算的测量与素材考据 | [归档入口](../archive/README.md) |
