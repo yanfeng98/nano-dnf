@@ -11,7 +11,9 @@
 
 - **一律在独立 `git worktree` 上开发**：凡开始任何功能开发、缺陷修复或资源改动，必须先从最新 `main` 创建新的独立 `git worktree` 与特性分支（如 `git worktree add ../nano-dnf-wt-<topic> -b fix/<topic>`），所有编辑、校验与提交均在该 worktree 内完成，不直接在主工作区 `main` 上修改代码。
 - **自动合并进 `main` 并删除 worktree**：在 worktree 特性分支上完成修复并通过全量校验（`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings` 与测试）后，无需再额外停下来询问，直接无冲突合并回本地 `main` 分支，并立即删除已合并的 worktree（`git worktree remove <path>`）与临时分支（`git branch -d <branch>`）。
-- **自动构建 Windows 可玩包**：合并进 `main` 后，立即执行 `cd rust && cargo zigbuild --release --target x86_64-pc-windows-gnu -p nano-dnf` 编译最新 `nano-dnf.exe`，并同步更新 `dist/nano-dnf-windows/`（含 `nano-dnf.exe`、`README.md` 与最新运行时 `assets/`），方便业主直接双击实玩验收。
+- **自动构建 Windows 可玩包与运行时资源白名单（严禁打包多余资源）**：合并进 `main` 后，立即执行 `cd rust && cargo zigbuild --release --target x86_64-pc-windows-gnu -p nano-dnf` 编译最新 `nano-dnf.exe`，更新 `dist/nano-dnf-windows/nano-dnf.exe` 与 `dist/nano-dnf-windows/README.md`，并**必须通过 `python3 scripts/sync-runtime-assets.py dist/nano-dnf-windows/assets` 同步运行时 `assets/`**（与 `.github/workflows/release.yml` 共用同一份 Rust 源码运行期白名单）。
+  - **硬性禁令**：严禁整目录拷贝 `assets/`（如 `cp -r assets/`）到 `dist/nano-dnf-windows/assets/`，严禁将 `assets/dnf_src/`、导入脚本、调试/预览/候选图集（`*-reference.png`、`dnf_effect_*`、`dnf_skillicon_atlas.png` 等）或未被 Rust 运行时加载的任何图片/音频打入最终分发目录或安装包。
+  - **收工体积核验**：每次同步后必须执行 `du -sh dist/nano-dnf-windows/ dist/nano-dnf-windows/assets/` 确认最终包体积正常（仅含 `nano-dnf.exe`、`README.md` 与白名单运行时资源，无任何冗余大目录）。
 
 ## 打 tag 与自动发布
 

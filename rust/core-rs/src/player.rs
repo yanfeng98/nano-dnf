@@ -401,7 +401,7 @@ pub fn update_player(
     // turnaround double-taps (facing updates before exit check), and tap-1 buffering
     // while rooted / in hit-stop.
     const DASH_TAP_WINDOW: f64 = 0.28;
-    const TRIPLE_SLASH_CMD_WINDOW: f64 = 0.25;
+    const TRIPLE_SLASH_CMD_WINDOW: f64 = 0.35;
     if state.player.triple_slash_cmd_timer > 0.0 {
         state.player.triple_slash_cmd_timer = (state.player.triple_slash_cmd_timer - dt).max(0.0);
         if state.player.triple_slash_cmd_timer <= 0.0 {
@@ -788,11 +788,13 @@ pub fn update_player(
                 .as_ref()
                 .is_some_and(|b| b.id == "tripleSlash"));
 
-    // Triple Slash (`三段斩`) command input (`→→Z` / `←←Z` within 0.25s of 2nd tap)
+    // Triple Slash (`三段斩`) command input: dashing + `Z`, or `→→Z` / `←←Z` within 0.35s of 2nd tap
     let triple_slash_spec = TABLES.skills.get("tripleSlash");
+    let triple_cmd_ready = (state.player.triple_slash_cmd_timer > 0.0
+        && state.player.triple_slash_cmd_dir != 0)
+        || state.player.dashing;
     let wants_triple_cmd = input.command_z
-        && state.player.triple_slash_cmd_timer > 0.0
-        && state.player.triple_slash_cmd_dir != 0
+        && triple_cmd_ready
         && state.player.triple_slash_stage == 0
         && state.player.on_ground
         && can_cast_window
@@ -822,7 +824,9 @@ pub fn update_player(
     } else if wants_air_dive {
         Some("silverFall".to_string())
     } else if wants_triple_cmd {
-        state.player.facing = state.player.triple_slash_cmd_dir;
+        if state.player.triple_slash_cmd_dir != 0 {
+            state.player.facing = state.player.triple_slash_cmd_dir;
+        }
         clear_triple_slash_cmd(&mut state.player);
         Some("tripleSlash".to_string())
     } else if wants_hellbenter {
@@ -1634,8 +1638,8 @@ fn step_wave_wheel_slasher(state: &mut State, dt: f64) {
 /// Duration of the optional 2nd-press `血十字波` push-out follow-up of `十字斩` (`crossSlash`).
 pub const CROSS_SLASH_PUSH_DURATION: f64 = 0.32;
 
-/// Total smooth forward press distance during the Stage-2 `血十字波` push-out follow-up.
-pub const CROSS_SLASH_PUSH_ADVANCE: f64 = 22.0;
+/// Total smooth forward press distance during the Stage-2 `血十字波` push-out follow-up (0 = stationary).
+pub const CROSS_SLASH_PUSH_ADVANCE: f64 = 0.0;
 
 fn push_skill_cue(state: &mut State, kind: &str, skill_id: &str) {
     if state.sounds.len() >= 64 {
@@ -1742,18 +1746,20 @@ fn step_cross_slash(state: &mut State, input: &Input, dt: f64, walk_left: f64, w
         return;
     }
 
-    // Stage 2: smooth forward press-out recovery after launching `血十字波`
+    // Stage 2: stationary recovery after launching `血十字波`
     let next_timer = (state.player.skill_timer - dt).max(0.0);
-    let push_elapsed = CROSS_SLASH_PUSH_DURATION - next_timer;
-    let push_ramp = CROSS_SLASH_PUSH_DURATION * 0.65;
-    let t = (push_elapsed / push_ramp).clamp(0.0, 1.0);
-    let ease = t * (2.0 - t);
-    advance_cross_slash_x(
-        state,
-        CROSS_SLASH_PUSH_ADVANCE * ease,
-        walk_left,
-        walk_right,
-    );
+    if CROSS_SLASH_PUSH_ADVANCE != 0.0 {
+        let push_elapsed = CROSS_SLASH_PUSH_DURATION - next_timer;
+        let push_ramp = CROSS_SLASH_PUSH_DURATION * 0.65;
+        let t = (push_elapsed / push_ramp).clamp(0.0, 1.0);
+        let ease = t * (2.0 - t);
+        advance_cross_slash_x(
+            state,
+            CROSS_SLASH_PUSH_ADVANCE * ease,
+            walk_left,
+            walk_right,
+        );
+    }
     state.player.skill_timer = next_timer;
     if state.player.skill_timer == 0.0 {
         state.player.skill_id = None;

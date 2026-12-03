@@ -1655,7 +1655,7 @@ impl GameSession {
                 }
             }
             PanelAction::SelectCharacterInfoTab(tab) => {
-                self.character_info_tab = tab.min(3);
+                self.character_info_tab = tab.min(2);
             }
             PanelAction::InteractSlot(idx) => {
                 self.confirm_repair_all = false;
@@ -2819,8 +2819,8 @@ mod tests {
         let _ = session.on_key(SessionKey::Escape, true);
         assert_eq!(session.mode, ScreenMode::Town);
 
-        // Stand at Gran Floris West Bridge gate and press Space -> opens 地区地图
-        session.town.zone = TownZone::WestBridge;
+        // Stand at Gran Floris west gate in Plaza and press Space -> opens 地区地图
+        session.town.zone = TownZone::Plaza;
         session.town.x = 100.0;
         session.town.z = 30.0;
         let _ = session.on_key(SessionKey::Space, true);
@@ -3505,25 +3505,19 @@ mod tests {
         let mut s = GameSession::default_headless();
         s.mode = ScreenMode::Town;
 
-        // 1. Plaza: left-click Kiri -> opens flavor dialogue; click Close -> closes
+        // 1. Plaza (Center Street): left-click Kiri -> opens flavor dialogue; click Close -> closes
         s.town.zone = TownZone::Plaza;
-        s.town.camera_x = 650.0;
-        let kiri_ax = VIEW_LEFT as f32 + (1055.0 - 650.0);
+        s.town.camera_x = 1100.0;
+        let kiri_ax = VIEW_LEFT as f32 + (1480.0 - 1100.0);
         let npc_ay = 425.0 - 74.0 - 45.0;
         s.on_mouse_down(kiri_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
         s.on_mouse_down(480.0, 326.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        // 2. Plaza: existing functional NPCs (Kanna Shop & Firepot DanjiMenu) stay intact
-        let kanna_ax = VIEW_LEFT as f32 + (1227.0 - 650.0);
-        s.on_mouse_down(kanna_ax, npc_ay);
-        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
-        s.on_key(SessionKey::Escape, true);
-        assert_eq!(s.progress_panel, ProgressPanelKind::None);
-
+        // 2. Plaza: Firepot DanjiMenu stays intact
         s.town.camera_x = 0.0;
-        let firepot_ax = VIEW_LEFT as f32 + 344.0;
+        let firepot_ax = VIEW_LEFT as f32 + 340.0;
         s.on_mouse_down(firepot_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
         s.on_key(SessionKey::Escape, true);
@@ -3531,23 +3525,32 @@ mod tests {
 
         // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
         s.town.zone = TownZone::WestCoast;
-        s.town.camera_x = 350.0;
-        let lorian_ax = VIEW_LEFT as f32 + (665.0 - 350.0);
+        s.town.camera_x = 300.0;
+        let lorian_ax = VIEW_LEFT as f32 + (640.0 - 300.0);
         s.on_mouse_down(lorian_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        // 4. Alley: left-click Shylock -> flavor dialogue; Space at G.S.D -> Loadout
-        s.town.zone = TownZone::Alley;
-        s.town.camera_x = 0.0;
-        let shylock_ax = VIEW_LEFT as f32 + 138.0;
-        s.on_mouse_down(shylock_ax, npc_ay);
-        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("shylock"));
+        // 4. SouthPlaza: left-click Birken -> flavor dialogue
+        s.town.zone = TownZone::SouthPlaza;
+        s.town.camera_x = 520.0;
+        let birken_ax = VIEW_LEFT as f32 + (880.0 - 520.0);
+        s.on_mouse_down(birken_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("birken"));
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        s.town.x = 1385.0;
+        // 5. Alley: Kanna Shop & Space at G.S.D -> Loadout
+        s.town.zone = TownZone::Alley;
+        s.town.camera_x = 360.0;
+        let kanna_ax = VIEW_LEFT as f32 + (680.0 - 360.0);
+        s.on_mouse_down(kanna_ax, npc_ay);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
+        s.on_key(SessionKey::Escape, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::None);
+
+        s.town.x = 1360.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert!(s.loadout_open, "G.S.D must still open skill loadout");
@@ -3705,12 +3708,12 @@ mod tests {
         let mut s = GameSession::default_headless();
         s.mode = ScreenMode::Town;
 
-        // Empty ground spots far from NPCs and WestBridge gate across every town zone
+        // Empty ground spots far from NPCs and Gran Floris gate across every town zone
         let empty_spots = [
             (TownZone::SeriaRoom, 520.0, 20.0),
             (TownZone::Alley, 700.0, 20.0),
-            (TownZone::Plaza, 800.0, 20.0),
-            (TownZone::WestBridge, 600.0, 30.0),
+            (TownZone::Plaza, 820.0, 20.0),
+            (TownZone::SouthPlaza, 650.0, 20.0),
             (TownZone::WestCoast, 300.0, 20.0),
         ];
 
@@ -3768,9 +3771,9 @@ mod tests {
         assert!(!s.town_map_open);
         assert_eq!(s.mode, ScreenMode::Town);
 
-        // Near Kanna in Plaza -> Enter opens Shop
-        s.town.zone = TownZone::Plaza;
-        s.town.x = 1227.0;
+        // Near Kanna in Alley -> Enter opens Shop
+        s.town.zone = TownZone::Alley;
+        s.town.x = 680.0;
         s.town.z = 74.0;
         let _ = s.on_key(SessionKey::Enter, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
@@ -3778,8 +3781,8 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         assert_eq!(s.mode, ScreenMode::Town);
 
-        // Near Gran Floris West Bridge gate -> Space opens Region Select
-        s.town.zone = TownZone::WestBridge;
+        // Near Gran Floris west gate in Plaza -> Space opens Region Select
+        s.town.zone = TownZone::Plaza;
         s.town.x = 100.0;
         s.town.z = 30.0;
         let _ = s.on_key(SessionKey::Space, true);
@@ -3833,21 +3836,30 @@ mod tests {
                 }
             };
 
-        // 1. SeriaRoom -> Alley (walk south through Seria's door)
+        // 1. SeriaRoom -> Plaza (walk south through Seria's door)
         assert_eq!(s.town.zone, TownZone::SeriaRoom);
         walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after SeriaRoom -> Plaza transition"
+        );
+
+        // 2. Plaza -> Alley (walk to Plaza north arch, then north)
+        s.town.x = core_rs::town::PLAZA_NORTH_ARCH_X;
+        walk_until(&mut s, SessionKey::ArrowUp, &|s| {
             s.town.zone == TownZone::Alley
         });
         assert_eq!(s.town.zone, TownZone::Alley);
         assert!(
             s.town_map_open,
-            "town map must stay open after SeriaRoom -> Alley transition"
+            "town map must stay open after Plaza -> Alley transition"
         );
 
-        // 2. Alley -> Plaza (walk west to Alley south arch, then south)
-        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
-            s.town.x <= core_rs::town::ALLEY_SOUTH_ARCH_X + 10.0
-        });
+        // 3. Alley -> Plaza (walk south through Alley south arch)
+        s.town.x = core_rs::town::ALLEY_SOUTH_ARCH_X;
         walk_until(&mut s, SessionKey::ArrowDown, &|s| {
             s.town.zone == TownZone::Plaza
         });
@@ -3857,7 +3869,23 @@ mod tests {
             "town map must stay open after Alley -> Plaza transition"
         );
 
-        // 3. Plaza -> WestCoast (walk east from near east exit)
+        // 4. Plaza -> SouthPlaza -> Plaza (walk south through Plaza south arch, then north back)
+        s.town.x = core_rs::town::PLAZA_SOUTH_ARCH_X;
+        walk_until(&mut s, SessionKey::ArrowDown, &|s| {
+            s.town.zone == TownZone::SouthPlaza
+        });
+        assert_eq!(s.town.zone, TownZone::SouthPlaza);
+        assert!(
+            s.town_map_open,
+            "town map must stay open after Plaza -> SouthPlaza transition"
+        );
+        s.town.x = core_rs::town::SOUTH_PLAZA_NORTH_ARCH_X;
+        walk_until(&mut s, SessionKey::ArrowUp, &|s| {
+            s.town.zone == TownZone::Plaza
+        });
+        assert_eq!(s.town.zone, TownZone::Plaza);
+
+        // 5. Plaza -> WestCoast -> Plaza
         s.town.x = s.town.zone.max_x() - 60.0;
         walk_until(&mut s, SessionKey::ArrowRight, &|s| {
             s.town.zone == TownZone::WestCoast
@@ -3867,30 +3895,13 @@ mod tests {
             s.town_map_open,
             "town map must stay open after Plaza -> WestCoast transition"
         );
-
-        // 4. WestCoast -> Plaza (walk west from near west exit)
         s.town.x = s.town.zone.min_x() + 60.0;
         walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
             s.town.zone == TownZone::Plaza
         });
         assert_eq!(s.town.zone, TownZone::Plaza);
-        assert!(
-            s.town_map_open,
-            "town map must stay open after WestCoast -> Plaza transition"
-        );
 
-        // 5. Plaza -> WestBridge (walk west from near west exit)
-        s.town.x = s.town.zone.min_x() + 60.0;
-        walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
-            s.town.zone == TownZone::WestBridge
-        });
-        assert_eq!(s.town.zone, TownZone::WestBridge);
-        assert!(
-            s.town_map_open,
-            "town map must stay open after Plaza -> WestBridge transition"
-        );
-
-        // 6. WestBridge far-west -> Region Select (must auto-close town map)
+        // 6. Plaza far-west -> Region Select (must auto-close town map)
         s.town.x = s.town.zone.min_x() + 60.0;
         walk_until(&mut s, SessionKey::ArrowLeft, &|s| {
             s.mode == ScreenMode::Region
@@ -3898,7 +3909,7 @@ mod tests {
         assert_eq!(s.mode, ScreenMode::Region);
         assert!(
             !s.town_map_open,
-            "entering Region Select from WestBridge must auto-close town map"
+            "entering Region Select from Plaza must auto-close town map"
         );
     }
 
@@ -4910,9 +4921,9 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         s.town_map_open = false;
 
-        // 5. Outdoor NPC click: Plaza Kanna (x=1227, z=74) with camera_x=900 -> sx=327 -> ax=447.
-        s.town.zone = TownZone::Plaza;
-        s.town.camera_x = 900.0;
+        // 5. Outdoor NPC click: Alley Kanna (x=680, z=74) with camera_x=353 -> sx=327 -> ax=447.
+        s.town.zone = TownZone::Alley;
+        s.town.camera_x = 353.0;
         let _ = s.on_mouse_down(447.0, 315.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
     }
@@ -5320,8 +5331,8 @@ mod tests {
         assert!(s.character_info_open);
         assert_eq!(s.progress_panel, ProgressPanelKind::Bag);
 
-        // 3. Clicking each of the 4 tabs switches character_info_tab (0..4)
-        for tab in [1, 2, 3, 0] {
+        // 3. Clicking each of the 3 single-player tabs switches character_info_tab (0..3)
+        for tab in [1, 2, 0] {
             let (tx, ty, tw, th) =
                 render_rs::character_info_tab_rect(tab, true, s.character_info_offset)
                     .expect("tab rect");
@@ -6147,7 +6158,7 @@ mod tests {
     }
 
     #[test]
-    fn test_dash_longer_than_command_window_plus_z_casts_up_slash() {
+    fn test_dash_longer_than_command_window_plus_z_still_casts_triple_slash() {
         let mut s = GameSession::default_headless();
         s.restart_run("sunderlandpoison", 99);
         for _ in 0..30 {
@@ -6156,21 +6167,21 @@ mod tests {
         s.state.enemies.clear();
         s.state.player.mp = s.state.player.max_mp;
 
-        // Start a dash right (→→) and keep dashing for > 0.25s (18 ticks = 0.30s).
+        // Start a dash right (→→) and keep dashing for > 0.35s (24 ticks = 0.40s).
         let _ = s.on_key(SessionKey::ArrowRight, true);
         let _ = s.tick(DT);
         let _ = s.on_key(SessionKey::ArrowRight, false);
         let _ = s.tick(DT);
         let _ = s.on_key(SessionKey::ArrowRight, true);
-        for _ in 0..18 {
+        for _ in 0..24 {
             let _ = s.tick(DT);
         }
         assert!(
             s.state.player.dashing,
-            "player must still be dashing after 0.30s of holding →"
+            "player must still be dashing after 0.40s of holding →"
         );
 
-        // Now press Z: must cast upSlash (not tripleSlash).
+        // Now press Z while dashing: must cast tripleSlash (not upSlash).
         let _ = s.on_key(SessionKey::KeyZ, true);
         let _ = s.tick(DT);
         let _ = s.on_key(SessionKey::KeyZ, false);
@@ -6178,12 +6189,12 @@ mod tests {
 
         assert_eq!(
             s.state.player.skill_id.as_deref(),
-            Some("upSlash"),
-            "dashing longer than 0.25s then pressing Z must cast upSlash, not tripleSlash"
+            Some("tripleSlash"),
+            "pressing Z at any time during dash must cast tripleSlash"
         );
         assert_eq!(
-            s.state.player.triple_slash_stage, 0,
-            "upSlash after long dash must not advance tripleSlash stage"
+            s.state.player.triple_slash_stage, 1,
+            "dash + Z must start tripleSlash at stage 1"
         );
     }
 

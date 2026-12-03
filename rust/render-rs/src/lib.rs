@@ -52,11 +52,12 @@ pub use world::{
     draw_town_hud, draw_town_map_overlay, hit_test_post_clear_delilah, hit_test_town_map_button,
     hit_test_town_npc, post_clear_delilah_screen_rect, post_clear_delilah_world_pos,
     step_town_motion, town_interact_action, town_map_marker_native_pos, TownMotion, TownNpcAction,
-    TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_WIDTH, SERIA_ROOM_WIDTH,
-    TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X,
-    TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
-    TOWN_ZONE_FADE_DUR, WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
-    WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
+    TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X,
+    PLAZA_WIDTH, SERIA_ROOM_WIDTH, SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH, TOWN_CAMERA_EASE_K,
+    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
+    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
+    TOWN_ZONE_FADE_DUR, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    WEST_COAST_NORTH_WIDTH, WEST_COAST_SERIA_ARCH_X, WEST_COAST_WIDTH,
 };
 
 use core_rs::constants::*;
@@ -3223,9 +3224,11 @@ mod tests {
             );
         }
 
-        // 2. All 4 tabs hit-test cleanly and render distinct interiors
+        // 2. All 3 single-player tabs hit-test cleanly and render distinct interiors
+        assert_eq!(CHARACTER_INFO_TAB_LABELS.len(), 3);
+        assert!(character_info_tab_rect(3, false, (0.0, 0.0)).is_none());
         let mut tab_buffers = Vec::new();
-        for tab in 0..4 {
+        for tab in 0..3 {
             let (tx, ty, tw, th) =
                 character_info_tab_rect(tab, false, (0.0, 0.0)).expect("tab rect");
             assert_eq!(
@@ -3250,8 +3253,8 @@ mod tests {
             }
             tab_buffers.push(pix.data().to_vec());
         }
-        for i in 0..4 {
-            for j in (i + 1)..4 {
+        for i in 0..3 {
+            for j in (i + 1)..3 {
                 assert_ne!(
                     tab_buffers[i], tab_buffers[j],
                     "tab {i} and tab {j} must render distinct content"

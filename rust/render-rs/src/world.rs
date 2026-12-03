@@ -5224,12 +5224,13 @@ pub const TOWN_WALK_ROW: u32 = 12;
 
 pub use core_rs::town::{
     step_town_motion, town_interact_action, town_npcs_for_zone, TownMotion, TownNpcAction,
-    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_SERIA_ARCH_X, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH,
-    PLAZA_NORTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH, TOWN_CAMERA_EASE_K,
-    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
-    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
-    WEST_BRIDGE_WIDTH, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
-    WEST_COAST_NORTH_WIDTH, WEST_COAST_WIDTH,
+    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH, PLAZA_NORTH_ARCH_X,
+    PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH,
+    SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
+    TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z,
+    TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR, WEST_COAST_NORTH_ARCH_X,
+    WEST_COAST_NORTH_SOUTH_ARCH_X, WEST_COAST_NORTH_WIDTH, WEST_COAST_SERIA_ARCH_X,
+    WEST_COAST_WIDTH,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5623,8 +5624,6 @@ const HM_MID: [u32; 4] = [640, 0, 895, 258];
 const HM_WALL: [u32; 4] = [1535, 0, 224, 134];
 const HM_TILE: [u32; 4] = [1759, 0, 224, 138];
 const HM_TILEEX: [u32; 4] = [0, 258, 224, 120];
-const HM_SKYBRIDGE: [u32; 4] = [224, 258, 224, 306];
-const HM_SKYWALL: [u32; 4] = [448, 258, 224, 81];
 const HM_BRTILE01: [u32; 4] = [672, 258, 224, 274];
 const HM_STATUE_ARCH: [u32; 4] = [1568, 258, 257, 285];
 const HM_EAST_ARCH: [u32; 4] = [0, 564, 224, 245];
@@ -5778,7 +5777,6 @@ pub fn draw_town_view_with_weapon_and_dwell(
     const MID_Y: f32 = 76.0;
     const WALL_Y: f32 = 216.0;
     const TILE_Y: f32 = WALL_Y + 134.0 * ART_SCALE; // 366.75: exact pixel match with HM_BRTILE01 sidewalk seam
-    const FRONT_Y: f32 = 430.0;
     const PLAYER_SCALE: f32 = 1.577_381;
     const TILE_W: f32 = 224.0 * ART_SCALE; // 252.0 logical px
     const PLAZA_BRICK_START_X: f32 = TILE_W; // 252.0: HM_BRTILE01 covers 0..252, HM_WALL+HM_TILEEX cover 252..PLAZA_WIDTH
@@ -5825,7 +5823,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
         }
         TownZone::Alley
         | TownZone::Plaza
-        | TownZone::WestBridge
+        | TownZone::SouthPlaza
         | TownZone::WestCoast
         | TownZone::WestCoastNorth => {
             if let Some(hm) = sprites.get("hendonmyre") {
@@ -5866,8 +5864,8 @@ pub fn draw_town_view_with_weapon_and_dwell(
                         draw_hm_piece(c, hm, HM_SIGN_WEST, 188.0 - cam, 152.0, ART_SCALE, 1.0);
                         // Tall lush green tree right of Oran
                         draw_hm_piece(c, hm, HM_TREE_TALL, 408.0 - cam, 24.0, ART_SCALE, 1.0);
-                        // Grand white archway flanked by two knight statues (walkable UP -> Seria's Room)
-                        draw_hm_piece(c, hm, HM_STATUE_ARCH, 528.0 - cam, 46.0, ART_SCALE, 1.0);
+                        // Kanna's shop behind Kanna (`x = 680`, matches `00003-过去的城镇1.mp4` @ 10:30)
+                        draw_hm_piece(c, hm, HM_KANNA_HOUSE, 475.0 - cam, 12.0, 0.94, 1.0);
                         // Sinda's blacksmith shop with furnace & green/yellow striped awning (matches V1 @ 22s)
                         draw_hm_piece(c, hm, HM_SINDA_HOUSE, 855.0 - cam, 8.0, 0.96, 1.0);
                         // Eastern stone wall/building behind G.S.D
@@ -5911,7 +5909,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
                             px += TILE_W;
                         }
 
-                        // Center Plaza landmarks (matches V1 @ 16s & 47s)
+                        // Center Street landmarks matching `00003-过去的城镇1.mp4`
                         // Tall white stone pillar statue + red crossed-sword banner on the left of Fire Pot
                         draw_hm_piece(c, hm, HM_BANNER, 137.0 - cam, 52.0, ART_SCALE, 1.0);
                         // Colorful ornate stone archway (`hendonpath[1]`, walkable UP -> Alley) + glowing blue runes
@@ -5925,29 +5923,52 @@ pub fn draw_town_view_with_weapon_and_dwell(
                             ART_SCALE,
                             rune_pulse,
                         );
-                        // 5-plaque Chinese wooden signpost (`◀格兰之森 / ▲赫顿玛尔小巷 / ▲赛丽亚旅馆 / 西海岸▶ / ▼赫顿玛尔市政厅`)
+                        // 5-plaque Chinese wooden signpost (`◀格兰之森 / ▲赫顿玛尔小巷 / ▲赛丽亚旅馆 / 西海岸▶ / ▼赫顿玛尔广场`)
                         draw_hm_piece(c, hm, HM_SIGN_EAST, 587.0 - cam, 118.0, ART_SCALE, 1.0);
-                        // White house with blue-lattice window on the right of signpost
-                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 737.0 - cam, 92.0, 1.08, 1.0);
-
-                        // East Plaza extension (matches V3 @ 2m50s–3m40s: Kanna's shop & Feng Zhen's dojo)
-                        draw_hm_piece(c, hm, HM_KANNA_HOUSE, 1032.0 - cam, 12.0, 0.94, 1.0);
+                        // White house with blue-lattice window behind Norton
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 800.0 - cam, 92.0, 1.08, 1.0);
+                        // Grand archway / Seria's Gate portal at `PLAZA_SERIA_ARCH_X` (walkable UP -> Seria's Room)
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_STATUE_ARCH,
+                            (PLAZA_SERIA_ARCH_X as f32) - 144.0 - cam,
+                            46.0,
+                            ART_SCALE,
+                            1.0,
+                        );
                         draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 1467.0 - cam, 88.0, 0.96, 1.0);
                     }
-                    TownZone::WestBridge => {
-                        // Dedicated white stone bridge zone (`格兰之森西桥`, matches V1 @ 49s–51s):
-                        // Seamless `HM_SKYBRIDGE` tiling across the entire bridge with zero cross-tile seams.
-                        let bridge_y = WALL_Y + 60.0 * ART_SCALE;
-                        let mut bx = 0.0f32;
-                        while bx < WEST_BRIDGE_WIDTH as f32 {
-                            let sx = bx - cam;
-                            if sx + TILE_W >= 0.0 && sx <= vw {
-                                draw_hm_piece(c, hm, HM_SKYBRIDGE, sx, bridge_y, ART_SCALE, 1.0);
-                            }
-                            bx += TILE_W;
+                    TownZone::SouthPlaza => {
+                        // Lower Hendon Myre Plaza (`赫顿玛尔广场`, matches `00003-过去的城镇1.mp4` @ 00:49–01:57):
+                        // Grandis (cathedral), Bucken (palace), Albert (east), north archway to Center Street.
+                        let mut wx = -cam.rem_euclid(TILE_W);
+                        while wx < vw {
+                            draw_hm_piece(c, hm, HM_WALL, wx, WALL_Y, ART_SCALE, 1.0);
+                            wx += TILE_W;
                         }
-                        // Bridge entrance pillar + red crossed-sword banner on the west side (matches V1 @ 49s)
-                        draw_hm_piece(c, hm, HM_BANNER, 120.0 - cam, 24.0, ART_SCALE, 1.0);
+                        let mut tx = -cam.rem_euclid(TILE_W);
+                        while tx < vw {
+                            draw_hm_piece(c, hm, HM_TILE, tx, TILE_Y, ART_SCALE, 1.0);
+                            tx += TILE_W;
+                        }
+                        draw_hm_piece(c, hm, HM_BANNER, 130.0 - cam, 52.0, ART_SCALE, 1.0);
+                        draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 290.0 - cam, 92.0, 1.08, 1.0);
+                        // North archway (`▲ 赫顿玛尔中心街道`, centered at `SOUTH_PLAZA_NORTH_ARCH_X`)
+                        let north_arch_x = (SOUTH_PLAZA_NORTH_ARCH_X as f32)
+                            - (HM_EAST_ARCH[2] as f32 * ART_SCALE * 0.5)
+                            - cam;
+                        draw_hm_piece(c, hm, HM_EAST_ARCH, north_arch_x, 88.0, ART_SCALE, 1.0);
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_ARCH_RUNES,
+                            north_arch_x + 58.0,
+                            108.0,
+                            ART_SCALE,
+                            rune_pulse,
+                        );
+                        draw_hm_piece(c, hm, HM_ALBERT_HOUSE, 1180.0 - cam, 88.0, 0.96, 1.0);
                     }
                     TownZone::WestCoast => {
                         // West Coast main street (`西海岸`, matches `00003-过去的城镇1.mp4` @ 306s–388s):
@@ -6248,37 +6269,48 @@ pub fn draw_town_view_with_weapon_and_dwell(
             TownZone::SeriaRoom
                 if view.player_z <= 28.0 && (view.player_x - SERIA_DOOR_X).abs() <= 105.0 =>
             {
-                near_hint = Some("向下走出房间 → 前往赫顿玛尔小巷".to_string());
-            }
-            TownZone::Alley
-                if view.player_z >= 72.0 && (view.player_x - ALLEY_SERIA_ARCH_X).abs() <= 72.0 =>
-            {
-                near_hint = Some("向上步入拱门 → 进入赛丽亚的房间".to_string());
+                near_hint = Some("向下走出房间 → 返回城镇街道".to_string());
             }
             TownZone::Alley
                 if view.player_z <= 26.0 && (view.player_x - ALLEY_SOUTH_ARCH_X).abs() <= 84.0 =>
             {
-                near_hint = Some("向下步入拱门 → 前往赫顿玛尔市区".to_string());
+                near_hint = Some("向下步入拱门 → 前往赫顿玛尔中心街道".to_string());
             }
             TownZone::Plaza
                 if view.player_z >= 72.0 && (view.player_x - PLAZA_NORTH_ARCH_X).abs() <= 78.0 =>
             {
-                near_hint = Some("向上步入拱门 → 返回赫顿玛尔小巷".to_string());
+                near_hint = Some("向上步入拱门 → 前往赫顿玛尔小巷".to_string());
             }
-            TownZone::Plaza if view.player_x <= TOWN_MIN_X + 60.0 => {
-                near_hint = Some("向左前行 → 前往格兰之森西桥".to_string());
+            TownZone::Plaza
+                if view.player_z >= 72.0 && (view.player_x - PLAZA_SERIA_ARCH_X).abs() <= 72.0 =>
+            {
+                near_hint = Some("向上步入传送门 → 进入赛丽亚的房间".to_string());
+            }
+            TownZone::Plaza
+                if view.player_z <= 26.0 && (view.player_x - PLAZA_SOUTH_ARCH_X).abs() <= 84.0 =>
+            {
+                near_hint = Some("向下步入拱门 → 前往赫顿玛尔广场".to_string());
+            }
+            TownZone::Plaza if (view.player_x - TOWN_GATE_X).abs() < 120.0 => {
+                near_hint = Some("向左前行或按 [Space/Enter] 进入格兰之森副本选择".to_string());
             }
             TownZone::Plaza if view.player_x >= PLAZA_WIDTH - 140.0 => {
                 near_hint = Some("向右前行 → 前往西海岸".to_string());
             }
-            TownZone::WestBridge if view.player_x >= WEST_BRIDGE_WIDTH - 140.0 => {
-                near_hint = Some("向右前行 → 返回赫顿玛尔市区".to_string());
-            }
-            TownZone::WestBridge if (view.player_x - TOWN_GATE_X).abs() < 120.0 => {
-                near_hint = Some("向左前行或按 [Space/Enter] 进入格兰之森副本选择".to_string());
+            TownZone::SouthPlaza
+                if view.player_z >= 72.0
+                    && (view.player_x - SOUTH_PLAZA_NORTH_ARCH_X).abs() <= 78.0 =>
+            {
+                near_hint = Some("向上步入拱门 → 返回赫顿玛尔中心街道".to_string());
             }
             TownZone::WestCoast if view.player_x <= TOWN_MIN_X + 60.0 => {
-                near_hint = Some("向左前行 → 返回赫顿玛尔市区".to_string());
+                near_hint = Some("向左前行 → 返回赫顿玛尔中心街道".to_string());
+            }
+            TownZone::WestCoast
+                if view.player_z >= 72.0
+                    && (view.player_x - WEST_COAST_SERIA_ARCH_X).abs() <= 72.0 =>
+            {
+                near_hint = Some("向上步入传送门 → 进入赛丽亚的房间".to_string());
             }
             TownZone::WestCoast
                 if view.player_z >= 72.0
@@ -6339,7 +6371,27 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 }
             }
         }
-        TownZone::Plaza | TownZone::WestCoast => {}
+        TownZone::Plaza => {
+            if let Some(hm) = sprites.get("hendonmyre") {
+                // Foreground south portal archway (`▼ 赫顿玛尔广场`)
+                let pax = (PLAZA_SOUTH_ARCH_X as f32)
+                    - (HM_PORTAL_ARCH[2] as f32 * ART_SCALE * 0.5)
+                    - cam;
+                if pax > -180.0 && pax < vw + 180.0 {
+                    draw_hm_piece(c, hm, HM_PORTAL_ARCH, pax, 408.0, ART_SCALE, 1.0);
+                    draw_hm_piece(
+                        c,
+                        hm,
+                        HM_ARCH_RUNES,
+                        pax + 22.0,
+                        422.0,
+                        ART_SCALE,
+                        rune_pulse,
+                    );
+                }
+            }
+        }
+        TownZone::SouthPlaza | TownZone::WestCoast => {}
         TownZone::WestCoastNorth => {
             if let Some(hm) = sprites.get("hendonmyre") {
                 // Foreground south return portal archway (`▼ 西海岸主街`)
@@ -6357,19 +6409,6 @@ pub fn draw_town_view_with_weapon_and_dwell(
                         ART_SCALE,
                         rune_pulse,
                     );
-                }
-            }
-        }
-        TownZone::WestBridge => {
-            if let Some(hm) = sprites.get("hendonmyre") {
-                // Foreground white stone balustrade spanning the entire WestBridge seamlessly
-                let mut rx = 0.0f32;
-                while rx < WEST_BRIDGE_WIDTH as f32 {
-                    let sx = rx - cam;
-                    if sx + TILE_W >= 0.0 && sx <= vw {
-                        draw_hm_piece(c, hm, HM_SKYWALL, sx, FRONT_Y, ART_SCALE, 1.0);
-                    }
-                    rx += TILE_W;
                 }
             }
         }
@@ -6606,43 +6645,46 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     let ratio =
         ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
     match zone {
-        // 格兰之森西桥: west corridor between 格兰之森 and 赫顿玛尔 (road box x=155..209, y=291..323)
-        TownZone::WestBridge => (164.0 + ratio * 36.0, 307.0),
-        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔小巷 (x=290..324, y=218..238)
-        TownZone::SeriaRoom => (299.0 + ratio * 16.0, 228.0),
-        // 赫顿玛尔小巷: upper Hendon Myre alley (road box x=212..363, y=231..263; 6 NPCs)
+        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔中心街道 (matching `00003-过去的城镇1.mp4`)
+        TownZone::SeriaRoom => (322.0 + ratio * 16.0, 276.0),
+        // 赫顿玛尔小巷 (上层): upper Hendon Myre alley (road box x=212..363, y=231..263; 4 NPCs: oran, kanna, sinda, gsd)
         TownZone::Alley => {
-            const ALLEY_KNOTS: [(f64, f32); 8] = [
-                (80.0, 220.5),
-                (138.0, 225.5),  // shylock
-                (365.0, 246.5),  // oran
-                (905.0, 295.0),  // birken
-                (1075.0, 312.5), // sinda
-                (1385.0, 336.5), // gsd
-                (1518.0, 353.5), // shusia
-                (1540.0, 354.5),
+            const ALLEY_KNOTS: [(f64, f32); 6] = [
+                (80.0, 220.0),
+                (340.0, 236.0),  // oran
+                (680.0, 272.0),  // kanna
+                (1040.0, 308.0), // sinda
+                (1360.0, 344.0), // gsd
+                (1540.0, 354.0),
             ];
             (piecewise_linear_x(player_x, &ALLEY_KNOTS), 248.0)
         }
-        // 赫顿玛尔市区: main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 8 NPCs)
+        // 赫顿玛尔中心街道 (中层): main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 4 NPCs: firepot, fengzhen, norton, kiri)
         TownZone::Plaza => {
-            const PLAZA_KNOTS: [(f64, f32); 10] = [
-                (80.0, 218.0),
-                (344.0, 248.0),  // firepot
-                (695.0, 280.0),  // robato
-                (890.0, 311.0),  // norton
-                (1055.0, 330.0), // kiri
-                (1227.0, 350.0), // kanna
-                (1445.0, 375.0), // grandis
-                (1627.0, 395.0), // fengzhen
-                (1758.0, 412.5), // albert
-                (1792.0, 415.0),
+            const PLAZA_KNOTS: [(f64, f32); 6] = [
+                (80.0, 212.0),
+                (340.0, 236.0),  // firepot
+                (680.0, 272.0),  // fengzhen
+                (960.0, 306.0),  // norton
+                (1480.0, 378.0), // kiri
+                (1792.0, 416.0),
             ];
             (piecewise_linear_x(player_x, &PLAZA_KNOTS), 299.0)
         }
-        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=430..619, y=255..293; 5 NPCs)
+        // 赫顿玛尔广场 (下层): lower 赫顿玛尔 plaza (road box x=180..418, y=345..375; 3 NPCs: grandis, birken, albert)
+        TownZone::SouthPlaza => {
+            const SOUTH_PLAZA_KNOTS: [(f64, f32); 5] = [
+                (80.0, 200.0),
+                (420.0, 242.0),  // grandis
+                (880.0, 296.0),  // birken
+                (1320.0, 348.0), // albert
+                (1540.0, 366.0),
+            ];
+            (piecewise_linear_x(player_x, &SOUTH_PLAZA_KNOTS), 358.0)
+        }
+        // 西海岸: West Coast main harbor street east of 赫顿玛尔 (road box x=430..619, y=255..293; 5 NPCs: lorian, kagon, roger, daphne, woodpot)
         TownZone::WestCoast => (439.0 + ratio * 171.0, 268.0),
-        // 魔导师公会 / 海岸三番街北分支 (road box x=465..613, y=180..215; 3 NPCs)
+        // 魔导师公会 / 西海岸西段北分支 (road box x=465..613, y=180..215; 3 NPCs: sharan, iris, waterpot)
         TownZone::WestCoastNorth => (474.0 + ratio * 130.0, 198.0),
     }
 }
@@ -6714,7 +6756,22 @@ const OUTER_REGION_TOWN_MAP_NPCS: &[OuterRegionNpcPin] = &[
         x: 218.0,
         y: 182.0,
     }, // 敏泰 (Mintai)
-    // 赫顿玛尔北郊 / 亡者峡谷通道
+    // 赫顿玛尔北郊 / 月光酒馆 / 王宫 / 亡者峡谷通道
+    OuterRegionNpcPin {
+        slot: 8,
+        x: 266.0,
+        y: 210.0,
+    }, // 夏洛克 (Shylock, 斯顿雪域路口)
+    OuterRegionNpcPin {
+        slot: 10,
+        x: 396.0,
+        y: 238.0,
+    }, // 索西雅 (Shusia, 月光酒馆)
+    OuterRegionNpcPin {
+        slot: 22,
+        x: 296.0,
+        y: 334.0,
+    }, // 洛巴特 (Robato, 赫顿玛尔王宫)
     OuterRegionNpcPin {
         slot: 48,
         x: 438.0,
@@ -6881,7 +6938,7 @@ pub fn draw_town_map_overlay(
                 TownZone::SeriaRoom,
                 TownZone::Alley,
                 TownZone::Plaza,
-                TownZone::WestBridge,
+                TownZone::SouthPlaza,
                 TownZone::WestCoast,
                 TownZone::WestCoastNorth,
             ];
@@ -6985,19 +7042,13 @@ mod town_map_tests {
             TownZone::SeriaRoom,
             TownZone::Alley,
             TownZone::Plaza,
-            TownZone::WestBridge,
+            TownZone::SouthPlaza,
             TownZone::WestCoast,
             TownZone::WestCoastNorth,
         ];
-        let mut robato_seen = false;
         for zone in OPEN_ZONES {
             for npc in core_rs::town::town_npcs_for_zone(zone) {
                 if let Some(slot) = town_map_npc_icon_slot(npc.id) {
-                    if npc.id == "robato" {
-                        robato_seen = true;
-                        assert_eq!(zone, TownZone::Plaza);
-                        assert_eq!(slot, 22);
-                    }
                     if slot != 0 {
                         assert!(
                             seen_unique_slots.insert(slot),
@@ -7010,8 +7061,16 @@ mod town_map_tests {
             }
         }
         assert!(
-            robato_seen,
-            "Robato (洛巴赫) must be projected on the Town Map"
+            seen_unique_slots.contains(&22),
+            "Robato (洛巴特) must be pinned on the Town Map (Palace)"
+        );
+        assert!(
+            seen_unique_slots.contains(&10),
+            "Shusia (索西雅) must be pinned on the Town Map (Moonlight Tavern)"
+        );
+        assert!(
+            seen_unique_slots.contains(&8),
+            "Shylock (夏洛克) must be pinned on the Town Map (Storm Pass approach)"
         );
 
         // Verify Plaza NPC portraits do not overlap (minimum 16px horizontal separation for 15px portraits)
