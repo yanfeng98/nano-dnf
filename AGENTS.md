@@ -20,6 +20,11 @@
 - **发布后核对 Release 正文 = tag 注释**：`release.yml` 用 `git tag -l --format="%(contents)" <tag>` 取正文；CI 的 checkout 可能把 tag 解析成轻量 tag，取到的是最后一条提交信息，于是 Release 正文只剩一行 commit 标题（tag 注释本身没坏）。发版后必须用 GitHub API（`/releases/tags/<tag>` 的 `body`）或 `gh release view <tag> --json body` 核对：正文以 `v0.0.x — ...` 开头、含七段，且与 `git tag -l --format='%(contents)' <tag>` 逐字一致。
 - **Release 正文修正（不动提交/工作区）**：若正文不一致，先 `git tag -l --format='%(contents)' <tag> > /tmp/notes.md` 取回注释，再 `gh release edit <tag> --notes-file /tmp/notes.md`。本机没有 `gh` 登录时，可临时推一个只含一次性 workflow 的分支，在 CI 里用 `GITHUB_TOKEN` 执行同一条 `gh release edit`；workflow 里先 `git fetch --force origin refs/tags/<tag>:refs/tags/<tag>` 再取 `%(contents)`，绕开 checkout 的轻量 tag 问题。跑完删除临时分支；临时提交可用临时 `GIT_INDEX_FILE` + `git commit-tree` 生成，不碰主工作区。
 
+## 最终交付物入库
+
+- 交付项目的最终模型、图像、预览或其他文件时，将可用成品、可继续编辑的源文件和所需依赖放进仓库的对应目录。将临时输出目录用于预览和中间文件。
+- 收工前确认最终文件已纳入 Git 提交，回复时给出仓库路径和提交号。
+
 ## 文档和参考素材清理
 
 - **默认删除**：清理 `docs/` 时，直接删除已被替代且无独立信息的草稿、旧待办、重复截图和可重生成的中间产物。需要追溯的旧版本可从 Git 历史找回。
