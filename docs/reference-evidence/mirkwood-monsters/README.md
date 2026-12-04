@@ -11,7 +11,7 @@
 | 燃烧之投掷哥布林 | [与投掷哥布林共用](caster/overview.png) | 火焰光环独立，身体和装备共用 |
 | 胆小哥布林 | [枯叶逃兵](coward/overview.png) | 草绿皮肤、浅色短叉须、紧张神态和瘦长四肢 |
 | 青哥布林 | [青岩巫徒](goblin-blue/overview.png) | 青蓝肤色、贴头的紫巾和薄护腕，缩减披肩体积 |
-| 赤哥布林 | [赤陶巫徒](goblin-red/overview.png) | 赤红皮肤、缩小头脸、强化瘦长的裸露四肢 |
+| 赤哥布林 | [赤陶巫徒](goblin-red/overview.png) · [低模与 Blender 工程](goblin-red/model/README.md) | 赤红皮肤、缩小头脸、强化瘦长的裸露四肢 |
 | 诅咒之赤哥布林 | [与赤哥布林共用](goblin-red/overview.png) | 暗色光环独立，去掉旧版额外兽角 |
 | 牛头怪 | [树根蛮卫](brute/overview.png) | 黄褐色、宽短口鼻和微张下颌，一臂低垂、一臂屈肘，前后错步 |
 | 领主 · 牛头巨兽 | [铁角林王](boss/overview.png) | 同用低头短吻、错步和高低错开的双臂，增厚肩背，保留红褐肤色、短白额鬃和原创项圈 |
