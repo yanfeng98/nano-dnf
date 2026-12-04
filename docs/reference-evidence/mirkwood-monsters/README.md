@@ -9,7 +9,7 @@
 | 哥布林 | [苔甲斥候](grunt/overview.png) · [低模与 Blender 工程](grunt/model/README.md) | 青绿肤色、缩小头部、窄耳后掠、拉长手臂和小腿 |
 | 投掷哥布林 | [岩袋投手](caster/overview.png) | 青绿皮肤、前倾窄肩、木框石筐和外露石块 |
 | 燃烧之投掷哥布林 | [与投掷哥布林共用](caster/overview.png) | 火焰光环独立，身体和装备共用 |
-| 胆小哥布林 | [枯叶逃兵](coward/overview.png) | 草绿皮肤、浅色短叉须、紧张神态和瘦长四肢 |
+| 胆小哥布林 | [枯叶逃兵](coward/overview.png) · [低模与 Blender 工程](coward/model/README.md) | 草绿皮肤、浅色短叉须、紧张神态和瘦长四肢 |
 | 青哥布林 | [青岩巫徒](goblin-blue/overview.png) · [低模与 Blender 工程](goblin-blue/model/README.md) | 青蓝肤色、贴头的紫巾和薄护腕，缩减披肩体积 |
 | 赤哥布林 | [赤陶巫徒](goblin-red/overview.png) · [低模与 Blender 工程](goblin-red/model/README.md) | 赤红皮肤、缩小头脸、强化瘦长的裸露四肢 |
 | 诅咒之赤哥布林 | [与赤哥布林共用](goblin-red/overview.png) | 暗色光环独立，去掉旧版额外兽角 |
