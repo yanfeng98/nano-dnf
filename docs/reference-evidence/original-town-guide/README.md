@@ -1,6 +1,6 @@
 # 原创城镇向导 · 八视角建模参考
 
-[总览图](overview.png)
+[总览图](overview.png) · [低模 GLB、Blender 和离线预览](model/README.md)
 
 | 顺序 | 单张图 |
 | --- | --- |
