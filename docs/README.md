@@ -5,7 +5,11 @@
 - [项目说明、操作与构建](../README.md)
 - [开发约定与验证流程](../AGENTS.md) · [完整协作约定](../CLAUDE.md) · [协作工具配置](agents/)
 - [项目术语](../GLOSSARY.md) · [Rust 模块映射](../rust/MAP.md) · [架构决策](../rust/DECISIONS.md)
-- [经典男鬼剑士 3D 交接](../CODEX_HANDOFF.md) · [四职业融合角色八视图](reference-evidence/four-path-swordsman/overview.png) · [单张建模参考和使用说明](reference-evidence/four-path-swordsman/README.txt) · [动画模型和离线预览](reference-evidence/four-path-swordsman/model/README.md)
+- [经典男鬼剑士 3D 交接](../CODEX_HANDOFF.md)
+
+## 3D 素材
+
+- [玩家、城镇 NPC 与副本素材](3d-assets/README.md)收录八视图、建模对照、GLB、Blender 源文件和离线预览。
 
 ## 查阅依据
 

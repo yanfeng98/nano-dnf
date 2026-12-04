@@ -1,13 +1,17 @@
-四职业融合角色 · 八视角建模参考
+# 四职业融合鬼剑士 · 八视角建模参考
 
-01 顶图
-02 左前 45°
-03 正图
-04 右前 45°
-05 左侧图
-06 右侧图
-07 背图
-08 底图
+[八视图总览](overview.png) · [动画 GLB、Blender 和离线预览](model/README.md) · [服装和头部定稿](reference/approved-costume-and-head.png) · [早期特效参考](reference/effects-from-earlier-design.png)
+
+| 顺序 | 单张图 |
+| --- | --- |
+| 01 | [顶图](views/01-top.png) |
+| 02 | [左前 45°](views/02-left-45.png) |
+| 03 | [正图](views/03-front.png) |
+| 04 | [右前 45°](views/04-right-45.png) |
+| 05 | [左侧图](views/05-left.png) |
+| 06 | [右侧图](views/06-right.png) |
+| 07 | [背图](views/07-back.png) |
+| 08 | [底图](views/08-bottom.png) |
 
 左右按角色自身。左臂是红色鬼手，右臂持剑并带布缠。顶图与底图的画面上方均为角色面朝方向。
 六张水平视角按头顶至靴底统一高度，并取身体中心对齐。顶图与底图采用单独的方形画布。

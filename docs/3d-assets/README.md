@@ -1,0 +1,13 @@
+# 3D 素材目录
+
+| 使用位置 | 素材入口 |
+| --- | --- |
+| 玩家角色 | [四职业融合鬼剑士](player/four-path-swordsman/README.md) · 八视图、动画 GLB、Blender 源文件与预览 |
+| 城镇 NPC | [原创城镇向导](town/original-town-guide/README.md) · 八视图、低模 GLB、Blender 源文件与预览 |
+| 副本 | [幽暗密林](dungeons/mirkwood/README.md) · 怪物清单、八视图、客户端原帧与已交付模型 |
+
+## 新增素材
+
+- 玩家角色放在 `player/<角色 ID>/`，城镇 NPC 放在 `town/<角色 ID>/`。副本按游戏中的关卡 ID 放在 `dungeons/<关卡 ID>/`，按需建立 `monsters/`、`scenes/` 或 `effects/`。
+- 同一对象的八视图放在 `views/`，GLB、Blender 源文件和离线预览放在 `model/`，并从对象或副本的 README 链接可用文件。副本内用于建模对照的客户端原帧随对应素材保存。
+- 跨副本或变体复用时，从各自入口链接到已有素材。进入游戏运行时的资源放在 `assets/`，按[运行时资源白名单规则](../../AGENTS.md#独立-worktree-开发自动合并与本地构建收工习惯)同步。
