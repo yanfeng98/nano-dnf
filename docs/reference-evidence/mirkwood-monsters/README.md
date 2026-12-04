@@ -1,8 +1,8 @@
 # 幽暗密林 · 怪物八视图修订稿
 
-[客户端待机图与修订稿对照](overview.png) · [两种强化光环原始帧](champion-effects.png) · [客户端动作原帧](client-frames/README.md)
+[客户端待机图与修订稿对照](overview.png) · [两种强化光环原始帧](champion-effects.png)
 
-关卡名册有 10 个战斗条目，对应 8 种基础外形。每种基础外形有 8 张单图和一张总览。燃烧投手和诅咒赤哥布林沿用基础版的建模图，火焰与暗色光环在游戏中分层绘制。
+本批 3D 建模涵盖 7 种基础外形及 2 种共用外形的强化变体。每种基础外形配有 8 张概念图和 4 张客户端动作原帧。燃烧投手和诅咒赤哥布林沿用基础版的建模图，火焰与暗色光环在游戏中分层绘制。
 
 | 项目内战斗条目 | 八视图 | 对照后调整 |
 | --- | --- | --- |
@@ -13,7 +13,6 @@
 | 青哥布林 | [青岩巫徒](goblin-blue/overview.png) | 青蓝皮肤、紫布头饰和浅灰护腕，收去旧版大角 |
 | 赤哥布林 | [赤陶巫徒](goblin-red/overview.png) | 赤红皮肤、细长裸露的四肢和少量腰饰 |
 | 诅咒之赤哥布林 | [与赤哥布林共用](goblin-red/overview.png) | 暗色光环独立，去掉旧版额外兽角 |
-| 十夫长 | [霜鬃队长](elite/overview.png) | 浅色后掠鬃发、灰紫轻装和腰间青色弧形装备 |
 | 牛头怪 | [树根蛮卫](brute/overview.png) | 黄褐色、驼背、低头、粗长前臂、分趾兽蹄 |
 | 领主 · 牛头巨兽 | [铁角林王](boss/overview.png) | 红褐色躯干、白鬃、短角和低重心 |
 
@@ -22,6 +21,22 @@
 ## 对照依据
 
 取游戏渲染实际使用的待机素材。哥布林和投掷哥布林分别取自 goblin-reference.png 和 caster-reference.png，其余取 monsters.png 对应行。两种强化怪的个体外观复用由 draw_enemy 的素材分派确认，光环来自 draw_champion_aura。
+
+## 3D 建模使用的动作原帧
+
+用待机和移动原帧核对整体轮廓、头身比与关节方向，用攻击和倒地原帧核对装备位置与肌肉块面。建立三维比例时优先核对原帧中的可见细节。
+
+| 基础外形 | 客户端原帧 |
+| --- | --- |
+| 哥布林 | [待机](client-frames/grunt/idle-00.png) · [移动](client-frames/grunt/walk-12.png) · [攻击](client-frames/grunt/attack-03.png) · [倒地](client-frames/grunt/down-09.png) |
+| 投掷哥布林 | [待机](client-frames/caster/idle-00.png) · [移动](client-frames/caster/walk-03.png) · [攻击](client-frames/caster/attack-09.png) · [倒地](client-frames/caster/down-16.png) |
+| 胆小哥布林 | [待机](client-frames/coward/idle-00.png) · [移动](client-frames/coward/walk-12.png) · [攻击](client-frames/coward/attack-03.png) · [倒地](client-frames/coward/down-09.png) |
+| 青哥布林 | [待机](client-frames/goblin-blue/idle-00.png) · [移动](client-frames/goblin-blue/walk-12.png) · [攻击](client-frames/goblin-blue/attack-03.png) · [倒地](client-frames/goblin-blue/down-09.png) |
+| 赤哥布林 | [待机](client-frames/goblin-red/idle-00.png) · [移动](client-frames/goblin-red/walk-12.png) · [攻击](client-frames/goblin-red/attack-03.png) · [倒地](client-frames/goblin-red/down-09.png) |
+| 牛头怪 | [待机](client-frames/brute/idle-00.png) · [移动](client-frames/brute/walk-23.png) · [攻击](client-frames/brute/attack-04.png) · [倒地](client-frames/brute/down-12.png) |
+| 牛头巨兽 | [待机](client-frames/boss/idle-00.png) · [移动](client-frames/boss/walk-23.png) · [攻击](client-frames/boss/attack-04.png) · [倒地](client-frames/boss/down-12.png) |
+
+投掷哥布林和赤哥布林的动作原帧也用于对应的强化变体。光环按前后层单独参考。
 
 ## 生成设定
 
