@@ -4,6 +4,11 @@ use core_rs::types::{Enemy, Player, State};
 use core_rs::TABLES;
 use std::f64::consts::FRAC_PI_2;
 
+// Keep these in step with the distance-driven poses in bake-forest-duel.py.
+// At 105 units/s one ordinary walk cycle lasts 0.8 seconds, as in the 2D view.
+const WALK_CYCLE: f64 = 84.0;
+const RUN_CYCLE: f64 = 118.0;
+
 /// Ground travel advances the two gait cycles. Hit-stop and pause leave them still.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MotionCycles {
@@ -29,7 +34,11 @@ impl MotionCycles {
         let current = Self::positions(state);
         let player = &state.player;
         if player.on_ground && !player.dead && player.hurt_timer <= 0.0 {
-            let cycle_length = if player.dashing { 88.0 } else { 64.0 };
+            let cycle_length = if player.dashing {
+                RUN_CYCLE
+            } else {
+                WALK_CYCLE
+            };
             self.player = (self.player + distance(previous[0], current[0]) / cycle_length).fract();
         }
         if player.dead {
@@ -57,6 +66,36 @@ pub(super) enum PlayerClip {
     AirSlash,
     Hurt,
     Fall,
+}
+
+impl PlayerClip {
+    fn combo(index: usize) -> Self {
+        match index {
+            1 => Self::Reverse,
+            2 => Self::Heavy,
+            _ => Self::Slash,
+        }
+    }
+
+    fn contact(self) -> f32 {
+        match self {
+            Self::Slash => 0.41,
+            Self::Reverse => 0.32,
+            Self::Heavy => 0.36,
+            _ => 0.32,
+        }
+    }
+
+    pub(super) fn sample(self, phase: f32) -> f32 {
+        match self {
+            Self::Slash | Self::Reverse | Self::Heavy => {
+                // The last part of the baked clip returns the fighter to neutral.
+                let active = phase.min(1.0) * 0.8;
+                active + (phase - 1.0).max(0.0) * 0.2
+            }
+            _ => phase,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +162,11 @@ pub(super) fn player_pose(
             let elapsed = phase(player.skill_timer, skill.duration);
             let progress = match clip {
                 PlayerClip::Jump => elapsed,
-                _ => contact_phase(elapsed, (skill.active_from / skill.duration) as f32, 0.32),
+                _ => contact_phase(
+                    elapsed,
+                    (skill.active_from / skill.duration) as f32,
+                    clip.contact(),
+                ),
             };
             (clip, progress, facing)
         } else {
@@ -133,17 +176,13 @@ pub(super) fn player_pose(
         let clip = if !player.on_ground {
             PlayerClip::AirSlash
         } else {
-            match player.combo_index {
-                1 => PlayerClip::Reverse,
-                2 => PlayerClip::Heavy,
-                _ => PlayerClip::Slash,
-            }
+            PlayerClip::combo(player.combo_index)
         };
         let elapsed = phase(player.attack_timer, player.attack_duration);
         let contact = core_rs::constants::PLAYER_ATTACK_ACTIVE_FROM as f32;
         (
             clip,
-            contact_phase(elapsed, contact, 0.32),
+            contact_phase(elapsed, contact, clip.contact()),
             player.swing_direction.heading_3d().unwrap_or(facing),
         )
     } else if !player.on_ground {
@@ -156,6 +195,16 @@ pub(super) fn player_pose(
             PlayerClip::Walk
         };
         (clip, motion.player as f32, player.heading)
+    } else if player.attack_cooldown > 0.0 && player.combo_timer > 0.0 {
+        let recovery = phase(
+            player.attack_cooldown,
+            player.attack_cycle - player.attack_duration,
+        );
+        (
+            PlayerClip::combo(player.combo_index),
+            1.0 + recovery,
+            player.swing_direction.heading_3d().unwrap_or(facing),
+        )
     } else {
         (PlayerClip::Idle, idle, player.heading)
     };
@@ -202,7 +251,7 @@ mod tests {
             player.combo_index = index;
             let (clip, progress, _) = player_pose(player, 0.0, motion);
             assert_eq!(clip, expected);
-            assert!((progress - 0.32).abs() < 0.001);
+            assert!((progress - expected.contact()).abs() < 0.001);
         }
         player.on_ground = false;
         assert_eq!(player_pose(player, 0.0, motion).0, PlayerClip::AirSlash);
@@ -214,6 +263,32 @@ mod tests {
         let (clip, progress, _) = player_pose(player, 0.0, motion);
         assert_eq!(clip, PlayerClip::Up);
         assert!((progress - 0.32).abs() < 0.001);
+    }
+
+    #[test]
+    fn walk_cycle_advances_with_distance_and_keeps_its_phase_when_stationary() {
+        let mut state = core_rs::training::create_training_state();
+        let mut cycles = MotionCycles::default();
+        let start = MotionCycles::positions(&state);
+        state.player.x += 21.0;
+        cycles.advance(start, &state, 0.2);
+        assert!((cycles.player - 0.25).abs() < f64::EPSILON);
+        cycles.advance(MotionCycles::positions(&state), &state, 0.2);
+        assert!((cycles.player - 0.25).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn unchained_attack_uses_recovery_frames_after_the_hit_has_finished() {
+        let mut state = core_rs::training::create_training_state();
+        let player = &mut state.player;
+        player.combo_index = 2;
+        player.combo_timer = 0.15;
+        player.attack_duration = 0.22;
+        player.attack_cycle = 0.38;
+        player.attack_cooldown = 0.08;
+        let (clip, phase, _) = player_pose(player, 0.0, MotionCycles::default());
+        assert_eq!(clip, PlayerClip::Heavy);
+        assert!((clip.sample(phase) - 0.90).abs() < 0.001);
     }
 
     #[test]

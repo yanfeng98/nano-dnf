@@ -193,16 +193,16 @@ impl ActorMesh {
                 | PlayerClip::Heavy
                 | PlayerClip::Up
                 | PlayerClip::AirSlash
-        ) || !(0.23..0.66).contains(&phase)
+        ) || !(0.24..0.73).contains(&phase)
         {
             return;
         }
-        let leading = phase.min(0.54);
-        let trailing = (phase - 0.17).max(0.19);
-        let fade = ((0.66 - phase) / 0.12).clamp(0.0, 1.0);
+        let leading = phase.min(0.62);
+        let trailing = (phase - 0.19).max(0.20);
+        let fade = ((0.73 - phase) / 0.11).clamp(0.0, 1.0);
         let mut ribbon = Mesh::default();
         let segment = |t: f32| {
-            let [grip, tip] = self.blade_at(clip, trailing + (leading - trailing) * t);
+            let [grip, tip] = self.blade_at(clip, clip.sample(trailing + (leading - trailing) * t));
             [grip + (tip - grip) * (0.67 - 0.30 * t), tip]
         };
         let mut previous = segment(0.0);
@@ -237,6 +237,25 @@ mod tests {
         };
         assert!(relative_height(0.19) < -0.35);
         assert!(relative_height(0.54) > 0.35);
+    }
+
+    #[test]
+    fn third_combo_cut_finishes_high_and_the_first_two_chain_without_a_weapon_jump() {
+        use super::PlayerClip;
+        let swordsman = actors().0;
+        let [grip, tip] = swordsman.blade_at(PlayerClip::Heavy, PlayerClip::Heavy.sample(0.80));
+        assert!((tip - grip).y > 0.35);
+        for (end, start) in [
+            (PlayerClip::Slash, PlayerClip::Reverse),
+            (PlayerClip::Reverse, PlayerClip::Heavy),
+        ] {
+            let from = swordsman.blade_at(end, end.sample(1.0));
+            let to = swordsman.blade_at(start, 0.0);
+            for (previous, next) in from.into_iter().zip(to) {
+                let diff = previous - next;
+                assert!(diff.x.abs() + diff.y.abs() + diff.z.abs() < 0.015);
+            }
+        }
     }
 
     #[test]

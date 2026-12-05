@@ -60,7 +60,13 @@ pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, mot
         Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
     );
     let pose = Pose::at(world(player.x, player.y, player.z), heading);
-    swordsman.draw(raster, pose, clip as usize, phase, player.hurt_timer > 0.0);
+    swordsman.draw(
+        raster,
+        pose,
+        clip as usize,
+        clip.sample(phase),
+        player.hurt_timer > 0.0,
+    );
     swordsman.sword_trail(raster, pose, clip, phase);
 }
 

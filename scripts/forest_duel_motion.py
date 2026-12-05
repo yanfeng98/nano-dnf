@@ -72,32 +72,175 @@ def with_stance(deltas):
 
 def player_walk(phase, running):
     swing = cos(phase * tau)
-    stride = 37 if running else 26
     angles = with_stance({
-        "pelvis": (0, 2.5 * swing, 7 * swing),
-        "chest": ((11 if running else 5), 0, -10 * swing),
-        "head": (-6 if running else -2, 0, 5 * swing),
-        "upper_arm.R": (7 * swing, 0, 0),
-        "upper_arm.L": (-21 * swing, 0, -8 if running else -2),
-        "forearm.L": (-18 if running else -5, 0, 0),
+        "pelvis": (0, 1.4 * swing, 4 * swing),
+        "chest": (13 if running else 2.0, 0, -3.5 * swing),
+        "head": (-8 if running else -1.5, 0, 2 * swing),
+        "upper_arm.R": (17 + 5 * swing, 0, 0),
+        "forearm.R": (19, 0, 0),
+        "upper_arm.L": (-(17 if running else 9) * swing, 0, -2),
+        "forearm.L": (-12 if running else 1, 0, 0),
     })
-    for side, sign in (("L", 1), ("R", -1)):
-        turn = phase * tau + (0 if sign == 1 else pi)
-        knee = max(0.0, sin(turn)) * (37 if running else 32)
-        angles["thigh." + side] = (-stride * cos(turn) - 5, 0, sign * -4)
-        angles["shin." + side] = (7 + knee, 0, 0)
-        angles["foot." + side] = (-0.55 * knee + 10 * cos(turn), 0, 0)
-    shift = (0.018 * swing, 0.0, -0.015 + abs(sin(phase * tau)) * 0.028)
-    blade = (-23 + swing * 8, -13 if running else 2)
+    step = abs(sin(phase * tau))
+    shift = (0.009 * swing, 0.0, -0.028 + step * (0.024 if running else 0.013))
+    blade = (-23 + swing * 5, -46 if running else -55 + 3 * swing)
     return angles, shift, blade
 
 
-# Four contact silhouettes. Keys are fractions of the simulation action,
-# so animation follows the same contact window when attack speed changes.
+def steer_bone(rig, name, axis, target):
+    bpy.context.view_layer.update()
+    bone = rig.pose.bones[name]
+    orientation = bone.matrix.to_quaternion()
+    delta = (orientation @ axis).normalized().rotation_difference(target.normalized())
+    bone.rotation_quaternion = bone.rotation_quaternion @ orientation.inverted() @ delta @ orientation
+
+
+def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0):
+    thigh, shin, foot = (rig.pose.bones[f"{part}.{side}"] for part in ("thigh", "shin", "foot"))
+    hip_rest, knee_rest, ankle_rest = (bone.bone.head_local for bone in (thigh, shin, foot))
+    ankle = ankle_rest + Vector((width, -forward, lift))
+    bpy.context.view_layer.update()
+    hip = thigh.head.copy()
+    line = ankle - hip
+    direct = line.normalized()
+    femur = knee_rest - hip_rest
+    calf = ankle_rest - knee_rest
+    upper, lower = femur.length, calf.length
+    reach = min(line.length, upper + lower - 0.001)
+    ankle = hip + direct * reach
+    plane = Vector((0, -1, 0))
+    pole = (plane - direct * direct.dot(plane)).normalized()
+    along = (upper * upper + reach * reach - lower * lower) / (2.0 * reach)
+    bend = max(0.0, upper * upper - along * along) ** 0.5
+    knee = hip + direct * along + pole * bend
+    steer_bone(rig, thigh.name, thigh.bone.matrix_local.to_quaternion().inverted() @ femur, knee - hip)
+    bpy.context.view_layer.update()
+    steer_bone(rig, shin.name, shin.bone.matrix_local.to_quaternion().inverted() @ calf, ankle - shin.head)
+    bpy.context.view_layer.update()
+    rest = foot.bone.matrix_local.to_quaternion()
+    pitch = Euler((radians(foot_angle), 0, 0)).to_quaternion()
+    foot.rotation_quaternion = foot.rotation_quaternion @ foot.matrix.to_quaternion().inverted() @ pitch @ rest
+
+
+def walk_legs(rig, phase, stride, running):
+    # A planted foot moves back at the same rate that the root advances in game.
+    # The other leg passes through on an arc and ends at the next heel strike.
+    support = 0.49 if running else 0.59
+    for side, offset in (("L", 0.0), ("R", 0.5)):
+        t = (phase + offset) % 1.0
+        front = stride * support * 0.5
+        swing = max(0.0, (t - support) / (1.0 - support))
+        if t < support:
+            forward = front - stride * t
+            lift = 0.0
+        else:
+            forward = -front + 2.0 * front * ease(swing)
+            lift = (0.090 if running else 0.042) * sin(pi * swing)
+        angle = sin(2.0 * pi * swing) * (21 if running else 13)
+        plant_leg(rig, side, forward, lift, foot_angle=angle)
+
+
+# The combo poses share their boundaries so the sword and leading foot do
+# not snap back into neutral between swings. Positive pitch leans the trunk
+# forward and carries the arm back in the source rig's coordinates.
+COIL = {
+    "pelvis": (2, 0, -15), "chest": (-8, -10, 31), "head": (3, 0, -13),
+    "upper_arm.R": (49, -13, 20), "forearm.R": (-18, 0, -10),
+    "upper_arm.L": (-26, 0, -14), "forearm.L": (-19, 0, 0),
+    "thigh.L": (-10, 0, -5), "shin.L": (10, 0, 0), "thigh.R": (10, 0, 4),
+}
+CUT = {
+    "pelvis": (12, 0, 13), "chest": (26, -11, -27), "head": (-9, 0, 21),
+    "upper_arm.R": (-59, 0, -29), "forearm.R": (28, 0, 0),
+    "upper_arm.L": (20, -5, -15), "forearm.L": (6, 0, 0),
+    "thigh.L": (-30, 0, -6), "shin.L": (36, 0, 0),
+    "thigh.R": (24, 0, 5), "shin.R": (3, 0, 0),
+}
+LUNGE = {
+    **CUT, "chest": (19, -6, -20), "upper_arm.R": (28, 0, -24),
+    "forearm.R": (23, 0, 4), "head": (-8, 0, 15),
+}
+CROSS = {
+    "pelvis": (1, 0, -14), "chest": (0, -8, 29), "head": (0, 0, -15),
+    "upper_arm.R": (-16, -9, 33), "forearm.R": (-31, -2, 0),
+    "upper_arm.L": (-20, 2, -15), "forearm.L": (-12, 0, 0),
+    "thigh.L": (-15, 0, -8), "shin.L": (11, 0, 0),
+    "thigh.R": (12, 0, 8), "shin.R": (9, 0, 0),
+}
+LOW = {
+    **CROSS, "pelvis": (9, 0, -13), "chest": (19, -8, 27), "head": (-5, 0, -12),
+    "upper_arm.R": (48, 0, 26), "forearm.R": (12, 0, 0),
+    "thigh.L": (-24, 0, -8), "shin.L": (34, 0, 0),
+    "thigh.R": (11, 0, 6), "shin.R": (20, 0, 0),
+}
+LIFT = {
+    **CUT, "chest": (16, -4, -16), "head": (-5, 0, 11),
+    "upper_arm.R": (-28, -9, -18), "forearm.R": (32, 0, 0),
+}
+HIGH = {
+    **CUT, "chest": (-7, 3, -17), "head": (-4, 0, 17),
+    "upper_arm.R": (-106, 12, -11), "forearm.R": (-14, 0, 0),
+    "upper_arm.L": (28, -4, -9), "thigh.L": (-19, 0, -6), "shin.L": (22, 0, 0),
+}
+
+# (phase, pose, root shift, blade yaw/pitch). The same impact is used for the
+# game hit and the visible cut, regardless of the equipped attack speed.
+COMBOS = {
+    "slash": (
+        (0.00, {}, (0, 0, 0), READY_BLADE),
+        (0.15, COIL, (0, .011, -.010), (-143, -15)),
+        (0.29, COIL, (0, .011, -.010), (-143, -15)),
+        (0.41, CUT, (0, -.081, -.035), (12, -18)),
+        (0.60, LUNGE, (0, -.067, -.026), (133, -20)),
+        (1.00, LUNGE, (0, -.067, -.026), (133, -20)),
+    ),
+    "reverse": (
+        (0.00, LUNGE, (0, -.067, -.026), (133, -20)),
+        (0.15, LUNGE, (0, -.064, -.026), (110, -13)),
+        (0.32, CUT, (0, -.063, -.016), (6, -9)),
+        (0.50, CROSS, (0, -.015, -.014), (-124, 5)),
+        (1.00, CROSS, (0, -.015, -.014), (-124, 5)),
+    ),
+    "heavy": (
+        (0.00, CROSS, (0, -.015, -.014), (-124, 5)),
+        (0.22, LOW, (0, .022, -.046), (-143, -30)),
+        (0.36, LIFT, (0, -.066, -.034), (6, -32)),
+        (0.56, HIGH, (0, -.061, .015), (15, 73)),
+        (1.00, HIGH, (0, -.061, .015), (15, 73)),
+    ),
+}
+
+ACTIVE_COMBO_END = 0.80
+COMBO_FEET = {
+    "slash": (
+        (0.00, (0.045, -0.045, 0.000)), (0.20, (0.076, -0.108, 0.022)),
+        (0.41, (0.173, -0.108, 0.023)), (1.00, (0.171, -0.108, 0.023)),
+    ),
+    "reverse": (
+        (0.00, (0.171, -0.108, 0.023)), (0.32, (0.166, -0.108, 0.023)),
+        (0.56, (0.120, -0.124, 0.031)), (1.00, (0.120, -0.124, 0.031)),
+    ),
+    "heavy": (
+        (0.00, (0.120, -0.124, 0.031)), (0.24, (0.130, -0.142, 0.043)),
+        (0.36, (0.191, -0.142, 0.043)), (1.00, (0.182, -0.142, 0.043)),
+    ),
+}
+
+
+def combo_legs(rig, clip, phase):
+    keys = COMBO_FEET[clip]
+    if phase > ACTIVE_COMBO_END:
+        finish = keys[-1][1]
+        keys = ((0.0, finish), (1.0, (0.045, -0.045, 0.0)))
+        phase = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
+    else:
+        phase /= ACTIVE_COMBO_END
+    left, right, width = interpolate_keys(phase, keys)
+    plant_leg(rig, "L", left, 0.0, width)
+    plant_leg(rig, "R", right, 0.0, -width, 6.0 * (width / 0.043))
+
+
 STRIKES = {
-    "slash": ((-125, 37), (16, -16), (97, -25), READY_BLADE),
-    "reverse": ((87, 5), (14, -12), (-108, -32), READY_BLADE),
-    "heavy": ((-155, 76), (8, -21), (18, -55), READY_BLADE),
     "up": ((-37, -66), (13, 3), (23, 76), READY_BLADE),
     "air_slash": ((-106, 23), (8, -16), (94, -39), READY_BLADE),
 }
@@ -111,6 +254,30 @@ def interpolate_keys(phase, keys):
     return keys[-1][1]
 
 
+def player_combo(phase, clip):
+    # The last quarter is used only if the player stops chaining attacks.
+    active_end = ACTIVE_COMBO_END
+    keys = COMBOS[clip]
+    if phase > active_end:
+        _, angles, shift, blade = keys[-1]
+        keys = ((0.0, angles, shift, blade), (1.0, {}, (0, 0, 0), READY_BLADE))
+        phase = (phase - active_end) / (1.0 - active_end)
+    else:
+        phase /= active_end
+    for (start, a, shift_a, blade_a), (end, b, shift_b, blade_b) in zip(keys, keys[1:]):
+        if phase <= end:
+            blend = ramp(phase, start, end)
+            def mix(left, right):
+                return tuple(x + (y - x) * blend for x, y in zip(left, right))
+            angles = {
+                bone: mix(a.get(bone, (0, 0, 0)), b.get(bone, (0, 0, 0)))
+                for bone in set(a) | set(b)
+            }
+            return with_stance(angles), mix(shift_a, shift_b), mix(blade_a, blade_b)
+    _, angles, shift, blade = keys[-1]
+    return with_stance(angles), shift, blade
+
+
 def player_strike(phase, name):
     wind, contact, trail, finish = STRIKES[name]
     blade = interpolate_keys(phase, (
@@ -119,18 +286,16 @@ def player_strike(phase, name):
     ))
     charge = ramp(phase, 0.0, 0.19) * (1.0 - ramp(phase, 0.19, 0.34))
     strike = ramp(phase, 0.19, 0.35) * (1.0 - ramp(phase, 0.58, 1.0))
-    reverse = -1 if name == "reverse" else 1
     upward = name == "up"
-    heavy = name == "heavy"
     angles = with_stance({
-        "pelvis": (3 + 8 * strike, 0, reverse * (16 * charge - 19 * strike)),
-        "chest": ((16 if heavy else 7) * strike - 7 * charge,
-                  -8 * strike, reverse * (27 * charge - 38 * strike)),
-        "head": (-8 * charge - 3 * strike, 0, reverse * (13 * strike - 9 * charge)),
+        "pelvis": (3 + 8 * strike, 0, 16 * charge - 19 * strike),
+        "chest": (7 * strike - 7 * charge,
+                  -8 * strike, 27 * charge - 38 * strike),
+        "head": (-8 * charge - 3 * strike, 0, 13 * strike - 9 * charge),
         "upper_arm.R": ((20 if upward else 26) * charge - (91 if upward else 52) * strike,
-                        (11 if heavy else 6) * charge,
-                        reverse * (29 * charge - 31 * strike)),
-        "forearm.R": (-(25 if heavy else 20) * charge + 29 * strike, 8 * strike, -7 * strike),
+                        6 * charge,
+                        29 * charge - 31 * strike),
+        "forearm.R": (-20 * charge + 29 * strike, 8 * strike, -7 * strike),
         "upper_arm.L": (8 * charge + 16 * strike, 0, -16 * strike),
         "forearm.L": (-16 * charge, 0, 0),
         "thigh.L": (-22 * strike - 9 * charge, 0, -3 * strike),
@@ -146,6 +311,8 @@ def player_strike(phase, name):
 
 
 def player_pose(clip, phase):
+    if clip in COMBOS:
+        return player_combo(phase, clip)
     if clip in STRIKES:
         return player_strike(phase, clip)
     if clip in ("walk", "run"):

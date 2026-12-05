@@ -25,8 +25,8 @@ MODEL_SPECS = (
         9_000,
         2.1,
         (
-            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 21),
-            ("reverse", 21), ("heavy", 21), ("up", 21), ("jump", 13),
+            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 26),
+            ("reverse", 26), ("heavy", 26), ("up", 21), ("jump", 13),
             ("air_slash", 19), ("hurt", 13), ("fall", 15),
         ),
     ),
@@ -146,6 +146,12 @@ def bake(name, source, limit, height, clips):
             if player:
                 angles, shift, blade = motion.player_pose(clip, phase)
                 motion.set_pose(rig, angles, shift)
+                if clip in ("walk", "run"):
+                    # A full gait advances this many game units in motion.rs.
+                    cycle_distance = 118.0 if clip == "run" else 84.0
+                    motion.walk_legs(rig, phase, cycle_distance / (75.0 * scale), clip == "run")
+                elif clip in motion.COMBOS:
+                    motion.combo_legs(rig, clip, phase)
                 motion.aim_blade(rig, sword, *blade)
             else:
                 angles, shift = motion.goblin_pose(clip, phase)
