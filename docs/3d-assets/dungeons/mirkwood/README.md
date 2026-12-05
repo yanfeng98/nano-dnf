@@ -3,6 +3,8 @@
 - [怪物清单、八视图和模型](monsters/README.md)
 - [客户端原帧](monsters/client-frames/README.md) · [整体造型对照](monsters/overview.png) · [两只牛头怪对照](monsters/bovine-comparison.png)
 
+[哥布林投射物八视图](effects/projectiles/README.md)包含投掷石块、冰锥和火弹。
+
 ## 场景道具建模参考
 
 [湿地林地模块八视图](scenes/woodland-kit/README.md)包括四种地面、两种林墙、苔石与断桩和两种蕨草。 [倒木、石柱与断墙八视图](scenes/forest-ruins/README.md)提供战斗空地和领主房的边界模块。 [开门、碎片与林地细节八视图](scenes/forest-details/README.md)补齐道具状态、红蘑菇丛和远林山脊。 [林下小景八视图](scenes/woodland-understory/README.md)补充扁平苔石、灌木、小花和嫩芽。
