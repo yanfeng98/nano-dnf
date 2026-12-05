@@ -7,7 +7,7 @@
 
 [湿地林地模块八视图](scenes/woodland-kit/README.md)包括四种地面、两种林墙、苔石与断桩和两种蕨草。 [倒木、石柱与断墙八视图](scenes/forest-ruins/README.md)提供战斗空地和领主房的边界模块。 [开门、碎片与林地细节八视图](scenes/forest-details/README.md)补齐道具状态、红蘑菇丛和远林山脊。 [林下小景八视图](scenes/woodland-understory/README.md)补充扁平苔石、灌木、小花和嫩芽。
 
-[房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地和分岔房。
+[房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
 | --- | --- | --- | --- |

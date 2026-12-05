@@ -18,4 +18,12 @@
 | 南向分岔房 | [总览](south-branch-glade/overview.png) · [八张](south-branch-glade/views/) | 左右主路连通，前侧另开一条支路。 |
 | 西南转角房 | [总览](southwest-bend-glade/overview.png) · [八张](southwest-bend-glade/views/) | 从左侧进入，转向前侧出口，可旋转用于其他方向的弯路。 |
 
+## 贯通与尽头房
+
+| 房间 | 参考图 | 通行关系 |
+| --- | --- | --- |
+| 西向分岔房 | [总览](west-branch-glade/overview.png) · [八张](west-branch-glade/views/) | 南北主路连通，西侧另开支路。 |
+| 南北贯通房 | [总览](north-south-passage/overview.png) · [八张](north-south-passage/views/) | 前后各有一个出口，左右用林墙、苔石收边。 |
+| 单出口尽头房 | [总览](single-exit-nook/overview.png) · [八张](single-exit-nook/views/) | 室内小空地只连一个出入口，通过旋转适配不同门向。 |
+
 拼装时用顶图确定出入口、主要通路和战斗范围，用斜前视图校准林墙与低障碍的高度。生成视角之间的小道具摆位会有偏差，顶图作为房间摆位基准。单件建模时使用 [场景素材目录](../../README.md#场景道具建模参考) 中各模块自己的八视图。
