@@ -1,6 +1,8 @@
 //! Rendering and camera state for the original 3D training room.
 
+mod actor_mesh;
 mod figures;
+mod forest;
 mod inspection;
 pub use inspection::{draw_character_inspection, CharacterInspection, InspectionFocus};
 mod mesh;
@@ -12,6 +14,7 @@ pub(crate) use side_view::draw_side_view;
 
 use crate::{Canvas, Rgba, TextAlign};
 use core_rs::constants::{ARENA_GROUND_Y, VIEW_LEFT, VIEW_WIDTH};
+use core_rs::training::TrainingArena;
 use core_rs::TABLES;
 use std::cell::RefCell;
 use std::f64::consts::FRAC_PI_2;
@@ -52,31 +55,29 @@ impl TrainingCamera {
     }
 }
 
-const ENTRY_RECT: (f32, f32, f32, f32) = (642.0, 503.0, 171.0, 30.0);
+const TRAINING_ENTRIES: [(TrainingArena, f32, &str); 2] = [
+    (TrainingArena::Graylamp, 503.0, "灰灯训练房   F5"),
+    (TrainingArena::Forest, 467.0, "林地试战   F6"),
+];
 
-pub fn hit_test_training_entry(x: f32, y: f32) -> bool {
-    let (left, top, width, height) = ENTRY_RECT;
-    (left..left + width).contains(&x) && (top..top + height).contains(&y)
+pub fn training_entry_at(x: f32, y: f32) -> Option<TrainingArena> {
+    TRAINING_ENTRIES
+        .into_iter()
+        .find(|&(_, top, _)| (642.0..813.0).contains(&x) && (top..top + 30.0).contains(&y))
+        .map(|(arena, _, _)| arena)
 }
 
-pub fn draw_training_entry(canvas: &mut Canvas<'_>, hovered: bool) {
-    let (x, y, w, h) = ENTRY_RECT;
-    let edge = if hovered {
-        Rgba::new(184, 245, 223, 255)
-    } else {
-        Rgba::new(92, 162, 146, 255)
-    };
-    canvas.fill_round_rect(x, y, w, h, 4.0, Rgba::new(17, 35, 38, 247));
-    canvas.stroke_round_rect(x, y, w, h, 4.0, edge, 1.0);
-    canvas.fill_text(
-        "3D 训练房   F5",
-        x + w / 2.0,
-        y + 20.0,
-        14.0,
-        edge,
-        TextAlign::Center,
-        None,
-    );
+pub fn draw_training_entries(canvas: &mut Canvas<'_>, hovered: Option<TrainingArena>) {
+    for (arena, y, label) in TRAINING_ENTRIES {
+        let edge = if hovered == Some(arena) {
+            Rgba::new(184, 245, 223, 255)
+        } else {
+            Rgba::new(92, 162, 146, 255)
+        };
+        canvas.fill_round_rect(642.0, y, 171.0, 30.0, 4.0, Rgba::new(17, 35, 38, 247));
+        canvas.stroke_round_rect(642.0, y, 171.0, 30.0, 4.0, edge, 1.0);
+        canvas.fill_text(label, 727.5, y + 20.0, 14.0, edge, TextAlign::Center, None);
+    }
 }
 
 fn world(x: f64, y: f64, z: f64) -> Vec3 {
@@ -115,10 +116,15 @@ pub fn draw_training(
     state: &State,
     camera: TrainingCamera,
     locked_enemy: Option<&Enemy>,
+    arena: TrainingArena,
+    paused: bool,
 ) {
     let player = &state.player;
     let player_position = world(player.x, player.y, player.z);
-    let target = player_position + v(0.0, 1.10, 0.0);
+    let target = match arena {
+        TrainingArena::Graylamp => player_position + v(0.0, 1.10, 0.0),
+        TrainingArena::Forest => world(player.x, ARENA_GROUND_Y, player.z) + v(0.76, 0.98, 0.0),
+    };
     let view = View::orbit(
         target,
         camera.yaw as f32,
@@ -133,7 +139,6 @@ pub fn draw_training(
         Some(ScoutAttack::UpSlash(_)) => f64::from(player.facing) * FRAC_PI_2,
         None => player.heading,
     } as f32;
-    let scout = figures::scout(stride, airborne, attack);
     static GUARD: OnceLock<Mesh> = OnceLock::new();
     static GUARD_HIT: OnceLock<Mesh> = OnceLock::new();
     static PLAYER_SHADOW: OnceLock<Mesh> = OnceLock::new();
@@ -145,6 +150,10 @@ pub fn draw_training(
             0.0,
         );
         let mut raster = Rasterizer::new(canvas.pixmap, depth, view);
+        if arena == TrainingArena::Forest {
+            forest::draw(&mut raster, state, target, player_position, heading, attack);
+            return;
+        }
         let hall = room::hall();
         raster.render(&hall.floor, Pose::at(v(0.0, 0.0, 0.0), 0.0));
         // The bases remain visible when the foreground pillars are omitted,
@@ -176,9 +185,52 @@ pub fn draw_training(
             PLAYER_SHADOW.get_or_init(|| figures::shadow(0.45, 0.39)),
             Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
         );
+        let scout = figures::scout(stride, airborne, attack);
         raster.render(&scout, Pose::at(player_position, heading));
     });
-    draw_hud(canvas, state, locked_enemy);
+    match arena {
+        TrainingArena::Graylamp => {
+            draw_hud(canvas, state, locked_enemy);
+            draw_view_hint(canvas, "3D  ·  Tab 切换 2D");
+        }
+        TrainingArena::Forest => {
+            draw_status(canvas, state, None);
+            let status = if paused {
+                Some("暂停 · P 继续")
+            } else if state.defeat {
+                Some("战败 · F6 重试")
+            } else if state.room.as_ref().is_some_and(|room| room.cleared) {
+                Some("试战完成 · F6 重试")
+            } else {
+                None
+            };
+            if let Some(status) = status {
+                draw_view_hint(canvas, status);
+            }
+            draw_controls(
+                canvas,
+                "方向键 走位 · X 普攻 · C / 空格 跳跃 · Z 上挑 · P 暂停 · F6 重试 · Esc 返回",
+            );
+            let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
+            canvas.fill_round_rect(
+                middle - 113.0,
+                476.0,
+                226.0,
+                22.0,
+                4.0,
+                Rgba::new(14, 28, 35, 231),
+            );
+            canvas.fill_text(
+                "ASDFGH / QWERTY 技能 · V 觉醒",
+                middle,
+                492.0,
+                12.0,
+                Rgba::new(222, 235, 232, 255),
+                TextAlign::Center,
+                None,
+            );
+        }
+    }
 }
 
 fn draw_hud(canvas: &mut Canvas<'_>, state: &State, locked_enemy: Option<&Enemy>) {
@@ -233,7 +285,10 @@ fn draw_status(canvas: &mut Canvas<'_>, state: &State, locked_enemy: Option<&Ene
     canvas.fill_round_rect(left + 20.0, 19.0, 196.0, 82.0, 7.0, panel);
     canvas.stroke_round_rect(left + 20.0, 19.0, 196.0, 82.0, 7.0, border, 0.8);
     canvas.fill_text(
-        "灰灯训练房",
+        state
+            .room
+            .as_ref()
+            .map_or("训练房", |room| room.name.as_str()),
         left + 33.0,
         47.0,
         23.0,
@@ -242,7 +297,7 @@ fn draw_status(canvas: &mut Canvas<'_>, state: &State, locked_enemy: Option<&Ene
         None,
     );
     canvas.fill_text(
-        "巡灯人",
+        state.player.name.as_deref().unwrap_or("玩家"),
         left + 33.0,
         72.0,
         13.0,

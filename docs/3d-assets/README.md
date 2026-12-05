@@ -11,3 +11,7 @@
 - 玩家角色放在 `player/<角色 ID>/`，城镇 NPC 放在 `town/<角色 ID>/`。副本按游戏中的关卡 ID 放在 `dungeons/<关卡 ID>/`，按需建立 `monsters/`、`scenes/` 或 `effects/`。
 - 同一对象的八视图放在 `views/`，GLB、Blender 源文件和离线预览放在 `model/`，并从对象或副本的 README 链接可用文件。副本内用于建模对照的客户端原帧随对应素材保存。
 - 跨副本或变体复用时，从各自入口链接到已有素材。进入游戏运行时的资源放在 `assets/`，按[运行时资源白名单规则](../../AGENTS.md#独立-worktree-开发自动合并与本地构建收工习惯)同步。
+
+## 林地试战
+
+标题界面按 `F6` 可试玩。鬼剑士和普通哥布林取自上表的 GLB，运行时使用嵌入程序的三角网格，源模型仍可在 Blender 中编辑。修改 GLB 后，可从仓库根目录运行 `blender -b -t 4 --python-exit-code 1 --python scripts/bake-forest-duel.py` 重新生成 `assets/models/forest-duel/` 中的网格。

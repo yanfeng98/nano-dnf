@@ -189,6 +189,14 @@ mod win_audio {
             }
         }
 
+        pub fn silence_music(&mut self) {
+            self.current_track = None;
+            self.current_bgm_file = None;
+            if let Some(sink) = self.music_sink.take() {
+                sink.stop();
+            }
+        }
+
         pub fn sync_track(&mut self, track: TrackId) {
             if self.current_track == Some(track) && self.current_bgm_file.is_none() {
                 return;
@@ -470,6 +478,8 @@ mod win_audio {
         pub fn sync_ambient(&mut self, mode: AmbientMode) {
             self.current_ambient = mode;
         }
+
+        pub fn silence_music(&mut self) {}
 
         pub fn sync_track(&mut self, _track: TrackId) {}
 

@@ -12,7 +12,7 @@ use core_rs::constants::*;
 use core_rs::town::{
     step_town_motion, town_interact_action, TownMotion, TownNpcAction, TownStepEvent,
 };
-use core_rs::training::create_training_state;
+use core_rs::training::{create_training_arena, TrainingArena};
 use core_rs::types::{
     CreateStateOptions, EquipmentLoadout, Input, RunEvent, SoundEvent, StageDifficulty, State,
 };
@@ -67,6 +67,7 @@ pub enum SessionKey {
     F3,
     F4,
     F5,
+    F6,
     KeyA,
     KeyB,
     KeyC,
@@ -125,6 +126,7 @@ pub enum SessionEffect {
     Save,
     PlaySounds(Vec<SoundEvent>),
     SyncTrack(TrackId),
+    SilenceMusic,
     SyncBgmFile(&'static str),
     SyncAmbient(AmbientMode),
     ToggleFullscreen,
@@ -566,8 +568,8 @@ impl GameSession {
         match self.mode {
             ScreenMode::Training => {}
             ScreenMode::Title => {
-                if render_rs::training::hit_test_training_entry(ax, ay) {
-                    self.enter_training();
+                if let Some(arena) = render_rs::training::training_entry_at(ax, ay) {
+                    self.enter_training(arena);
                     return effects;
                 }
                 if render_rs::hit_test_title_test_mode(ax, ay) {
@@ -888,10 +890,15 @@ impl GameSession {
             return effects;
         }
         let newly_pressed = self.held_keys.insert(key);
-        let classic_training = self
+        let forest_training = self
             .training
             .as_ref()
-            .is_some_and(|room| room.view == TrainingView::TwoD);
+            .is_some_and(|room| room.arena == TrainingArena::Forest);
+        let classic_training = forest_training
+            || self
+                .training
+                .as_ref()
+                .is_some_and(|room| room.view == TrainingView::TwoD);
 
         if is_fullscreen_toggle(key, &self.held_keys) {
             effects.push(SessionEffect::ToggleFullscreen);
@@ -917,17 +924,24 @@ impl GameSession {
                 }
                 return effects;
             }
-            if newly_pressed && training.view == TrainingView::ThreeD && key == SessionKey::KeyI {
+            if newly_pressed
+                && !forest_training
+                && training.view == TrainingView::ThreeD
+                && key == SessionKey::KeyI
+            {
                 training.inspection = Some(Default::default());
                 self.held_keys.retain(|held| *held == key);
                 return effects;
             }
-            if newly_pressed {
+            if newly_pressed && !(forest_training && self.paused) {
                 training.queue_jump(key);
             }
         }
 
-        if newly_pressed && (self.mode == ScreenMode::Playing || classic_training) {
+        if newly_pressed
+            && (self.mode == ScreenMode::Playing || classic_training)
+            && !(forest_training && self.paused)
+        {
             match key {
                 SessionKey::ArrowLeft => {
                     self.pending_tap_left = self.pending_tap_left.saturating_add(1);
@@ -940,22 +954,36 @@ impl GameSession {
         }
 
         match self.mode {
-            ScreenMode::Title if key == SessionKey::F5 => self.enter_training(),
+            ScreenMode::Title if key == SessionKey::F5 => {
+                self.enter_training(TrainingArena::Graylamp)
+            }
+            ScreenMode::Title if key == SessionKey::F6 => {
+                self.enter_training(TrainingArena::Forest)
+            }
             ScreenMode::Training => match key {
                 SessionKey::Escape if newly_pressed => self.leave_training(),
+                SessionKey::F6 if newly_pressed && forest_training => {
+                    self.restart_forest_training()
+                }
+                SessionKey::KeyP if newly_pressed && forest_training => {
+                    self.paused = !self.paused;
+                    self.reset_classic_inputs();
+                }
                 SessionKey::KeyR if newly_pressed && !classic_training => {
                     if let Some(room) = &mut self.training {
                         room.toggle_target_lock(&self.state);
                     }
                 }
-                SessionKey::Tab if newly_pressed => {
+                SessionKey::Tab if newly_pressed && !forest_training => {
                     if let Some(room) = &mut self.training {
                         room.switch_view(&self.state, &self.loadout, &mut self.held_keys);
                     }
                     self.reset_classic_inputs();
                 }
                 SessionKey::KeyX
-                    if classic_training && self.held_keys.contains(&SessionKey::ArrowUp) =>
+                    if classic_training
+                        && !self.paused
+                        && self.held_keys.contains(&SessionKey::ArrowUp) =>
                 {
                     self.cmd_upslash_timer = 0.08;
                 }
@@ -1163,20 +1191,37 @@ impl GameSession {
                 effects.push(SessionEffect::SyncTrack(track_for(None, None, None, true)));
             }
             ScreenMode::Training => {
-                effects.push(SessionEffect::SyncTrack(TrackId::Room));
                 if let Some(training) = &mut self.training {
+                    let forest = training.arena == TrainingArena::Forest;
+                    effects.push(if forest {
+                        SessionEffect::SilenceMusic
+                    } else {
+                        SessionEffect::SyncTrack(TrackId::Room)
+                    });
+                    if forest && self.paused {
+                        return effects;
+                    }
                     if training.update_inspection(&self.held_keys, dt) {
                         return effects;
                     }
                     let mut input = match training.view {
-                        TrainingView::ThreeD => {
+                        TrainingView::ThreeD if !forest => {
                             training.update_camera(&self.held_keys, dt);
                             training.input(&self.held_keys, &self.state)
                         }
-                        TrainingView::TwoD => {
+                        TrainingView::ThreeD | TrainingView::TwoD => {
                             let queued_jump = training.take_jump();
                             let mut input = self.take_classic_input(dt);
                             input.jump |= queued_jump;
+                            if forest {
+                                let axis = |positive, negative| {
+                                    f64::from(i32::from(positive) - i32::from(negative))
+                                };
+                                input.ground_move = Some([
+                                    axis(input.right, input.left),
+                                    axis(input.up, input.down),
+                                ]);
+                            }
                             input
                         }
                     };
@@ -1185,7 +1230,7 @@ impl GameSession {
                     }
                     step_core(&mut self.state, &input, Some(dt));
                     let sounds = drain_sounds(&mut self.state);
-                    if self.sfx_enabled && !sounds.is_empty() {
+                    if !forest && self.sfx_enabled && !sounds.is_empty() {
                         effects.push(SessionEffect::PlaySounds(sounds));
                     }
                     drain_run_events(&mut self.state);
@@ -1465,18 +1510,30 @@ impl GameSession {
         self.mode = ScreenMode::Playing;
     }
 
-    fn enter_training(&mut self) {
-        let previous_state = std::mem::replace(&mut self.state, create_training_state());
-        self.training = Some(TrainingRoom::new(previous_state));
+    fn enter_training(&mut self, arena: TrainingArena) {
+        let previous_state = std::mem::replace(&mut self.state, create_training_arena(arena));
+        self.training = Some(TrainingRoom::new(previous_state, arena));
         self.mode = ScreenMode::Training;
+        self.paused = false;
         self.held_keys.clear();
         self.reset_classic_inputs();
+    }
+
+    fn restart_forest_training(&mut self) {
+        self.state = create_training_arena(TrainingArena::Forest);
+        self.paused = false;
+        self.held_keys.retain(|key| *key == SessionKey::F6);
+        self.reset_classic_inputs();
+        if let Some(room) = &mut self.training {
+            room.clear_input();
+        }
     }
 
     fn leave_training(&mut self) {
         if let Some(training) = self.training.take() {
             self.state = training.previous_state;
             self.mode = ScreenMode::Title;
+            self.paused = false;
             self.held_keys.clear();
             self.reset_classic_inputs();
         }

@@ -183,15 +183,32 @@ pub(super) struct Pose {
     position: Vec3,
     sin: f32,
     cos: f32,
+    pitch: (f32, f32),
 }
 
 impl Pose {
     pub fn at(position: Vec3, yaw: f32) -> Self {
         let (sin, cos) = yaw.sin_cos();
-        Self { position, sin, cos }
+        Self {
+            position,
+            sin,
+            cos,
+            pitch: (0.0, 1.0),
+        }
+    }
+
+    pub fn tilted(mut self, angle: f32) -> Self {
+        self.pitch = angle.sin_cos();
+        self
     }
 
     fn world(self, point: Vec3) -> Vec3 {
+        let (sin_pitch, cos_pitch) = self.pitch;
+        let point = v(
+            point.x,
+            point.y * cos_pitch - point.z * sin_pitch,
+            point.z * cos_pitch + point.y * sin_pitch,
+        );
         self.position
             + v(
                 point.x * self.cos + point.z * self.sin,
@@ -287,54 +304,58 @@ impl<'a> Rasterizer<'a> {
     }
 
     pub fn render(&mut self, mesh: &Mesh, pose: Pose) {
-        for &Triangle(local, material) in &mesh.0 {
-            let [a, b, c] = local.map(|point| pose.world(point));
-            let mut normal = (b - a).cross(c - a).normalized();
-            if normal.dot(self.view.eye - a) < 0.0 {
-                normal = normal * -1.0;
-            }
-            let forward = [a, b, c].map(|point| self.view.local(point));
-            if forward.iter().all(|point| point.z < NEAR_PLANE) {
-                continue;
-            }
+        for &Triangle(vertices, material) in &mesh.0 {
+            self.render_triangle(vertices, material, pose);
+        }
+    }
 
-            let distance = forward.iter().map(|point| point.z).sum::<f32>() / 3.0;
-            let diffuse = normal.dot(v(-0.34, 0.81, -0.48)).max(0.0);
-            let bounce = normal.dot(v(0.71, 0.35, 0.61)).max(0.0);
-            let intensity = (0.48 + 0.55 * diffuse + 0.21 * bounce).max(material.glow);
-            let fog = ((distance - 9.0) / 21.0).clamp(0.0, 0.78);
-            let rgb = std::array::from_fn(|i| {
-                let shade = (f32::from(material.rgb[i]) * intensity).min(255.0);
-                (shade + (f32::from(FOG[i]) - shade) * fog) as u8
-            });
+    pub fn render_triangle(&mut self, local: [Vec3; 3], material: Material, pose: Pose) {
+        let [a, b, c] = local.map(|point| pose.world(point));
+        let mut normal = (b - a).cross(c - a).normalized();
+        if normal.dot(self.view.eye - a) < 0.0 {
+            normal = normal * -1.0;
+        }
+        let forward = [a, b, c].map(|point| self.view.local(point));
+        if forward.iter().all(|point| point.z < NEAR_PLANE) {
+            return;
+        }
 
-            let mut clipped = [Vec3::default(); 4];
-            let mut len = 0;
-            let mut previous = forward[2];
-            for point in forward {
-                if (point.z >= NEAR_PLANE) != (previous.z >= NEAR_PLANE) {
-                    let t = (NEAR_PLANE - previous.z) / (point.z - previous.z);
-                    let mut intersection = previous + (point - previous) * t;
-                    intersection.z = NEAR_PLANE;
-                    clipped[len] = intersection;
-                    len += 1;
-                }
-                if point.z >= NEAR_PLANE {
-                    clipped[len] = point;
-                    len += 1;
-                }
-                previous = point;
-            }
+        let distance = forward.iter().map(|point| point.z).sum::<f32>() / 3.0;
+        let diffuse = normal.dot(v(-0.34, 0.81, -0.48)).max(0.0);
+        let bounce = normal.dot(v(0.71, 0.35, 0.61)).max(0.0);
+        let intensity = (0.48 + 0.55 * diffuse + 0.21 * bounce).max(material.glow);
+        let fog = ((distance - 9.0) / 21.0).clamp(0.0, 0.78);
+        let rgb = std::array::from_fn(|i| {
+            let shade = (f32::from(material.rgb[i]) * intensity).min(255.0);
+            (shade + (f32::from(FOG[i]) - shade) * fog) as u8
+        });
 
-            let a = self.project(clipped[0]);
-            for i in 2..len {
-                self.triangle(
-                    a,
-                    self.project(clipped[i - 1]),
-                    self.project(clipped[i]),
-                    rgb,
-                );
+        let mut clipped = [Vec3::default(); 4];
+        let mut len = 0;
+        let mut previous = forward[2];
+        for point in forward {
+            if (point.z >= NEAR_PLANE) != (previous.z >= NEAR_PLANE) {
+                let t = (NEAR_PLANE - previous.z) / (point.z - previous.z);
+                let mut intersection = previous + (point - previous) * t;
+                intersection.z = NEAR_PLANE;
+                clipped[len] = intersection;
+                len += 1;
             }
+            if point.z >= NEAR_PLANE {
+                clipped[len] = point;
+                len += 1;
+            }
+            previous = point;
+        }
+
+        let a = self.project(clipped[0]);
+        for i in 2..len {
+            self.triangle(
+                a,
+                self.project(clipped[i - 1]),
+                self.project(clipped[i]),
+                rgb,
+            );
         }
     }
 

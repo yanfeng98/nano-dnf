@@ -101,6 +101,7 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::F3 => SessionKey::F3,
         KeyCode::F4 => SessionKey::F4,
         KeyCode::F5 => SessionKey::F5,
+        KeyCode::F6 => SessionKey::F6,
         KeyCode::KeyA => SessionKey::KeyA,
         KeyCode::KeyB => SessionKey::KeyB,
         KeyCode::KeyC => SessionKey::KeyC,
@@ -268,6 +269,7 @@ impl AppState {
                 SessionEffect::Save => self.persist_save(),
                 SessionEffect::PlaySounds(sounds) => self.audio.play_events(&sounds),
                 SessionEffect::SyncTrack(track) => self.audio.sync_track(track),
+                SessionEffect::SilenceMusic => self.audio.silence_music(),
                 SessionEffect::SyncBgmFile(path) => self.audio.sync_bgm_file(path),
                 SessionEffect::SyncAmbient(mode) => self.audio.sync_ambient(mode),
                 SessionEffect::ToggleFullscreen => self.toggle_fullscreen(),
@@ -352,18 +354,16 @@ impl AppState {
                 {
                     SceneContent::Training2d { state: &s.state }
                 }
-                ScreenMode::Training => SceneContent::Training {
-                    state: &s.state,
-                    camera: s
-                        .training
-                        .as_ref()
-                        .map(|room| room.camera)
-                        .unwrap_or_default(),
-                    locked_enemy: s
-                        .training
-                        .as_ref()
-                        .and_then(|room| room.locked_enemy(&s.state)),
-                },
+                ScreenMode::Training => {
+                    let training = s.training.as_ref().expect("active training room");
+                    SceneContent::Training {
+                        state: &s.state,
+                        arena: training.arena,
+                        camera: training.camera,
+                        locked_enemy: training.locked_enemy(&s.state),
+                        paused: s.paused,
+                    }
+                }
                 ScreenMode::Playing => SceneContent::Dungeon {
                     state: &s.state,
                     paused: s.paused,
