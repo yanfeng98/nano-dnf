@@ -5,6 +5,8 @@
 
 ## 场景道具建模参考
 
+[湿地林地模块八视图](scenes/woodland-kit/README.md)包括四种地面、两种林墙、苔石与断桩和两种蕨草。
+
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
 | --- | --- | --- | --- |
 | 苔林古树 | [总览](scenes/ancient-tree/overview.png) | [8 张](scenes/ancient-tree/views/) | [原件、低模与 Blender 工程](scenes/ancient-tree/model/README.md) |
