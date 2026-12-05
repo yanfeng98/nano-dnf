@@ -80,8 +80,8 @@ impl PlayerClip {
     fn contact(self) -> f32 {
         match self {
             Self::Slash => 0.41,
-            Self::Reverse => 0.32,
-            Self::Heavy => 0.36,
+            Self::Reverse => 0.36,
+            Self::Heavy => 0.38,
             _ => 0.32,
         }
     }
@@ -179,7 +179,10 @@ pub(super) fn player_pose(
             PlayerClip::combo(player.combo_index)
         };
         let elapsed = phase(player.attack_timer, player.attack_duration);
-        let contact = core_rs::constants::PLAYER_ATTACK_ACTIVE_FROM as f32;
+        let contact = core_rs::training::active_combo(player)
+            .map_or(core_rs::constants::PLAYER_ATTACK_ACTIVE_FROM, |beat| {
+                beat.contact
+            }) as f32;
         (
             clip,
             contact_phase(elapsed, contact, clip.contact()),

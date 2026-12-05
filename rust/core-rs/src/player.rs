@@ -109,7 +109,11 @@ fn capture_swing_direction(state: &mut State, heading: Option<f64>) {
         } else {
             facing
         };
-        SwingDirection::Training3D { heading, facing }
+        SwingDirection::Training3D {
+            heading,
+            facing,
+            forest_combo: state.player.on_ground && state.stage_id == crate::training::STAGE_ID,
+        }
     } else {
         SwingDirection::Campaign
     };
@@ -973,8 +977,15 @@ pub fn update_player(
         } else {
             0
         };
-        let dur = swing_duration(&state.player);
         let spd = attack_speed_of(&state.player);
+        let dur = if ground_move.is_some()
+            && state.player.on_ground
+            && state.stage_id == crate::training::STAGE_ID
+        {
+            crate::training::combo_beat(next_stage).duration / spd
+        } else {
+            swing_duration(&state.player)
+        };
         state.player.attack_duration = dur;
         state.player.attack_timer = dur;
         capture_swing_direction(state, ground_move.map(|_| state.player.heading));
@@ -983,7 +994,7 @@ pub fn update_player(
         state.player.attack_cycle = dur + PLAYER_ATTACK_COOLDOWN / spd;
         state.player.attack_cooldown = state.player.attack_cycle;
         state.player.combo_index = next_stage;
-        state.player.combo_timer = PLAYER_COMBO_WINDOW / spd;
+        state.player.combo_timer = PLAYER_COMBO_WINDOW.max(dur * spd + 0.15) / spd;
         state.player.attack_hit_done = false;
         state.player.attack_buffer = 0.0;
         crate::push_attack_sound(state, next_stage, state.player.x, state.player.z);
@@ -991,8 +1002,13 @@ pub fn update_player(
 
     if state.player.attack_timer > 0.0 {
         let elapsed = state.player.attack_duration - state.player.attack_timer;
+        let beat = crate::training::active_combo(&state.player);
+        if let Some(beat) = beat {
+            crate::training::advance_combo(state, beat, elapsed, dt);
+        }
+        let contact = beat.map_or(PLAYER_ATTACK_ACTIVE_FROM, |beat| beat.contact);
         if !state.player.attack_hit_done
-            && elapsed >= PLAYER_ATTACK_ACTIVE_FROM * state.player.attack_duration
+            && elapsed >= contact * state.player.attack_duration
             && elapsed <= PLAYER_ATTACK_ACTIVE_TO * state.player.attack_duration
         {
             state.player.attack_hit_done = true;

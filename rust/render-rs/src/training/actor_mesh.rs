@@ -203,19 +203,27 @@ impl ActorMesh {
         let mut ribbon = Mesh::default();
         let segment = |t: f32| {
             let [grip, tip] = self.blade_at(clip, clip.sample(trailing + (leading - trailing) * t));
-            [grip + (tip - grip) * (0.67 - 0.30 * t), tip]
+            let blade = tip - grip;
+            [grip + blade * (0.90 - 0.15 * t), grip + blade * 0.97, tip]
         };
         let mut previous = segment(0.0);
         for i in 1..=6 {
             let progress = i as f32 / 6.0;
             let current = segment(progress);
-            let alpha = (fade * progress * 120.0) as u8;
+            let alpha = fade * progress;
             ribbon.quad(
                 previous[0],
                 previous[1],
                 current[1],
                 current[0],
-                trail_light(alpha),
+                trail_light((alpha * 45.0) as u8),
+            );
+            ribbon.quad(
+                previous[1],
+                previous[2],
+                current[2],
+                current[1],
+                trail_light((alpha * 130.0) as u8),
             );
             previous = current;
         }
@@ -237,6 +245,20 @@ mod tests {
         };
         assert!(relative_height(0.19) < -0.35);
         assert!(relative_height(0.54) > 0.35);
+    }
+
+    #[test]
+    fn opening_blade_sweeps_high_then_low_and_second_reaches_before_returning() {
+        use super::PlayerClip;
+        let swordsman = actors().0;
+        let relative = |clip: PlayerClip, phase| {
+            let [grip, tip] = swordsman.blade_at(clip, clip.sample(phase));
+            tip - grip
+        };
+        assert!(relative(PlayerClip::Slash, 0.41).y > 0.25);
+        assert!(relative(PlayerClip::Slash, 0.53).y < -0.25);
+        assert!(relative(PlayerClip::Reverse, 0.36).z > 0.45);
+        assert!(relative(PlayerClip::Reverse, 0.62).z < -0.25);
     }
 
     #[test]

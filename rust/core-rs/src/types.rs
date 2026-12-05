@@ -75,6 +75,7 @@ pub enum SwingDirection {
     Training3D {
         heading: f64,
         facing: i32,
+        forest_combo: bool,
     },
 }
 
