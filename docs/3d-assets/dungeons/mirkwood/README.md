@@ -2,3 +2,13 @@
 
 - [怪物清单、八视图和模型](monsters/README.md)
 - [客户端原帧](monsters/client-frames/README.md) · [整体造型对照](monsters/overview.png) · [两只牛头怪对照](monsters/bovine-comparison.png)
+
+## 场景道具建模参考
+
+| 道具 | 八视图总览 | 独立 PNG |
+| --- | --- | --- |
+| 苔林古树 | [总览](scenes/ancient-tree/overview.png) | [8 张](scenes/ancient-tree/views/) |
+| 石拱关卡门（闭合） | [总览](scenes/forest-gate/overview.png) | [8 张](scenes/forest-gate/views/) |
+| 木桶（完整） | [总览](scenes/wooden-barrel/overview.png) | [8 张](scenes/wooden-barrel/views/) |
+
+从左到右、从上到下依次为顶、左前 45°、正、右前 45°、左、右、背、底。单张图可直接交给建模工具。生成式参考图的树枝、石缝和铆钉可能随视角有细微变化，建模时以正视为主，结合侧视校核厚度。
