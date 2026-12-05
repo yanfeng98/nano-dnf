@@ -287,7 +287,8 @@ mod tests {
         use super::PlayerClip;
         let swordsman = actors().0;
         let [grip, tip] = swordsman.blade_at(PlayerClip::Heavy, PlayerClip::Heavy.sample(0.80));
-        assert!((tip - grip).y > 0.35);
+        let finish = tip - grip;
+        assert!(finish.y > 0.95 && finish.z > 0.42);
         for (end, start) in [
             (PlayerClip::Slash, PlayerClip::Reverse),
             (PlayerClip::Reverse, PlayerClip::Heavy),
