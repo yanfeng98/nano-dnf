@@ -55,7 +55,7 @@ PALM_CENTRES = {
     "R": Vector((-0.174, -0.010, 0.499)),
     "L": Vector((0.219, -0.027, 0.466)),
 }
-GRIP_SEATS = {"R": -0.012, "L": -0.071}
+GRIP_SEATS = {"R": -0.012, "L": -0.081}
 
 
 def extend_hilt(obj, rig, blade):
@@ -80,8 +80,8 @@ def extend_hilt(obj, rig, blade):
         assert swatches, "no hilt texture samples on sword mesh"
         rings = []
         for length, radius in [
-            (-0.116, 0.014), (-0.110, 0.021), (-0.098, 0.020),
-            (-0.090, 0.014), (0.027, 0.014), (0.044, 0.017), (0.056, 0.017),
+            (-0.136, 0.014), (-0.130, 0.021), (-0.118, 0.020),
+            (-0.110, 0.014), (0.027, 0.014), (0.044, 0.017), (0.056, 0.017),
         ]:
             ring = []
             for side in range(10):
@@ -151,20 +151,22 @@ def place_wrist(rig, arm, wrist, orientation, side):
 # boundaries share the same value so the second hand stays on the grip.
 GRIP_PATHS = {
     "slash": (
-        (0.00, (-.015, -.140, .650)), (0.15, (-.145, -.065, .740)),
-        (0.29, (-.145, -.065, .740)), (0.41, (.005, -.221, .743)),
-        (0.53, (.130, -.153, .620)), (0.65, (.122, -.075, .604)),
-        (1.00, (.122, -.075, .604)),
+        (0.00, (-.015, -.140, .650)), (0.15, (-.148, -.028, .784)),
+        (0.29, (-.148, .007, .809)), (0.35, (-.107, -.155, .812)),
+        (0.41, (.005, -.249, .754)),
+        (0.53, (.133, -.178, .560)), (0.65, (.122, -.070, .566)),
+        (1.00, (.122, -.070, .566)),
     ),
     "reverse": (
-        (0.00, (.122, -.075, .604)), (0.19, (.133, -.113, .630)),
-        (0.36, (.007, -.238, .695)), (0.50, (-.113, -.131, .717)),
-        (0.62, (-.148, -.111, .746)), (1.00, (-.148, -.111, .746)),
+        (0.00, (.122, -.070, .566)), (0.19, (.133, -.113, .606)),
+        (0.36, (.007, -.283, .704)), (0.45, (.009, -.245, .720)),
+        (0.63, (-.112, -.042, .788)), (1.00, (-.112, -.042, .788)),
     ),
     "heavy": (
-        (0.00, (-.148, -.111, .746)), (0.20, (-.091, -.077, .540)),
-        (0.38, (.014, -.211, .575)), (0.53, (.018, -.082, .928)),
-        (1.00, (.018, -.082, .928)),
+        (0.00, (-.112, -.042, .788)), (0.20, (-.092, -.048, .449)),
+        (0.30, (-.082, -.148, .437)),
+        (0.38, (.014, -.244, .558)), (0.54, (.018, -.117, .958)),
+        (1.00, (.018, -.117, .958)),
     ),
 }
 
@@ -408,38 +410,110 @@ COMBOS = {
 }
 
 ACTIVE_COMBO_END = 0.80
-# Each key has lead reach/lift, rear reach/lift, stance width and rear pitch.
-# Moving feet leave the floor before changing position. The rear foot of the
-# final attack rolls onto the toe while the simulation moves the root forward.
-NEUTRAL_FEET = (0.045, 0.0, -0.045, 0.0, 0.006, 0.0)
-FIRST_FINISH_FEET = (0.171, 0.0, -0.108, 0.0, 0.025, 10.0)
-SECOND_FINISH_FEET = (0.120, 0.0, -0.124, 0.0, 0.031, 0.0)
+# Grounded normal attacks use a fuller arc than the one-handed skill clips.
+# The hand path and sword direction share the same contact and finish beats.
+COMBO_BLADE = {
+    "slash": (
+        (0.00, READY_BLADE), (0.15, (-156, 3)), (0.29, (-156, 3)),
+        (0.35, (-80, 38)), (0.41, (6, 28)), (0.53, (94, -38)),
+        (0.65, (140, -22)), (1.00, (140, -22)),
+    ),
+    "reverse": (
+        (0.00, (140, -22)), (0.19, (117, -13)), (0.36, (0, 4)),
+        (0.44, (-35, 6)), (0.53, (-92, 9)), (0.64, (-144, 8)),
+        (1.00, (-144, 8)),
+    ),
+    "heavy": (
+        (0.00, (-144, 8)), (0.20, (-153, -44)), (0.30, (-87, -49)),
+        (0.38, (6, -43)), (0.46, (15, 23)), (0.55, (20, 77)),
+        (1.00, (20, 77)),
+    ),
+}
+
+
+def combo_blade(clip, phase):
+    active = phase / ACTIVE_COMBO_END
+    keys = COMBO_BLADE[clip]
+    if active > 1.0:
+        keys = ((1.0, keys[-1][1]), (1.0 / ACTIVE_COMBO_END, READY_BLADE))
+    return interpolate_keys(active, keys)
+
+
+# Extra body motion for grounded normals only. Each key adds a root shift
+# (right, back, up) and pelvis/chest pitch and yaw to the base pose. Carry
+# the same finish into the start of the next slash.
+FIRST_WEIGHT = (-.021, -.033, -.042, 4, 7, 10, -9)
+SECOND_WEIGHT = (.018, .018, -.020, -4, -7, -9, 9)
+COMBO_WEIGHT = {
+    "slash": (
+        (0.00, (0,) * 7),
+        (0.24, (.027, .039, -.027, -3, -8, -9, 12)),
+        (0.41, (-.014, -.024, -.022, 3, 7, 10, -8)),
+        (0.53, FIRST_WEIGHT),
+        (1.00, FIRST_WEIGHT),
+    ),
+    "reverse": (
+        (0.00, FIRST_WEIGHT),
+        (0.22, FIRST_WEIGHT),
+        (0.36, (-.031, -.040, -.025, 4, 9, 5, -4)),
+        (0.44, (-.014, -.024, -.025, 2, 4, 4, -1)),
+        (0.64, SECOND_WEIGHT),
+        (1.00, SECOND_WEIGHT),
+    ),
+    "heavy": (
+        (0.00, SECOND_WEIGHT),
+        (0.20, (.033, .021, -.089, 8, 7, -7, 10)),
+        (0.28, (.019, .008, -.091, 7, 12, -6, 6)),
+        (0.38, (-.024, -.041, -.055, 5, 8, 8, -5)),
+        (0.55, (-.021, -.025, -.027, -8, -13, 9, -6)),
+        (1.00, (-.021, -.025, -.027, -8, -13, 9, -6)),
+    ),
+}
+
+
+def combo_weight(angles, shift, clip, phase):
+    keys = COMBO_WEIGHT[clip]
+    active = phase / ACTIVE_COMBO_END
+    if active > 1.0:
+        keys = ((1.0, keys[-1][1]), (1.0 / ACTIVE_COMBO_END, (0,) * 7))
+    x, y, z, hip_pitch, chest_pitch, hip_yaw, chest_yaw = interpolate_keys(active, keys)
+    for bone, pitch, yaw in (("pelvis", hip_pitch, hip_yaw), ("chest", chest_pitch, chest_yaw)):
+        a, b, c = angles[bone]
+        angles[bone] = (a + pitch, b, c + yaw)
+    return shift[0] + x, shift[1] + y, shift[2] + z
+
+
+# Lead reach/lift, rear reach/lift and lateral offset for each foot. Plant
+# targets stay fixed between steps. The attacking right leg lands on contact.
+NEUTRAL_FEET = (.045, 0., -.045, 0., -.006, .006, 0.)
+FIRST_FINISH_FEET = (.174, 0., -.105, 0., -.030, .020, 11.)
+SECOND_FINISH_FEET = (.174, 0., -.050, 0., -.030, .034, 0.)
 COMBO_FEET = {
     "slash": (
         (0.00, NEUTRAL_FEET),
-        (0.15, (0.047, 0.024, -0.083, 0.0, 0.019, 0.0)),
-        (0.26, (0.074, 0.014, -0.108, 0.0, 0.025, 0.0)),
-        (0.33, (0.100, 0.032, -0.108, 0.0, 0.025, 3.0)),
-        (0.41, (0.155, 0.000, -0.108, 0.0, 0.025, 8.0)),
-        (0.54, FIRST_FINISH_FEET),
+        (0.09, (.045, 0., -.045, 0., -.006, .006, 0.)),
+        (0.17, (.045, 0., -.074, .031, -.006, .012, 0.)),
+        (0.24, (.045, 0., -.105, 0., -.006, .020, 0.)),
+        (0.32, (.092, .055, -.105, 0., -.017, .020, 3.)),
+        (0.41, (.174, 0., -.105, 0., -.030, .020, 8.)),
+        (0.53, FIRST_FINISH_FEET),
         (1.00, FIRST_FINISH_FEET),
     ),
     "reverse": (
         (0.00, FIRST_FINISH_FEET),
-        (0.36, FIRST_FINISH_FEET),
-        (0.46, (0.171, 0.000, -0.108, 0.0, 0.027, 4.0)),
-        (0.53, (0.142, 0.027, -0.124, 0.0, 0.029, 1.0)),
+        (0.33, FIRST_FINISH_FEET),
+        (0.44, (.174, 0., -.105, 0., -.030, .020, 0.)),
+        (0.53, (.174, 0., -.078, .048, -.030, .029, 0.)),
         (0.62, SECOND_FINISH_FEET),
         (1.00, SECOND_FINISH_FEET),
     ),
     "heavy": (
         (0.00, SECOND_FINISH_FEET),
-        (0.20, (0.113, 0.000, -0.124, 0.0, 0.033, 0.0)),
-        (0.27, (0.133, 0.052, -0.160, 0.0, 0.036, 4.0)),
-        (0.33, (0.170, 0.029, -0.219, 0.0, 0.041, 13.0)),
-        (0.38, (0.187, 0.000, -0.269, 0.0, 0.043, 17.0)),
-        (0.53, (0.186, 0.000, -0.262, 0.0, 0.043, 14.0)),
-        (1.00, (0.186, 0.000, -0.262, 0.0, 0.043, 14.0)),
+        (0.20, SECOND_FINISH_FEET),
+        (0.28, (.184, .063, -.050, 0., -.039, .034, 5.)),
+        (0.38, (.216, 0., -.050, 0., -.046, .034, 15.)),
+        (0.54, (.216, 0., -.050, 0., -.046, .034, 19.)),
+        (1.00, (.216, 0., -.050, 0., -.046, .034, 19.)),
     ),
 }
 
@@ -473,26 +547,33 @@ def skill_legs(rig, clip, phase):
     plant_leg(rig, "R", right, 0.0, -width, 6.0 * width / 0.043)
 
 
-def combo_legs(rig, clip, phase):
+def combo_legs(rig, clip, phase, lunge_distance):
     keys = COMBO_FEET[clip]
+    active = phase / ACTIVE_COMBO_END
+    # The simulation advances the actor during the third cut. Subtract that
+    # travel in mesh space so the rear toe stays at its original world position.
+    travel = lunge_distance * ramp(active, 0.20, 0.38) if clip == "heavy" else 0.0
     if phase > ACTIVE_COMBO_END:
-        finish = keys[-1][1]
-        first, _, rear, _, width, pitch = finish
+        lead, _, rear, _, lead_width, rear_width, pitch = keys[-1][1]
+        rear -= travel
         keys = (
-            (0.0, finish),
-            (0.31, (first, 0.0, rear * 0.65, 0.041, width * 0.75, pitch * 0.2)),
-            (0.60, (first, 0.0, -0.045, 0.0, width * 0.55, 0.0)),
-            (0.79, (first * 0.60, 0.022, -0.045, 0.0, 0.012, 0.0)),
-            (1.0, NEUTRAL_FEET),
+            (0.00, (lead, 0., rear, 0., lead_width, rear_width, pitch)),
+            (0.28, (lead, 0., rear * .60, .062, lead_width, rear_width * .6, pitch * .3)),
+            (0.54, (lead, 0., -.045, 0., lead_width, .006, 0.)),
+            (0.78, (lead * .59, .039, -.045, 0., lead_width * .49, .006, 0.)),
+            (1.00, NEUTRAL_FEET),
         )
-        phase = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
-    else:
-        phase /= ACTIVE_COMBO_END
-    lead, lead_lift, rear, rear_lift, width, rear_pitch = interpolate_keys(phase, keys)
-    assert min(lead_lift, rear_lift) < 0.001, f"{clip} loses both support feet at {phase:.3f}"
-    plant_leg(rig, "R", lead, lead_lift, -width)
-    # Raising the ankle slightly keeps the toe anchored as the heel rolls up.
-    plant_leg(rig, "L", rear, rear_lift + max(0.0, rear_pitch) * 0.0011, width, rear_pitch)
+        active = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
+        travel = 0.0
+    lead, lead_lift, rear, rear_lift, lead_width, rear_width, rear_pitch = interpolate_keys(active, keys)
+    assert min(lead_lift, rear_lift) < 0.001, f"{clip} loses both support feet at {active:.3f}"
+    plant_leg(rig, "R", lead, lead_lift, lead_width)
+    # Roll around the ball of the rear foot by compensating the ankle for
+    # the toe's local displacement. A lifted foot still follows its step arc.
+    foot = rig.data.bones["foot.L"]
+    toe = foot.tail_local - foot.head_local
+    pivot_shift = Euler((radians(rear_pitch), 0, 0)).to_quaternion() @ toe - toe
+    plant_leg(rig, "L", rear - travel + pivot_shift.y, rear_lift - pivot_shift.z, rear_width, rear_pitch)
 
 
 STRIKES = {

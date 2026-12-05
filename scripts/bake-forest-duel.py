@@ -151,13 +151,17 @@ def bake(name, source, limit, height, clips):
         for phase in np.linspace(0.0, 1.0, count):
             if player:
                 angles, shift, blade = motion.player_pose(pose_name, phase)
+                if clip in motion.COMBOS:
+                    shift = motion.combo_weight(angles, shift, clip, phase)
+                    blade = motion.combo_blade(clip, phase)
                 motion.set_pose(rig, angles, shift)
                 if clip in ("walk", "run"):
                     # A full gait advances this many game units in motion.rs.
                     cycle_distance = 118.0 if clip == "run" else 84.0
                     motion.walk_legs(rig, phase, cycle_distance / (75.0 * scale), clip == "run")
                 elif clip in motion.COMBOS:
-                    motion.combo_legs(rig, clip, phase)
+                    # The final hit travels 26 game units in core-rs training.
+                    motion.combo_legs(rig, clip, phase, 26.0 / (75.0 * scale))
                 elif pose_name in motion.COMBOS:
                     motion.skill_legs(rig, pose_name, phase)
                 motion.aim_blade(rig, blade_axis, *blade)

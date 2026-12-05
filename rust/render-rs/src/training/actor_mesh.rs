@@ -265,6 +265,24 @@ mod tests {
     }
 
     #[test]
+    fn normal_combo_preserves_the_large_sword_arcs() {
+        use super::PlayerClip;
+        let swordsman = actors().0;
+        let tip = |clip: PlayerClip, phase| swordsman.blade_at(clip, clip.sample(phase))[1];
+        let opening_high = tip(PlayerClip::Slash, 0.35);
+        let opening_low = tip(PlayerClip::Slash, 0.53);
+        assert!(opening_high.y - opening_low.y > 1.60);
+
+        let second_reach = tip(PlayerClip::Reverse, 0.36);
+        let second_return = tip(PlayerClip::Reverse, 0.64);
+        assert!(second_reach.z > 1.70 && second_return.z < -0.70);
+
+        let rising_low = tip(PlayerClip::Heavy, 0.29);
+        let rising_high = tip(PlayerClip::Heavy, 0.55);
+        assert!(rising_low.y < 0.20 && rising_high.y > 3.07);
+    }
+
+    #[test]
     fn third_combo_cut_finishes_high_and_the_first_two_chain_without_a_weapon_jump() {
         use super::PlayerClip;
         let swordsman = actors().0;
