@@ -102,18 +102,6 @@ def smooth_normals(positions, indices):
     return np.stack(frames)
 
 
-def coordinates(obj):
-    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    vertices = evaluated.data.vertices
-    data = np.empty(len(vertices) * 3, dtype=np.float32)
-    vertices.foreach_get("co", data)
-    matrix = np.asarray(evaluated.matrix_world)
-    world = data.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
-    result = world[:, [0, 2, 1]]
-    result[:, 2] *= -1.0
-    return result
-
-
 def bake(name, source, limit, height, clips):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(SOURCE / source))
@@ -138,7 +126,7 @@ def bake(name, source, limit, height, clips):
         rig.animation_data.action = None
     motion.set_pose(rig, {})
     bpy.context.view_layer.update()
-    reference = coordinates(obj)
+    reference = motion.coordinates(obj)
     floor = reference[:, 1].min()
     scale = height / (reference[:, 1].max() - floor)
     foot_vertices = reference[:, 1] < floor + 0.10
@@ -170,12 +158,14 @@ def bake(name, source, limit, height, clips):
                     if error is not None:
                         grip_checks.append(error)
             else:
-                angles, shift = motion.goblin_pose(clip, phase)
-                motion.set_pose(rig, angles, shift)
+                # Match MotionCycles' 51 game units per goblin gait cycle.
+                motion.set_goblin_pose(rig, clip, phase, 51.0 / (75.0 * scale))
             bpy.context.view_layer.update()
-            pose = coordinates(obj)
+            pose = motion.coordinates(obj)
             offset = 0.0
-            if clip == "fall":
+            if not player:
+                offset = motion.goblin_floor_offset(clip, pose[:, 1], floor, foot_vertices)
+            elif clip == "fall":
                 offset = max(0.0, floor - pose[:, 1].min())
             elif clip not in ("jump", "airborne", "air_slash"):
                 offset = floor - pose[foot_vertices, 1].min()

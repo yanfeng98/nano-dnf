@@ -316,6 +316,34 @@ mod tests {
     }
 
     #[test]
+    fn goblin_steps_loop_and_down_pose_lands_at_the_actor() {
+        use super::GoblinClip;
+        let goblin = actors().1;
+        for clip in [GoblinClip::Idle, GoblinClip::Walk] {
+            let frames = &goblin.clips[clip as usize];
+            let first = &goblin.frames[frames.start];
+            let last = &goblin.frames[frames.end - 1];
+            assert!(first.iter().zip(last).all(|(a, b)| {
+                let diff = a.position - b.position;
+                diff.x.abs() + diff.y.abs() + diff.z.abs() < 0.002
+            }));
+        }
+
+        let height = |frame: &[super::Vertex]| {
+            frame
+                .iter()
+                .map(|vertex| vertex.position.y)
+                .fold(0.0_f32, f32::max)
+        };
+        let idle = &goblin.frames[goblin.clips[GoblinClip::Idle as usize].start];
+        let down = &goblin.frames[goblin.clips[GoblinClip::Fall as usize].end - 1];
+        assert!(height(down) < height(idle) * 0.65);
+        assert!(down.iter().any(|vertex| vertex.position.y.abs() < 0.002));
+        assert!(down.iter().any(|vertex| vertex.position.z > 0.15));
+        assert!(down.iter().any(|vertex| vertex.position.z < -0.15));
+    }
+
+    #[test]
     fn baked_actor_surfaces_keep_uv_seams_welded() {
         let (swordsman, goblin) = actors();
         for actor in [swordsman, goblin] {

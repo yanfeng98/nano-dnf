@@ -834,77 +834,95 @@ def add_goblin_rig(obj):
     for side, sign in (("L", 1), ("R", -1)):
         def end(x, y, z):
             return (sign * x, y, z)
-        hip, knee, ankle = end(.09, .095, .45), end(.145, .001, .276), end(.145, .115, .066)
-        shoulder, elbow, wrist = end(.135, .073, .716), end(.254, .162, .574), end(.343, .157, .399)
+        hip, knee, ankle = end(.087, .087, .458), end(.137, -.027, .316), end(.136, .124, .076)
+        shoulder, elbow, wrist = end(.151, .101, .744), end(.221, .128, .638), end(.334, .088, .444)
         bone(f"thigh.{side}", hip, knee, "hips")
         bone(f"shin.{side}", knee, ankle, f"thigh.{side}")
         bone(f"foot.{side}", ankle, end(.164, -.012, .023), f"shin.{side}")
         bone(f"upper_arm.{side}", shoulder, elbow, "chest")
         bone(f"forearm.{side}", elbow, wrist, f"upper_arm.{side}")
-        bone(f"hand.{side}", wrist, end(.354, .079, .237), f"forearm.{side}")
+        bone(f"hand.{side}", wrist, end(.342, .104, .251), f"forearm.{side}")
     bpy.ops.object.mode_set(mode="OBJECT")
 
     groups = {bone.name: obj.vertex_groups.new(name=bone.name) for bone in armature.bones}
     for vertex in obj.data.vertices:
         x, y, z = vertex.co
         side = "L" if x >= 0 else "R"
-        shoulder = 0.14 + (0.71 - z) * 0.29
-        arm = ramp(abs(x), shoulder, shoulder + 0.09) * (1.0 - ramp(z, 0.70, 0.79))
-        leg = (1.0 - ramp(z, 0.37, 0.49)) * ramp(abs(x), 0.034, 0.105)
-        upper = ramp(z, 0.48, 0.64)
-        head = ramp(z, 0.73, 0.89) * (0.4 + 0.6 * (1.0 - ramp(y, -0.08, 0.09)))
+        edge = .125 + max(0.0, .73 - z) * .27
+        arm = ramp(abs(x), edge, edge + .064) * (1.0 - ramp(z, .742, .778))
+        # The curved fingers extend inward of the knuckles. Bind the entire
+        # grip silhouette to the hand instead of to the hip or trouser hem.
+        grip = ramp(abs(x), .246, .275) * ramp(z, .190, .226) * (1.0 - ramp(z, .42, .48))
+        arm = max(arm, grip)
+        leg = (1.0 - ramp(z, .405, .525)) * ramp(abs(x), .042, .107)
+        cloth = ramp(y, .147, .204) * ramp(z, .206, .30)
+        leg *= 1.0 - cloth
+        upper = ramp(z, .48, .655)
+        face = (1.0 - ramp(y, -.155, -.084)) * ramp(z, .608, .69)
+        head = max(ramp(z, .742, .84), face)
+        # Beard, ears and fern crown move with the head as a unit.
+        upper = max(upper, face)
+        arm *= 1.0 - head
         body = (1.0 - arm) * (1.0 - leg)
         weights = {"hips": body * (1.0 - upper), "chest": body * upper * (1.0 - head),
                    "head": body * upper * head}
         leg *= 1.0 - arm
-        shin, toe = 1.0 - ramp(z, 0.23, 0.34), 1.0 - ramp(z, 0.047, 0.116)
+        shin, toe = 1.0 - ramp(z, .27, .37), 1.0 - ramp(z, .046, .117)
         weights.update({
             f"thigh.{side}": leg * (1.0 - shin),
             f"shin.{side}": leg * shin * (1.0 - toe),
             f"foot.{side}": leg * shin * toe,
         })
-        forearm, hand = 1.0 - ramp(z, 0.49, 0.635), 1.0 - ramp(z, 0.32, 0.45)
+        forearm, hand = 1.0 - ramp(z, .586, .682), 1.0 - ramp(z, .407, .483)
         weights.update({
             f"upper_arm.{side}": arm * (1.0 - forearm),
             f"forearm.{side}": arm * forearm * (1.0 - hand),
             f"hand.{side}": arm * forearm * hand,
         })
-        for name, weight in weights.items():
+        # Share the same four normalized influences between glTF and the
+        # simulation's mesh baker.
+        strongest = sorted(weights.items(), key=lambda influence: influence[1], reverse=True)[:4]
+        total = sum(weight for _, weight in strongest)
+        for name, weight in strongest:
             if weight > 0.0:
-                groups[name].add([vertex.index], weight, "REPLACE")
+                groups[name].add([vertex.index], weight / total, "REPLACE")
     bend = obj.modifiers.new("Forest goblin rig", "ARMATURE")
     bend.object = rig
     return rig
 
 
+# Playback gives the claws' contact the same beat as the in-game damage.
+GOBLIN_SWIPE_CONTACT = 0.56
+
+
 def goblin_pose(clip, phase):
+    beat = phase * tau
     if clip == "walk":
-        beat = phase * tau
         stride = cos(beat)
-        angles = {"hips": (0, 5 * stride, 8 * stride), "chest": (7, -4 * stride, -9 * stride),
-                  "head": (-4, 0, 7 * stride), "upper_arm.R": (-13 * stride, 0, 0),
-                  "upper_arm.L": (13 * stride, 0, 0)}
-        for side, angle in (("L", beat), ("R", beat + pi)):
-            leg = cos(angle)
-            bend = max(0.0, sin(angle))
-            angles[f"thigh.{side}"] = (-25 * leg, 0, 0)
-            angles[f"shin.{side}"] = (27 * bend, 0, 0)
-            angles[f"foot.{side}"] = (-16 * bend + 8 * leg, 0, 0)
-        return angles, (0.02 * stride, 0, 0.016 * abs(sin(beat)))
-    if clip == "swipe":
-        wind = ramp(phase, 0.0, 0.40) * (1.0 - ramp(phase, 0.40, 0.57))
-        hit = ramp(phase, 0.40, 0.56) * (1.0 - ramp(phase, 0.68, 1.0))
+        arms = sin(beat)
         return {
-            "hips": (11 * hit, 0, 12 * wind - 18 * hit),
-            "chest": (-13 * wind + 27 * hit, 6 * wind, 24 * wind - 39 * hit),
-            "head": (5 * wind - 14 * hit, 0, 19 * hit),
-            "upper_arm.R": (54 * wind - 78 * hit, 22 * wind, 19 * wind - 40 * hit),
-            "forearm.R": (-64 * wind - 17 * hit, 3 * wind, -7 * hit),
-            "hand.R": (-10 * hit, 0, -16 * hit),
-            "upper_arm.L": (-15 * wind + 28 * hit, 11 * hit, -19 * hit),
-            "thigh.L": (-19 * hit, 0, 0),
-            "shin.L": (14 * hit, 0, 0),
-        }, (0, 0.033 * wind - 0.067 * hit, -0.035 * wind - 0.019 * hit)
+            "hips": (2, 5 * stride, 7 * stride),
+            "chest": (9, -7 * stride, -12 * stride),
+            "head": (-6, 2 * stride, 5 * stride),
+            "upper_arm.R": (-10 + 20 * arms, -4, 4),
+            "upper_arm.L": (-10 - 20 * arms, 4, -4),
+            "forearm.R": (-12 - 9 * arms, 0, 0),
+            "forearm.L": (-12 + 9 * arms, 0, 0),
+        }, (.019 * stride, 0, -.041 + .021 * abs(sin(beat)))
+    if clip == "swipe":
+        wind = ramp(phase, .04, .34) * (1.0 - ramp(phase, .37, GOBLIN_SWIPE_CONTACT))
+        hit = ramp(phase, .37, GOBLIN_SWIPE_CONTACT) * (1.0 - ramp(phase, .69, 1.0))
+        follow = ramp(phase, GOBLIN_SWIPE_CONTACT, .69) * (1.0 - ramp(phase, .75, 1.0))
+        return {
+            "hips": (6 * wind + 15 * hit, -8 * wind + 6 * hit, 14 * wind - 26 * hit),
+            "chest": (-15 * wind + 29 * hit, 11 * wind - 11 * hit, 27 * wind - 40 * hit),
+            "head": (10 * wind - 20 * hit, 0, -15 * wind + 23 * hit),
+            "upper_arm.R": (50 * wind - 83 * hit, 27 * wind + 4 * hit, 27 * wind - 44 * hit),
+            "forearm.R": (-71 * wind - 17 * hit + 31 * follow, 6 * wind + 14 * hit, -11 * hit),
+            "hand.R": (-7 * wind - 14 * hit, 4 * wind, -19 * hit),
+            "upper_arm.L": (-21 * wind + 27 * hit, 4 * wind + 10 * hit, 8 * wind - 21 * hit),
+            "forearm.L": (-22 * wind + 9 * hit, 0, 15 * hit),
+        }, (.023 * wind - .040 * hit, .039 * wind - .085 * hit, -.018 - .044 * wind - .060 * hit)
     if clip == "hurt":
         hit = 1.0 - ramp(phase, 0.06, 1.0)
         return {"chest": (-24 * hit, 8 * hit, 0), "head": (-27 * hit, 0, 0),
@@ -915,12 +933,83 @@ def goblin_pose(clip, phase):
                 "upper_arm.R": (-25, 0, 19), "thigh.L": (-41, 0, 0), "shin.L": (37, 0, 0),
                 "thigh.R": (-17, 0, 0), "shin.R": (41, 0, 0)}, (0, 0, 0)
     if clip == "fall":
-        lean = ramp(phase, 0.0, 0.84)
-        return {"root": (-79 * lean, 17 * lean, -3 * lean), "chest": (-12 * lean, 0, 0),
-                "head": (18 * lean, 0, 0), "thigh.R": (-26 * lean, 0, 0),
-                "shin.R": (25 * lean, 0, 0), "shin.L": (18 * lean, 0, 0),
-                "upper_arm.R": (-35 * lean, 0, 24 * lean),
-                "upper_arm.L": (-48 * lean, 0, -17 * lean)}, (0, 0.105 * lean, 0.23 * lean)
-    beat = sin(tau * phase)
-    return {"chest": (4 * beat, 0, 2 * beat), "head": (-3 * beat, 0, -3 * beat),
-            "forearm.R": (5 * beat, 0, 0), "forearm.L": (-4 * beat, 0, 0)}, (0, 0, 0.004 * beat)
+        buckle = ramp(phase, 0, .20) * (1.0 - ramp(phase, .22, .72))
+        lean = ramp(phase, .12, .79)
+        land = ramp(phase, .65, .90)
+        return {
+            "root": (-111 * lean, 9 * lean, -7 * lean),
+            "hips": (9 * buckle - 4 * lean, 8 * buckle, 12 * lean),
+            "chest": (-15 * buckle - 9 * lean + 7 * land, 3 * lean, -12 * buckle),
+            "head": (-17 * buckle + 18 * land, -9 * lean, 7 * land),
+            "thigh.R": (-34 * buckle - 22 * lean + 23 * land, -7 * land, 5 * lean),
+            "shin.R": (38 * buckle + 31 * lean - 22 * land, 0, 0),
+            "thigh.L": (-22 * buckle - 10 * lean + 13 * land, 8 * land, -9 * lean),
+            "shin.L": (30 * buckle + 22 * lean - 16 * land, 0, 0),
+            "upper_arm.R": (-37 * lean + 19 * buckle + 39 * land, 11 * land, 29 * lean),
+            "forearm.R": (-19 * buckle + 11 * land, 0, 0),
+            "upper_arm.L": (-35 * lean - 21 * buckle + 36 * land, -9 * land, -29 * lean),
+            "forearm.L": (-14 * buckle + 15 * land, 0, 0),
+        }, (-.026 * lean, -.44 * lean + .019 * buckle, .24 * lean - .048 * buckle)
+    breath = (1.0 - cos(beat)) * .5
+    return {
+        "hips": (-breath, 0, 0), "chest": (4 * breath, 0, 2 * sin(beat)),
+        "head": (-3 * breath, -2 * sin(beat), -3 * sin(beat)),
+        "upper_arm.R": (2 * breath, 0, 3 * sin(beat)),
+        "upper_arm.L": (2 * breath, 0, 3 * sin(beat)),
+        "forearm.R": (5 * breath, 0, 0), "forearm.L": (4 * breath, 0, 0),
+    }, (0, 0, -.018 + .008 * breath)
+
+
+def extend_goblin_claw(rig, phase):
+    extension = ramp(phase, .39, GOBLIN_SWIPE_CONTACT) * (1.0 - ramp(phase, .68, .94))
+    if extension <= 0.0:
+        return
+    bpy.context.view_layer.update()
+    upper, lower, hand = (rig.pose.bones[f"{part}.R"] for part in ("upper_arm", "forearm", "hand"))
+    first = lower.bone.head_local - upper.bone.head_local
+    second = hand.bone.head_local - lower.bone.head_local
+    target = upper.head + Vector((-.122, -.302, -.108))
+    orientation = hand.matrix.to_quaternion()
+    aim = hand.tail - hand.head
+    correction = aim.rotation_difference(Vector((-.10, -.97, -.22)))
+    place_wrist(rig, (upper, lower, hand, first, second, None, None),
+                hand.head.lerp(target, extension), orientation.slerp(correction @ orientation, extension),
+                Vector((-.59, .18, -.83)))
+
+
+def set_goblin_pose(rig, clip, phase, stride):
+    angles, shift = goblin_pose(clip, phase)
+    set_pose(rig, angles, shift)
+    if clip == "walk":
+        walk_legs(rig, phase, stride, running=False)
+    elif clip == "swipe":
+        # Push from the right boot; hit after the left boot has caught the step.
+        step = ramp(phase, .35, GOBLIN_SWIPE_CONTACT) * (1.0 - ramp(phase, .72, 1.0))
+        lift = .057 * ramp(phase, .35, .47) * (1.0 - ramp(phase, .47, GOBLIN_SWIPE_CONTACT))
+        lift += .041 * ramp(phase, .73, .85) * (1.0 - ramp(phase, .85, 1.0))
+        plant_leg(rig, "L", .115 * step, lift, .007 * step, -9 * lift / .057)
+        plant_leg(rig, "R", 0., 0.)
+        extend_goblin_claw(rig, phase)
+    elif clip == "idle":
+        plant_leg(rig, "L", 0., 0.)
+        plant_leg(rig, "R", 0., 0.)
+
+
+def goblin_floor_offset(clip, pose_height, floor, feet):
+    if clip == "airborne":
+        return 0.
+    if clip == "fall":
+        return floor - pose_height.min()
+    return floor - pose_height[feet].min()
+
+
+def coordinates(obj):
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    vertices = evaluated.data.vertices
+    data = np.empty(len(vertices) * 3, dtype=np.float32)
+    vertices.foreach_get("co", data)
+    matrix = np.asarray(evaluated.matrix_world)
+    world = data.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+    result = world[:, [0, 2, 1]]
+    result[:, 2] *= -1.0
+    return result
