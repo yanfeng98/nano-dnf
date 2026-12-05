@@ -14,7 +14,7 @@
 | 赤哥布林 | [赤陶巫徒](goblin-red/overview.png) · [低模与 Blender 工程](goblin-red/model/README.md) | 赤红皮肤、缩小头脸、强化瘦长的裸露四肢 |
 | 诅咒之赤哥布林 | [与赤哥布林共用](goblin-red/overview.png) | 暗色光环独立，去掉旧版额外兽角 |
 | 牛头怪 | [树根蛮卫](brute/overview.png) · [原件、低模与 Blender 工程](brute/model/README.md) | 黄褐色、宽短口鼻和微张下颌，一臂低垂、一臂屈肘，前后错步 |
-| 领主 · 牛头巨兽 | [铁角林王](boss/overview.png) | 同用低头短吻、错步和高低错开的双臂，增厚肩背，保留红褐肤色、短白额鬃和原创项圈 |
+| 领主 · 牛头巨兽 | [铁角林王](boss/overview.png) · [原件、低模与 Blender 工程](boss/model/README.md) | 同用低头短吻、错步和高低错开的双臂，增厚肩背，保留红褐肤色、短白额鬃和原创项圈 |
 
 单图顺序为顶视、左前 45°、正面、右前 45°、左侧、右侧、背面和底视。左右按角色自身计算。斜前角是目测参考，各图的小配件位置以正、侧、背面交叉核对。
 
