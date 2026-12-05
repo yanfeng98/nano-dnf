@@ -62,12 +62,14 @@ impl Mul<f32> for Vec3 {
 pub(super) struct Material {
     rgb: [u8; 3],
     glow: f32,
+    alpha: u8,
 }
 
 pub(super) const fn color(r: u8, g: u8, b: u8) -> Material {
     Material {
         rgb: [r, g, b],
         glow: 0.0,
+        alpha: 255,
     }
 }
 
@@ -75,6 +77,15 @@ pub(super) const fn light(r: u8, g: u8, b: u8) -> Material {
     Material {
         rgb: [r, g, b],
         glow: 0.85,
+        alpha: 255,
+    }
+}
+
+pub(super) fn trail_light(alpha: u8) -> Material {
+    Material {
+        rgb: [255, 226, 157],
+        glow: 1.0,
+        alpha,
     }
 }
 
@@ -186,23 +197,12 @@ pub(super) struct Pose {
     position: Vec3,
     sin: f32,
     cos: f32,
-    pitch: (f32, f32),
 }
 
 impl Pose {
     pub fn at(position: Vec3, yaw: f32) -> Self {
         let (sin, cos) = yaw.sin_cos();
-        Self {
-            position,
-            sin,
-            cos,
-            pitch: (0.0, 1.0),
-        }
-    }
-
-    pub fn tilted(mut self, angle: f32) -> Self {
-        self.pitch = angle.sin_cos();
-        self
+        Self { position, sin, cos }
     }
 
     fn world(self, point: Vec3) -> Vec3 {
@@ -210,12 +210,6 @@ impl Pose {
     }
 
     fn direction(self, point: Vec3) -> Vec3 {
-        let (sin_pitch, cos_pitch) = self.pitch;
-        let point = v(
-            point.x,
-            point.y * cos_pitch - point.z * sin_pitch,
-            point.z * cos_pitch + point.y * sin_pitch,
-        );
         v(
             point.x * self.cos + point.z * self.sin,
             point.y,
@@ -359,7 +353,7 @@ impl<'a> Rasterizer<'a> {
             let [r, g, b] = rgb;
             self.triangle(
                 [a, self.project(clipped[i - 1]), self.project(clipped[i])],
-                |_| [r, g, b, 255],
+                |_| [r, g, b, material.alpha],
             );
         }
     }
@@ -420,11 +414,22 @@ impl<'a> Rasterizer<'a> {
                 let mut inv_z = dot(row, weights) + depth_step * first as f32;
                 for index in stride + first as usize..=stride + last as usize {
                     if inv_z > self.depth[index] {
-                        self.depth[index] = inv_z;
                         let column = (index - stride) as f32;
                         let weighted =
                             std::array::from_fn(|i| (row[i] + dx[i] * column) * weights[i] / inv_z);
-                        self.pixels[4 * index..4 * index + 4].copy_from_slice(&shade(weighted));
+                        let rgba = shade(weighted);
+                        let pixel = &mut self.pixels[4 * index..4 * index + 4];
+                        if rgba[3] == 255 {
+                            self.depth[index] = inv_z;
+                            pixel.copy_from_slice(&rgba);
+                        } else {
+                            let alpha = u16::from(rgba[3]);
+                            for i in 0..3 {
+                                pixel[i] = ((u16::from(rgba[i]) * alpha
+                                    + u16::from(pixel[i]) * (255 - alpha))
+                                    / 255) as u8;
+                            }
+                        }
                     }
                     inv_z += depth_step;
                 }

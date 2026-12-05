@@ -2,12 +2,12 @@
 
 use super::actor_mesh::actors;
 use super::mesh::{color, light, v, Mesh, Pose, Rasterizer, Vec3};
-use super::{world, ScoutAttack, WORLD_SCALE};
-use core_rs::combat::{death_lie, smoke_life};
+use super::motion::{goblin_pose, player_pose};
+use super::{world, MotionCycles, WORLD_SCALE};
 use core_rs::constants::{band_depth, ARENA_GROUND_Y, BAND_DEFAULT_BACK_Y};
 use core_rs::training::{LEFT_WALL, RIGHT_WALL};
 use core_rs::State;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::FRAC_PI_2;
 use std::sync::OnceLock;
 
 struct Forest {
@@ -18,14 +18,7 @@ struct Forest {
     hit: Mesh,
 }
 
-pub(super) fn draw(
-    raster: &mut Rasterizer<'_>,
-    state: &State,
-    target: Vec3,
-    player_position: Vec3,
-    heading: f32,
-    attack: Option<ScoutAttack>,
-) {
+pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, motion: MotionCycles) {
     static FOREST: OnceLock<Forest> = OnceLock::new();
     let forest = FOREST.get_or_init(build);
     let (swordsman, goblin) = actors();
@@ -43,41 +36,16 @@ pub(super) fn draw(
         }
         let position = world(enemy.x, enemy.y, enemy.z);
         let yaw = enemy.facing as f32 * FRAC_PI_2;
-        let stride = if enemy.on_ground && enemy.vx.hypot(enemy.vz) > 1.0 {
-            (state.time as f32 * 15.0).sin()
-        } else {
-            0.0
-        };
-        let falling = if enemy.dead {
-            let elapsed = death_lie(enemy) + smoke_life(enemy) - enemy.dying;
-            (elapsed / 0.20).clamp(0.0, 1.0) as f32
-        } else if enemy.knockdown > 0.0 && enemy.on_ground {
-            1.0
-        } else {
-            0.0
-        };
-        let lean = if falling > 0.0 {
-            -FRAC_PI_2 * falling
-        } else if enemy.attack_timer > 0.0 {
-            let phase = (1.0 - enemy.attack_timer / enemy.attack_duration).clamp(0.0, 1.0);
-            (phase as f32 * TAU).sin() * -0.30
-        } else if enemy.hit_flash_timer > 0.0 {
-            -0.26
-        } else {
-            stride * 0.05
-        };
+        let (clip, phase) = goblin_pose(enemy, state.time, motion);
         raster.render(
             &forest.shadow,
             Pose::at(world(enemy.x, ARENA_GROUND_Y, enemy.z), yaw),
         );
         goblin.draw(
             raster,
-            Pose::at(
-                position + v(0.0, stride.abs() * 0.025 + falling * 0.35, 0.0),
-                yaw,
-            )
-            .tilted(lean),
-            0.0,
+            Pose::at(position, yaw),
+            clip as usize,
+            phase,
             enemy.hit_flash_timer > 0.0,
         );
         if enemy.hit_flash_timer > 0.0 {
@@ -86,24 +54,14 @@ pub(super) fn draw(
     }
 
     let player = &state.player;
-    let time = state.time as f32;
-    let frame = match attack {
-        Some(ScoutAttack::Swing(phase) | ScoutAttack::UpSlash(phase)) => 32.0 + phase * 19.0,
-        None if player.on_ground && player.vx.hypot(player.vz) > 1.0 => {
-            16.0 + (time * 1.4).fract() * 15.0
-        }
-        None => (time * 0.5).fract() * 15.0,
-    };
+    let (clip, phase, heading) = player_pose(player, state.time, motion);
     raster.render(
         &forest.shadow,
         Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
     );
-    swordsman.draw(
-        raster,
-        Pose::at(player_position, heading),
-        frame,
-        player.hurt_timer > 0.0,
-    );
+    let pose = Pose::at(world(player.x, player.y, player.z), heading);
+    swordsman.draw(raster, pose, clip as usize, phase, player.hurt_timer > 0.0);
+    swordsman.sword_trail(raster, pose, clip, phase);
 }
 
 fn build() -> Forest {
@@ -210,7 +168,36 @@ fn build() -> Forest {
         ground,
         tree,
         trees,
-        shadow: super::figures::shadow(0.40, 0.31),
+        shadow: shadow(0.40, 0.31),
         hit,
     }
+}
+
+fn shadow(radius_x: f32, radius_z: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    // Broken into two coplanar rings with a darker core for a visible contact shadow.
+    for i in 0..20 {
+        let angle = |j: usize| j as f32 * std::f32::consts::TAU / 20.0;
+        let at = |j, t| {
+            v(
+                angle(j).cos() * radius_x * t,
+                0.024,
+                angle(j).sin() * radius_z * t,
+            )
+        };
+        mesh.quad(
+            at(i, 0.74),
+            at(i, 1.0),
+            at(i + 1, 1.0),
+            at(i + 1, 0.74),
+            color(41, 56, 63),
+        );
+        mesh.triangle(
+            v(0.0, 0.024, 0.0),
+            at(i, 0.74),
+            at(i + 1, 0.74),
+            color(27, 42, 49),
+        );
+    }
+    mesh
 }

@@ -15,7 +15,6 @@ mod training;
 
 use audio::AudioEngine;
 use core_rs::constants::{DEFAULT_STAGE, DT, VIEW_LEFT};
-use core_rs::training::TrainingArena;
 use core_rs::TABLES;
 use render_rs::{
     render_frame, Canvas, GlyphCache, ModalOverlay, SceneContent, SceneFrame, SpriteStore,
@@ -29,7 +28,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
-use training::TrainingView;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
@@ -145,7 +143,6 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::F2 => SessionKey::F2,
         KeyCode::F3 => SessionKey::F3,
         KeyCode::F4 => SessionKey::F4,
-        KeyCode::F5 => SessionKey::F5,
         KeyCode::F6 => SessionKey::F6,
         KeyCode::KeyA => SessionKey::KeyA,
         KeyCode::KeyB => SessionKey::KeyB,
@@ -383,32 +380,11 @@ impl AppState {
                     test_mode: s.test_mode,
                     abyss: s.region_abyss,
                 },
-                ScreenMode::Training
-                    if let Some(inspection) =
-                        s.training.as_ref().and_then(|room| room.inspection) =>
-                {
-                    SceneContent::TrainingInspection {
-                        state: &s.state,
-                        inspection,
-                    }
-                }
-                ScreenMode::Training
-                    if s.training
-                        .as_ref()
-                        .is_some_and(|room| room.view == TrainingView::TwoD) =>
-                {
-                    SceneContent::Training2d { state: &s.state }
-                }
-                ScreenMode::Training => {
-                    let training = s.training.as_ref().expect("active training room");
-                    SceneContent::Training {
-                        state: &s.state,
-                        arena: training.arena,
-                        camera: training.camera,
-                        locked_enemy: training.locked_enemy(&s.state),
-                        paused: s.paused,
-                    }
-                }
+                ScreenMode::Training => SceneContent::Training {
+                    state: &s.state,
+                    motion: s.training.as_ref().expect("active training room").motion,
+                    paused: s.paused,
+                },
                 ScreenMode::Playing => SceneContent::Dungeon {
                     state: &s.state,
                     paused: s.paused,
@@ -479,12 +455,7 @@ impl AppState {
             .skip(off_y)
             .take(dst_h)
             .map(|row| &mut row[off_x..off_x + dst_w]);
-        let forest = self
-            .session
-            .training
-            .as_ref()
-            .is_some_and(|room| room.arena == TrainingArena::Forest);
-        if forest && (dst_w != sw || dst_h != sh) {
+        if self.session.mode == ScreenMode::Training && (dst_w != sw || dst_h != sh) {
             blit_linear(&self.pixmap, rows, dst_w, dst_h);
         } else {
             for (dy, row) in rows.enumerate() {
@@ -633,6 +604,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forest_is_the_only_training_entry_on_the_title_screen() {
+        assert_eq!(map_winit_key(KeyCode::F5), None);
+        assert_eq!(map_winit_key(KeyCode::F6), Some(SessionKey::F6));
+        assert!(render_rs::training::hit_test_training_entry(740.0, 480.0));
+        assert!(!render_rs::training::hit_test_training_entry(740.0, 520.0));
+    }
 
     #[test]
     fn forest_upscaling_blends_neighboring_pixels_and_keeps_image_edges() {

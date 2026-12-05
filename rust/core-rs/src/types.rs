@@ -72,9 +72,6 @@ impl Input {
 pub enum SwingDirection {
     #[default]
     Campaign,
-    Training2D {
-        facing: i32,
-    },
     Training3D {
         heading: f64,
         facing: i32,
@@ -85,14 +82,14 @@ impl SwingDirection {
     pub fn horizontal(self, live_facing: i32) -> i32 {
         match self {
             Self::Campaign => live_facing,
-            Self::Training2D { facing } | Self::Training3D { facing, .. } => facing,
+            Self::Training3D { facing, .. } => facing,
         }
     }
 
     pub fn heading_3d(self) -> Option<f64> {
         match self {
             Self::Training3D { heading, .. } => Some(heading),
-            Self::Campaign | Self::Training2D { .. } => None,
+            Self::Campaign => None,
         }
     }
 }

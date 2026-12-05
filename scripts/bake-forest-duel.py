@@ -6,10 +6,14 @@ Run from the repository root:
 
 from pathlib import Path
 import struct
+import sys
 
 import bmesh
 import bpy
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forest_duel_motion as motion
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "docs/3d-assets"
@@ -20,14 +24,21 @@ MODEL_SPECS = (
         "player/four-path-swordsman/model/four-path-swordsman-rig.glb",
         9_000,
         2.1,
-        (("Idle", 16), ("Walk", 16), ("Slash", 20)),
+        (
+            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 21),
+            ("reverse", 21), ("heavy", 21), ("up", 21), ("jump", 13),
+            ("air_slash", 19), ("hurt", 13), ("fall", 15),
+        ),
     ),
     (
         "goblin",
         "dungeons/mirkwood/monsters/grunt/model/goblin-scout.glb",
         7_000,
         1.45,
-        (),
+        (
+            ("idle", 9), ("walk", 17), ("swipe", 21), ("hurt", 13),
+            ("airborne", 1), ("fall", 15),
+        ),
     ),
 )
 
@@ -116,24 +127,47 @@ def bake(name, source, limit, height, clips):
     assert indices.size and len(mesh.vertices) < 65_536
     uvs = texture_coordinates(mesh)
     texture = base_color_jpeg(mesh)
+    player = name == "swordsman"
+    rig = obj.find_armature() if player else motion.add_goblin_rig(obj)
+    if rig.animation_data:
+        rig.animation_data.use_nla = False
+        rig.animation_data.action = None
+    motion.set_pose(rig, {})
+    bpy.context.view_layer.update()
     reference = coordinates(obj)
     floor = reference[:, 1].min()
     scale = height / (reference[:, 1].max() - floor)
+    foot_vertices = reference[:, 1] < floor + 0.10
+    sword = motion.blade_axis(obj, rig) if player else None
     samples = []
-    if clips:
-        animations = obj.find_armature().animation_data
-        animations.use_nla = False
-        for clip, count in clips:
-            action = bpy.data.actions[clip]
-            animations.action = action
-            animations.action_slot = action.slots[0]
-            start, end = action.frame_range
-            for frame in np.linspace(start, end, count):
-                whole = int(frame)
-                bpy.context.scene.frame_set(whole, subframe=frame - whole)
-                samples.append(coordinates(obj))
-    else:
-        samples.append(reference)
+    sword_samples = []
+    for clip, count in clips:
+        for phase in np.linspace(0.0, 1.0, count):
+            if player:
+                angles, shift, blade = motion.player_pose(clip, phase)
+                motion.set_pose(rig, angles, shift)
+                motion.aim_blade(rig, sword, *blade)
+            else:
+                angles, shift = motion.goblin_pose(clip, phase)
+                motion.set_pose(rig, angles, shift)
+            bpy.context.view_layer.update()
+            pose = coordinates(obj)
+            offset = 0.0
+            if clip == "fall":
+                offset = max(0.0, floor - pose[:, 1].min())
+            elif clip not in ("jump", "airborne", "air_slash"):
+                offset = floor - pose[foot_vertices, 1].min()
+            pose[:, 1] += offset
+            samples.append(pose)
+            if player:
+                bone = rig.pose.bones["sword.R"]
+                grip = bone.head
+                tip = grip + (bone.matrix.to_quaternion() @ sword)
+                points = np.array([tuple(rig.matrix_world @ point) for point in (grip, tip)])
+                points = points[:, [0, 2, 1]]
+                points[:, 1] += offset - floor
+                points[:, 2] *= -1.0
+                sword_samples.append(np.rint(points * scale * 4096.0).astype("<i2"))
     # Collapse coincident vertices, retaining seams where the animated positions
     # differ. UVs are stored per corner, so they survive position welding.
     used_vertices, indices = np.unique(indices, return_inverse=True)
@@ -152,11 +186,14 @@ def bake(name, source, limit, height, clips):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / (name + "-base-color.jpg")).write_bytes(texture)
     with path.open("wb") as file:
-        file.write(struct.pack("<4sII", b"FDM2", len(first), len(indices)))
+        file.write(struct.pack("<4sIII", b"FDM4", len(first), len(indices), len(clips)))
+        file.write(np.array([count for _, count in clips], dtype="<u2").tobytes())
         file.write(indices.tobytes())
         file.write(uvs.tobytes())
         file.write(positions.tobytes())
         file.write(normals.tobytes())
+        if player:
+            file.write(np.stack(sword_samples).tobytes())
     print(f"{path.name}: {len(indices)} triangles, {len(first)} vertices, {len(samples)} frames")
 
 

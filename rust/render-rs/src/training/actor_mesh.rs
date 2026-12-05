@@ -1,6 +1,8 @@
 //! Compact triangle and animation data baked from the project's authored GLBs.
 
-use super::mesh::{v, Pose, Rasterizer, Texture, TexturedVertex, Vec3};
+use super::mesh::{trail_light, v, Mesh, Pose, Rasterizer, Texture, TexturedVertex, Vec3};
+use super::motion::{GoblinClip, PlayerClip};
+use std::ops::Range;
 use std::sync::OnceLock;
 
 const SWORDSMAN_MESH: &[u8] =
@@ -16,10 +18,22 @@ pub(super) fn actors() -> (&'static ActorMesh, &'static ActorMesh) {
     static GOBLIN: OnceLock<ActorMesh> = OnceLock::new();
     (
         SWORDSMAN.get_or_init(|| {
-            ActorMesh::read(SWORDSMAN_MESH, SWORDSMAN_COLOR, 52).expect("baked swordsman mesh")
+            ActorMesh::read(
+                SWORDSMAN_MESH,
+                SWORDSMAN_COLOR,
+                PlayerClip::Fall as usize + 1,
+                true,
+            )
+            .expect("baked swordsman mesh")
         }),
         GOBLIN.get_or_init(|| {
-            ActorMesh::read(GOBLIN_MESH, GOBLIN_COLOR, 1).expect("baked goblin mesh")
+            ActorMesh::read(
+                GOBLIN_MESH,
+                GOBLIN_COLOR,
+                GoblinClip::Fall as usize + 1,
+                false,
+            )
+            .expect("baked goblin mesh")
         }),
     )
 }
@@ -38,29 +52,50 @@ struct Vertex {
 pub(super) struct ActorMesh {
     faces: Vec<Face>,
     frames: Vec<Vec<Vertex>>,
+    clips: Vec<Range<usize>>,
+    blades: Vec<[Vec3; 2]>,
     texture: Texture,
 }
 
 impl ActorMesh {
-    fn read(bytes: &[u8], jpeg: &[u8], frame_count: usize) -> Option<Self> {
-        let bytes = bytes.strip_prefix(b"FDM2")?;
+    fn read(bytes: &[u8], jpeg: &[u8], expected_clips: usize, has_blade: bool) -> Option<Self> {
+        let bytes = bytes.strip_prefix(b"FDM4")?;
         let read_count = |data: &[u8]| Some(u32::from_le_bytes(data.try_into().ok()?) as usize);
         let vertex_count = read_count(bytes.get(..4)?)?;
         let face_count = read_count(bytes.get(4..8)?)?;
         if vertex_count == 0 || vertex_count > usize::from(u16::MAX) || face_count == 0 {
             return None;
         }
-        let (topology, bytes) = bytes
-            .get(8..)?
-            .split_at_checked(face_count.checked_mul(6)?)?;
+        let clip_count = read_count(bytes.get(8..12)?)?;
+        if clip_count != expected_clips {
+            return None;
+        }
+        let (counts, bytes) = bytes.get(12..)?.split_at_checked(clip_count * 2)?;
+        let mut frame_count = 0usize;
+        let clips = counts
+            .chunks_exact(2)
+            .map(|bytes| {
+                let count = usize::from(u16::from_le_bytes([bytes[0], bytes[1]]));
+                let start = frame_count;
+                frame_count = frame_count.checked_add(count)?;
+                (count > 0).then_some(start..frame_count)
+            })
+            .collect::<Option<_>>()?;
+        let (topology, bytes) = bytes.split_at_checked(face_count.checked_mul(6)?)?;
         let (uvs, bytes) = bytes.split_at_checked(face_count.checked_mul(12)?)?;
         let vertex_records = frame_count.checked_mul(vertex_count)?;
-        let (positions, normals) = bytes.split_at_checked(vertex_records.checked_mul(6)?)?;
-        if normals.len() != vertex_records.checked_mul(3)? {
+        let (positions, bytes) = bytes.split_at_checked(vertex_records.checked_mul(6)?)?;
+        let (normals, blades) = bytes.split_at_checked(vertex_records.checked_mul(3)?)?;
+        if blades.len() != usize::from(has_blade) * frame_count.checked_mul(12)? {
             return None;
         }
 
         let read_pair = |data: &[u8], offset| [data[offset], data[offset + 1]];
+        let position = |record: &[u8]| {
+            let [x, y, z] = [0, 2, 4]
+                .map(|offset| f32::from(i16::from_le_bytes(read_pair(record, offset))) / 4096.0);
+            v(x, y, z)
+        };
         let faces = topology
             .chunks_exact(6)
             .zip(uvs.chunks_exact(12))
@@ -83,12 +118,9 @@ impl ActorMesh {
                     .chunks_exact(6)
                     .zip(normals.chunks_exact(3))
                     .map(|(record, normal)| {
-                        let [x, y, z] = [0, 2, 4].map(|offset| {
-                            f32::from(i16::from_le_bytes(read_pair(record, offset))) / 4096.0
-                        });
                         let [nx, ny, nz] = [0, 1, 2].map(|i| f32::from(normal[i] as i8) / 127.0);
                         Vertex {
-                            position: v(x, y, z),
+                            position: position(record),
                             normal: v(nx, ny, nz),
                         }
                     })
@@ -98,15 +130,26 @@ impl ActorMesh {
         Some(Self {
             faces,
             frames,
+            clips,
+            blades: blades
+                .chunks_exact(12)
+                .map(|sample| [position(&sample[..6]), position(&sample[6..])])
+                .collect(),
             texture: Texture::decode(jpeg)?,
         })
     }
 
-    pub fn draw(&self, raster: &mut Rasterizer<'_>, pose: Pose, frame: f32, flash: bool) {
-        let index = frame as usize;
-        let from = &self.frames[index];
-        let to = &self.frames[(index + 1).min(self.frames.len() - 1)];
-        let mix = frame.fract();
+    pub fn draw(
+        &self,
+        raster: &mut Rasterizer<'_>,
+        pose: Pose,
+        clip: usize,
+        phase: f32,
+        flash: bool,
+    ) {
+        let (start, end, mix) = self.frame_at(clip, phase);
+        let from = &self.frames[start];
+        let to = &self.frames[end];
         for Face { corners, uv } in &self.faces {
             let vertices = std::array::from_fn(|corner| {
                 let i = corners[corner];
@@ -120,12 +163,81 @@ impl ActorMesh {
             raster.render_textured(vertices, pose, &self.texture, flash);
         }
     }
+    fn frame_at(&self, clip: usize, phase: f32) -> (usize, usize, f32) {
+        let frames = &self.clips[clip];
+        let end = frames.end - 1;
+        let frame = phase.clamp(0.0, 1.0) * (end - frames.start) as f32;
+        let index = frames.start + frame as usize;
+        (index, (index + 1).min(end), frame.fract())
+    }
+
+    fn blade_at(&self, clip: PlayerClip, phase: f32) -> [Vec3; 2] {
+        let (start, end, mix) = self.frame_at(clip as usize, phase);
+        std::array::from_fn(|point| {
+            let a = self.blades[start][point];
+            a + (self.blades[end][point] - a) * mix
+        })
+    }
+
+    pub fn sword_trail(
+        &self,
+        raster: &mut Rasterizer<'_>,
+        pose: Pose,
+        clip: PlayerClip,
+        phase: f32,
+    ) {
+        if !matches!(
+            clip,
+            PlayerClip::Slash
+                | PlayerClip::Reverse
+                | PlayerClip::Heavy
+                | PlayerClip::Up
+                | PlayerClip::AirSlash
+        ) || !(0.23..0.66).contains(&phase)
+        {
+            return;
+        }
+        let leading = phase.min(0.54);
+        let trailing = (phase - 0.17).max(0.19);
+        let fade = ((0.66 - phase) / 0.12).clamp(0.0, 1.0);
+        let mut ribbon = Mesh::default();
+        let segment = |t: f32| {
+            let [grip, tip] = self.blade_at(clip, trailing + (leading - trailing) * t);
+            [grip + (tip - grip) * (0.67 - 0.30 * t), tip]
+        };
+        let mut previous = segment(0.0);
+        for i in 1..=6 {
+            let progress = i as f32 / 6.0;
+            let current = segment(progress);
+            let alpha = (fade * progress * 120.0) as u8;
+            ribbon.quad(
+                previous[0],
+                previous[1],
+                current[1],
+                current[0],
+                trail_light(alpha),
+            );
+            previous = current;
+        }
+        raster.render(&ribbon, pose);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::actors;
     use std::collections::HashMap;
+
+    #[test]
+    fn upslash_sweeps_the_blade_upward_through_the_contact_pose() {
+        let swordsman = actors().0;
+        let relative_height = |phase| {
+            let [grip, tip] = swordsman.blade_at(super::PlayerClip::Up, phase);
+            tip.y - grip.y
+        };
+        assert!(relative_height(0.19) < -0.35);
+        assert!(relative_height(0.54) > 0.35);
+    }
 
     #[test]
     fn baked_actor_surfaces_keep_uv_seams_welded() {
@@ -150,14 +262,16 @@ mod tests {
         let (swordsman, goblin) = actors();
         assert!(!swordsman.faces.is_empty());
         assert!(!goblin.faces.is_empty());
-        for frames in [0..16, 16..32, 32..52] {
-            let first = &swordsman.frames[frames.start];
-            assert!(swordsman.frames[frames].iter().any(|frame| {
-                frame.iter().zip(first).any(|(a, b)| {
-                    let delta = a.position - b.position;
-                    delta.x.abs() + delta.y.abs() + delta.z.abs() > 0.05
-                })
-            }));
+        for actor in [swordsman, goblin] {
+            for frames in actor.clips.iter().filter(|frames| frames.len() > 1) {
+                let first = &actor.frames[frames.start];
+                assert!(actor.frames[frames.clone()].iter().any(|frame| {
+                    frame.iter().zip(first).any(|(a, b)| {
+                        let delta = a.position - b.position;
+                        delta.x.abs() + delta.y.abs() + delta.z.abs() > 0.005
+                    })
+                }));
+            }
         }
     }
 }

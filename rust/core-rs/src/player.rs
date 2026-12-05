@@ -110,8 +110,6 @@ fn capture_swing_direction(state: &mut State, heading: Option<f64>) {
             facing
         };
         SwingDirection::Training3D { heading, facing }
-    } else if state.stage_id == crate::training::STAGE_ID {
-        SwingDirection::Training2D { facing }
     } else {
         SwingDirection::Campaign
     };

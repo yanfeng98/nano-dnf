@@ -14,4 +14,4 @@
 
 ## 林地试战
 
-标题界面按 `F6` 可试玩。鬼剑士和普通哥布林取自上表的 GLB，运行时使用嵌入程序的网格、平滑法线和原始底色贴图，源模型仍可在 Blender 中编辑。修改 GLB 后，可从仓库根目录运行 `blender -b -t 4 --python-exit-code 1 --python scripts/bake-forest-duel.py` 重新生成 `assets/models/forest-duel/` 中的网格和贴图。
+标题界面按 `F6` 可试玩。鬼剑士和普通哥布林取自上表的 GLB，运行时使用嵌入程序的网格、平滑法线和原始底色贴图，源模型仍可在 Blender 中编辑。鬼剑士的三段普攻、上挑、跳斩和哥布林的步态、抓击与受击动作在 [forest_duel_motion.py](../../scripts/forest_duel_motion.py) 中定义。战斗帧沿用现有伤害判定时机。修改 GLB 或动作源后，可从仓库根目录运行 `blender -b -t 4 --python-exit-code 1 --python scripts/bake-forest-duel.py` 重新生成 `assets/models/forest-duel/` 中的网格和贴图。

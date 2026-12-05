@@ -218,17 +218,8 @@ pub enum SceneContent<'a> {
     },
     Training {
         state: &'a State,
-        arena: core_rs::training::TrainingArena,
-        camera: training::TrainingCamera,
-        locked_enemy: Option<&'a core_rs::types::Enemy>,
+        motion: training::MotionCycles,
         paused: bool,
-    },
-    Training2d {
-        state: &'a State,
-    },
-    TrainingInspection {
-        state: &'a State,
-        inspection: training::CharacterInspection,
     },
     Dungeon {
         state: &'a State,
@@ -349,21 +340,15 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
             hud::draw_title_test_mode_toggle(c, *test_mode, test_hover);
             let training_hover = ov
                 .hover_view
-                .and_then(|(ax, ay)| training::training_entry_at(ax, ay));
-            training::draw_training_entries(c, training_hover);
+                .is_some_and(|(ax, ay)| training::hit_test_training_entry(ax, ay));
+            training::draw_training_entry(c, training_hover);
         }
         SceneContent::Training {
             state,
-            arena,
-            camera,
-            locked_enemy,
+            motion,
             paused,
         } => {
-            training::draw_training(c, state, *camera, *locked_enemy, *arena, *paused);
-        }
-        SceneContent::Training2d { state } => training::draw_side_view(c, state, sprites),
-        SceneContent::TrainingInspection { state, inspection } => {
-            training::draw_character_inspection(c, state, inspection);
+            training::draw_training(c, state, *motion, *paused);
         }
         SceneContent::Dungeon {
             state,
