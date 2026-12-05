@@ -124,7 +124,7 @@ def prepare_grip(rig, blade):
     return straight, sword_rest, arms
 
 
-def place_wrist(rig, arm, wrist, orientation, side):
+def place_wrist(rig, arm, wrist, orientation, elbow_guide):
     upper, lower, hand, first, second, _, _ = arm
     shoulder = upper.head.copy()
     direction = wrist - shoulder
@@ -133,15 +133,24 @@ def place_wrist(rig, arm, wrist, orientation, side):
     maximum = first.length + second.length - 0.001
     distance = max(minimum, min(maximum, direction.length))
     wrist = shoulder + along * distance
-    sign = 1 if side == "L" else -1
-    outward = Vector((sign, 0.16, -0.6))
-    pole = (outward - along * along.dot(outward)).normalized()
+    pole = (elbow_guide - along * along.dot(elbow_guide)).normalized()
     projected = (first.length_squared + distance * distance - second.length_squared) / (2.0 * distance)
     lift = max(0.0, first.length_squared - projected * projected) ** 0.5
     elbow = shoulder + along * projected + pole * lift
     steer_bone(rig, upper.name, upper.bone.matrix_local.to_quaternion().inverted() @ first, elbow - shoulder)
     bpy.context.view_layer.update()
     steer_bone(rig, lower.name, lower.bone.matrix_local.to_quaternion().inverted() @ second, wrist - lower.head)
+    bpy.context.view_layer.update()
+    # Share the hand rotation with the forearm about its long axis. This
+    # keeps the elbow position and avoids concentrating the roll at the wrist.
+    axis = (hand.head - lower.head).normalized()
+    difference = orientation @ hand.matrix.to_quaternion().inverted()
+    projected = Vector((difference.x, difference.y, difference.z)).dot(axis)
+    twist = Quaternion((difference.w, *(axis * projected))).normalized()
+    parent_rotation = lower.matrix.to_quaternion()
+    lower.rotation_quaternion = lower.rotation_quaternion @ parent_rotation.inverted() @ (
+        Quaternion().slerp(twist, 0.46)
+    ) @ parent_rotation
     bpy.context.view_layer.update()
     current = hand.matrix.to_quaternion()
     hand.rotation_quaternion = hand.rotation_quaternion @ current.inverted() @ orientation
@@ -171,6 +180,49 @@ GRIP_PATHS = {
 }
 
 
+# Per-hand roll, shoulder reach/lift, and elbow guide in side/forward/up axes.
+# Together these describe the wind-up, extension and recovery of each arm.
+READY_ARMS = (12, -42, 0., 0., 0., 0., .72, .16, -.60, .72, .16, -.60)
+CUT_ARMS = (22, -54, .021, -.012, .016, -.019, .52, -.31, -.72, .93, .21, -.11)
+RETURN_ARMS = (-7, -24, -.014, .008, .018, .018, .94, .08, .14, .54, -.40, -.35)
+RAISED_ARMS = (2, -29, .010, .025, .016, .031, .73, -.24, .02, .69, -.31, .12)
+COMBO_ARMS = {
+    "slash": (
+        (0.00, READY_ARMS),
+        (0.24, (-12, -20, -.015, .021, .010, .012, .96, .36, .39, .59, -.15, .07)),
+        (0.41, (5, -42, .030, .010, .021, .003, .53, -.53, -.10, .58, -.36, -.36)),
+        (0.54, (28, -59, .031, -.018, .025, -.020, .47, -.37, -.64, .91, .28, -.05)),
+        (0.76, CUT_ARMS),
+        (1.00, CUT_ARMS),
+    ),
+    "reverse": (
+        (0.00, CUT_ARMS),
+        (0.20, CUT_ARMS),
+        (0.36, (6, -43, .034, .001, .037, .006, .40, -.62, -.74, .44, -.64, -.74)),
+        (0.48, (1, -34, .017, .010, .025, .017, .66, -.38, -.36, .67, -.72, -.32)),
+        (0.64, (-13, -18, -.018, .016, .024, .022, .97, .14, .30, .53, -.46, -.19)),
+        (0.81, RETURN_ARMS),
+        (1.00, RETURN_ARMS),
+    ),
+    "heavy": (
+        (0.00, RETURN_ARMS),
+        (0.24, (20, -58, -.012, -.022, -.005, -.016, .88, .32, -.47, .82, .25, -.59)),
+        (0.38, (13, -48, .030, -.007, .028, -.010, .39, -.41, -.72, .52, -.25, -.59)),
+        (0.55, (-2, -28, .019, .028, .019, .027, .76, -.28, .06, .69, -.38, .10)),
+        (0.66, RAISED_ARMS),
+        (1.00, RAISED_ARMS),
+    ),
+}
+
+
+def move_shoulder(rig, side, reach, lift):
+    clavicle = rig.pose.bones[f"clavicle.{side}"]
+    shoulder = rig.pose.bones[f"upper_arm.{side}"]
+    arm_axis = shoulder.bone.head_local - clavicle.bone.head_local
+    guide = shoulder.head - clavicle.head + Vector((0., -reach, lift))
+    steer_bone(rig, clavicle.name, clavicle.bone.matrix_local.to_quaternion().inverted() @ arm_axis, guide)
+
+
 def two_handed_pose(rig, grip, blade_axis, blade_angles, clip, phase):
     # One rigid weapon supplies both grip points. Clamp its path where the
     # intersection of the two arm reaches is smaller than the authored arc.
@@ -189,18 +241,28 @@ def two_handed_pose(rig, grip, blade_axis, blade_angles, clip, phase):
     rotation = direction @ straight
     unit = (rotation @ blade_axis).normalized()
     relative = rotation @ rest.inverted()
+    progress = min(1.0, phase / ACTIVE_COMBO_END)
+    right_roll, left_roll, rr, rz, lr, lz, rx, ry, ru, lx, ly, lu = interpolate_keys(
+        progress, COMBO_ARMS[clip]
+    )
+    guides = {
+        "R": (right_roll, rr, rz, Vector((-rx, ry, ru))),
+        "L": (left_roll, lr, lz, Vector((lx, ly, lu))),
+    }
     hands = {}
     for side, arm in arms.items():
         _, _, hand, first, second, neutral, palm = arm
-        wrap = Quaternion(unit, radians(-42 if side == "L" else 12))
+        roll, reach, lift, _ = guides[side]
+        move_shoulder(rig, side, reach * amount, lift * amount)
+        bpy.context.view_layer.update()
+        wrap = Quaternion(unit, radians(roll))
         orientation = wrap @ relative @ neutral
         seat = unit * GRIP_SEATS[side]
         offset = seat - orientation @ palm
         reach = (first.length + second.length) * 0.985
         hands[side] = (hand.head.copy(), hand.matrix.to_quaternion(), orientation, offset, reach)
 
-    phase_in_swing = min(1.0, phase / ACTIVE_COMBO_END)
-    target = Vector(interpolate_keys(phase_in_swing, GRIP_PATHS[clip]))
+    target = Vector(interpolate_keys(progress, GRIP_PATHS[clip]))
     for _ in range(12):
         for side, arm in arms.items():
             _, _, _, offset, reach = hands[side]
@@ -208,13 +270,24 @@ def two_handed_pose(rig, grip, blade_axis, blade_angles, clip, phase):
             delta = target + offset - shoulder
             if delta.length > reach:
                 target = shoulder - offset + delta.normalized() * reach
+    hilt_origin = initial.translation.lerp(target, amount)
+    hilt_rotation = initial.to_quaternion().slerp(rotation, amount)
+    hilt_axis = (hilt_rotation @ blade_axis).normalized()
     for side, arm in arms.items():
-        wrist, initial_hand, orientation, offset, _ = hands[side]
-        place_wrist(rig, arm, wrist.lerp(target + offset, amount), initial_hand.slerp(orientation, amount), side)
+        wrist, initial_hand, orientation, _, _ = hands[side]
+        _, _, _, guide = guides[side]
+        # The dominant hand follows the hilt first. The off hand reaches for
+        # its seat after the lift and releases before the sword returns.
+        contact = ramp(amount, 0.0, .60) if side == "R" else ramp(amount, .14, 1.0)
+        hand_rotation = initial_hand.slerp(orientation, contact)
+        seat = hilt_origin + hilt_axis * GRIP_SEATS[side]
+        desired = seat - hand_rotation @ arm[-1]
+        neutral_guide = Vector((-.72 if side == "R" else .72, .16, -.60))
+        place_wrist(rig, arm, wrist.lerp(desired, contact), hand_rotation,
+                    neutral_guide.lerp(guide, contact))
 
     bpy.context.view_layer.update()
-    sword.matrix = Matrix.LocRotScale(initial.translation.lerp(target, amount),
-                                     initial.to_quaternion().slerp(rotation, amount), Vector((1, 1, 1)))
+    sword.matrix = Matrix.LocRotScale(hilt_origin, hilt_rotation, Vector((1, 1, 1)))
     bpy.context.view_layer.update()
     if amount > 0.999:
         origin = sword.head
@@ -278,7 +351,7 @@ def steer_bone(rig, name, axis, target):
     bone.rotation_quaternion = bone.rotation_quaternion @ orientation.inverted() @ delta @ orientation
 
 
-def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0):
+def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0):
     thigh, shin, foot = (rig.pose.bones[f"{part}.{side}"] for part in ("thigh", "shin", "foot"))
     hip_rest, knee_rest, ankle_rest = (bone.bone.head_local for bone in (thigh, shin, foot))
     ankle = ankle_rest + Vector((width, -forward, lift))
@@ -291,7 +364,8 @@ def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0):
     upper, lower = femur.length, calf.length
     reach = min(line.length, upper + lower - 0.001)
     ankle = hip + direct * reach
-    plane = Vector((0, -1, 0))
+    heading = radians(turn)
+    plane = Vector((sin(heading), -cos(heading), 0))
     pole = (plane - direct * direct.dot(plane)).normalized()
     along = (upper * upper + reach * reach - lower * lower) / (2.0 * reach)
     bend = max(0.0, upper * upper - along * along) ** 0.5
@@ -301,8 +375,9 @@ def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0):
     steer_bone(rig, shin.name, shin.bone.matrix_local.to_quaternion().inverted() @ calf, ankle - shin.head)
     bpy.context.view_layer.update()
     rest = foot.bone.matrix_local.to_quaternion()
-    pitch = Euler((radians(foot_angle), 0, 0)).to_quaternion()
-    foot.rotation_quaternion = foot.rotation_quaternion @ foot.matrix.to_quaternion().inverted() @ pitch @ rest
+    rotation = Euler((radians(foot_angle), 0, heading)).to_quaternion()
+    foot.rotation_quaternion = foot.rotation_quaternion @ foot.matrix.to_quaternion().inverted() @ rotation @ rest
+    return line.length - reach
 
 
 def walk_legs(rig, phase, stride, running):
@@ -439,84 +514,133 @@ def combo_blade(clip, phase):
     return interpolate_keys(active, keys)
 
 
-# Extra body motion for grounded normals only. Each key adds a root shift
-# (right, back, up) and pelvis/chest pitch and yaw to the base pose. Carry
-# the same finish into the start of the next slash.
-FIRST_WEIGHT = (-.021, -.033, -.042, 4, 7, 10, -9)
-SECOND_WEIGHT = (.018, .018, -.020, -4, -7, -9, 9)
+# Root offset (right, back, up), then added pelvis and chest rotations.
+# The tilt through the hips and spine transfers weight over the planted leg.
+FIRST_WEIGHT = (-.032, -.045, -.049, (5, -8, 16), (5, 8, -14))
+SECOND_WEIGHT = (.035, .013, -.067, (-5, 9, -17), (-8, -10, 15))
+HEAVY_WEIGHT = (-.036, .006, -.067, (-10, -9, 11), (-16, 6, -13))
+NEUTRAL_WEIGHT = (0., 0., 0., (0, 0, 0), (0, 0, 0))
 COMBO_WEIGHT = {
     "slash": (
-        (0.00, (0,) * 7),
-        (0.24, (.027, .039, -.027, -3, -8, -9, 12)),
-        (0.41, (-.014, -.024, -.022, 3, 7, 10, -8)),
-        (0.53, FIRST_WEIGHT),
+        (0.00, NEUTRAL_WEIGHT),
+        (0.24, (.045, .047, -.060, (-2, 10, -18), (-13, -12, 18))),
+        (0.38, (-.010, -.019, -.025, (2, -5, 16), (6, 2, -11))),
+        (0.47, (-.041, -.052, -.057, (6, -10, 20), (8, 11, -16))),
+        (0.73, FIRST_WEIGHT),
         (1.00, FIRST_WEIGHT),
     ),
     "reverse": (
         (0.00, FIRST_WEIGHT),
         (0.22, FIRST_WEIGHT),
-        (0.36, (-.031, -.040, -.025, 4, 9, 5, -4)),
-        (0.44, (-.014, -.024, -.025, 2, 4, 4, -1)),
-        (0.64, SECOND_WEIGHT),
+        (0.36, (-.041, -.048, -.035, (5, -8, 16), (4, 7, -9))),
+        (0.44, (-.014, -.020, -.053, (2, -4, 4), (4, 4, -1))),
+        (0.65, SECOND_WEIGHT),
         (1.00, SECOND_WEIGHT),
     ),
     "heavy": (
         (0.00, SECOND_WEIGHT),
-        (0.20, (.033, .021, -.089, 8, 7, -7, 10)),
-        (0.28, (.019, .008, -.091, 7, 12, -6, 6)),
-        (0.38, (-.024, -.041, -.055, 5, 8, 8, -5)),
-        (0.54, (-.021, -.025, -.027, -8, -13, 9, -6)),
-        (0.65, (-.031, -.006, -.035, -10, -18, 5, -9)),
-        (1.00, (-.031, -.006, -.035, -10, -18, 5, -9)),
+        (0.18, (.055, .041, -.097, (9, 11, -6), (-8, -10, 13))),
+        (0.28, (.022, .013, -.097, (8, 6, 14), (-7, -5, 7))),
+        (0.41, (-.039, -.053, -.066, (6, -10, 15), (11, 9, -9))),
+        (0.54, (-.035, -.004, -.063, (-8, -10, 14), (-12, 9, -11))),
+        (0.67, HEAVY_WEIGHT),
+        (1.00, HEAVY_WEIGHT),
     ),
 }
 
 
 def combo_weight(angles, shift, clip, phase):
-    keys = COMBO_WEIGHT[clip]
     active = phase / ACTIVE_COMBO_END
-    if active > 1.0:
-        keys = ((1.0, keys[-1][1]), (1.0 / ACTIVE_COMBO_END, (0,) * 7))
-    x, y, z, hip_pitch, chest_pitch, hip_yaw, chest_yaw = interpolate_keys(active, keys)
-    for bone, pitch, yaw in (("pelvis", hip_pitch, hip_yaw), ("chest", chest_pitch, chest_yaw)):
-        a, b, c = angles[bone]
-        angles[bone] = (a + pitch, b, c + yaw)
-    return shift[0] + x, shift[1] + y, shift[2] + z
+    root_keys = []
+    pelvis_keys = []
+    chest_keys = []
+    recovery = (
+        (1.08, (-.020, -.041, -.046, (2, -4, 3), (1, 3, -3))),
+        (1.18, (.013, -.002, -.028, (1, 3, -3), (1, -3, 4))),
+        (1.0 / ACTIVE_COMBO_END, NEUTRAL_WEIGHT),
+    )
+    for at, (x, y, z, pelvis, chest) in (*COMBO_WEIGHT[clip], *recovery):
+        root_keys.append((at, (x, y, z)))
+        pelvis_keys.append((at, pelvis))
+        chest_keys.append((at, chest))
+    for bone, keys in (("pelvis", pelvis_keys), ("chest", chest_keys)):
+        angles[bone] = tuple(a + b for a, b in zip(angles[bone], interpolate_keys(active, keys)))
+    return tuple(a + b for a, b in zip(shift, interpolate_keys(active, root_keys)))
 
 
-# Lead reach/lift, rear reach/lift and lateral offset for each foot. Plant
-# targets stay fixed between steps. The attacking right leg lands on contact.
-NEUTRAL_FEET = (.045, 0., -.045, 0., -.006, .006, 0.)
-FIRST_FINISH_FEET = (.174, 0., -.105, 0., -.030, .020, 11.)
-SECOND_FINISH_FEET = (.174, 0., -.050, 0., -.030, .034, 0.)
+# Each foot key contains forward distance, lift, lateral offset, pitch and yaw.
+# The right boot leads. Negative pitch brings the heel down first and positive
+# pitch leaves the ball of the foot planted as the heel rises.
+READY_LEAD = (.045, 0., -.006, 0., 0.)
+READY_REAR = (-.045, 0., .006, 0., 0.)
+CUT_LEAD = (.202, 0., -.035, 0., -12.)
+CUT_REAR = (-.123, 0., .025, 16., 21.)
+RETURN_LEAD = (.202, 0., -.035, 11., -4.)
+RETURN_REAR = (-.045, 0., .049, 0., 25.)
+HEAVY_LEAD = (.234, 0., -.054, 0., -13.)
+HEAVY_REAR = (-.045, 0., .049, 24., 25.)
 COMBO_FEET = {
     "slash": (
-        (0.00, NEUTRAL_FEET),
-        (0.09, (.045, 0., -.045, 0., -.006, .006, 0.)),
-        (0.17, (.045, 0., -.074, .031, -.006, .012, 0.)),
-        (0.24, (.045, 0., -.105, 0., -.006, .020, 0.)),
-        (0.32, (.092, .055, -.105, 0., -.017, .020, 3.)),
-        (0.41, (.174, 0., -.105, 0., -.030, .020, 8.)),
-        (0.53, FIRST_FINISH_FEET),
-        (1.00, FIRST_FINISH_FEET),
+        (
+            (0.00, READY_LEAD), (0.24, READY_LEAD),
+            (0.32, (.106, .067, -.023, -17., -10.)),
+            (0.41, (.202, 0., -.035, -13., -12.)),
+            (0.49, CUT_LEAD), (1.00, CUT_LEAD),
+        ),
+        (
+            (0.00, READY_REAR), (0.08, READY_REAR),
+            (0.16, (-.081, .042, .014, 6., 13.)),
+            (0.24, (-.123, 0., .025, 0., 21.)),
+            (0.44, CUT_REAR), (1.00, CUT_REAR),
+        ),
     ),
     "reverse": (
-        (0.00, FIRST_FINISH_FEET),
-        (0.33, FIRST_FINISH_FEET),
-        (0.44, (.174, 0., -.105, 0., -.030, .020, 0.)),
-        (0.53, (.174, 0., -.078, .048, -.030, .029, 0.)),
-        (0.62, SECOND_FINISH_FEET),
-        (1.00, SECOND_FINISH_FEET),
+        (
+            (0.00, CUT_LEAD), (0.40, CUT_LEAD),
+            (0.65, RETURN_LEAD), (1.00, RETURN_LEAD),
+        ),
+        (
+            (0.00, CUT_REAR), (0.34, CUT_REAR),
+            (0.44, (-.123, 0., .025, 22., 21.)),
+            (0.54, (-.093, .063, .040, 6., 24.)),
+            (0.63, RETURN_REAR), (1.00, RETURN_REAR),
+        ),
     ),
     "heavy": (
-        (0.00, SECOND_FINISH_FEET),
-        (0.20, SECOND_FINISH_FEET),
-        (0.28, (.184, .063, -.050, 0., -.039, .034, 5.)),
-        (0.38, (.216, 0., -.050, 0., -.046, .034, 15.)),
-        (0.54, (.216, 0., -.050, 0., -.046, .034, 19.)),
-        (1.00, (.216, 0., -.050, 0., -.046, .034, 19.)),
+        (
+            (0.00, RETURN_LEAD), (0.18, (.202, 0., -.035, 8., -4.)),
+            (0.29, (.173, .073, -.047, -14., -11.)),
+            (0.38, (.234, 0., -.054, -12., -13.)),
+            (0.46, HEAVY_LEAD), (1.00, HEAVY_LEAD),
+        ),
+        (
+            (0.00, RETURN_REAR), (0.18, (-.045, 0., .049, 9., 25.)),
+            (0.35, (-.045, 0., .049, 26., 25.)),
+            (0.57, HEAVY_REAR), (1.00, HEAVY_REAR),
+        ),
     ),
 }
+
+# Heel and ball positions measured on the source mesh, in armature space.
+# The rig's foot bones extend past the boots and do not locate the pivots.
+BOOT_CONTACT = {
+    "R": (Vector((-.089, .034, .004)), Vector((-.115, -.074, .008))),
+    "L": (Vector(( .131, .036, .003)), Vector(( .159, -.073, .008))),
+}
+
+
+def combo_boot(rig, side, control):
+    forward, lift, width, pitch, yaw = control
+    heel, ball = BOOT_CONTACT[side]
+    foot = rig.data.bones[f"foot.{side}"]
+    # Move the ankle by the inverse pivot displacement. A turned boot can
+    # peel off the ground or land on its heel without the contact point skating.
+    pivot = (ball if pitch >= 0 else heel) - foot.head_local
+    pitch_rotation = Quaternion((1, 0, 0), radians(pitch))
+    yaw_rotation = Quaternion((0, 0, 1), radians(yaw))
+    centre = (heel + ball) * .5 - foot.head_local
+    shift = yaw_rotation @ (pitch_rotation @ pivot - pivot + centre) - centre
+    return plant_leg(rig, side, forward + shift.y, lift - shift.z, width - shift.x, pitch, yaw)
 
 
 SKILL_FEET = {
@@ -549,32 +673,34 @@ def skill_legs(rig, clip, phase):
 
 
 def combo_legs(rig, clip, phase, lunge_distance):
-    keys = COMBO_FEET[clip]
+    lead_keys, rear_keys = COMBO_FEET[clip]
     active = phase / ACTIVE_COMBO_END
-    # The simulation advances the actor during the third cut. Subtract that
-    # travel in mesh space so the rear toe stays at its original world position.
+    # Subtract the simulation's forward travel from the planted rear foot.
     travel = lunge_distance * ramp(active, 0.20, 0.38) if clip == "heavy" else 0.0
     if phase > ACTIVE_COMBO_END:
-        lead, _, rear, _, lead_width, rear_width, pitch = keys[-1][1]
+        rear, _, rear_width, pitch, yaw = rear_keys[-1][1]
         rear -= travel
-        keys = (
-            (0.00, (lead, 0., rear, 0., lead_width, rear_width, pitch)),
-            (0.28, (lead, 0., rear * .60, .062, lead_width, rear_width * .6, pitch * .3)),
-            (0.54, (lead, 0., -.045, 0., lead_width, .006, 0.)),
-            (0.78, (lead * .59, .039, -.045, 0., lead_width * .49, .006, 0.)),
-            (1.00, NEUTRAL_FEET),
+        rear_keys = (
+            (0.00, (rear, 0., rear_width, pitch, yaw)),
+            (0.28, (rear * .55, .068, rear_width * .6, -4., yaw * .55)),
+            (0.54, READY_REAR),
+            (1.00, READY_REAR),
+        )
+        lead, _, lead_width, pitch, yaw = lead_keys[-1][1]
+        lead_keys = (
+            (0.00, lead_keys[-1][1]),
+            (0.54, (lead, 0., lead_width, 11., yaw)),
+            (0.78, (lead * .61, .057, lead_width * .49, -9., yaw * .45)),
+            (1.00, READY_LEAD),
         )
         active = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
         travel = 0.0
-    lead, lead_lift, rear, rear_lift, lead_width, rear_width, rear_pitch = interpolate_keys(active, keys)
-    assert min(lead_lift, rear_lift) < 0.001, f"{clip} loses both support feet at {active:.3f}"
-    plant_leg(rig, "R", lead, lead_lift, lead_width)
-    # Roll around the ball of the rear foot by compensating the ankle for
-    # the toe's local displacement. A lifted foot still follows its step arc.
-    foot = rig.data.bones["foot.L"]
-    toe = foot.tail_local - foot.head_local
-    pivot_shift = Euler((radians(rear_pitch), 0, 0)).to_quaternion() @ toe - toe
-    plant_leg(rig, "L", rear - travel + pivot_shift.y, rear_lift - pivot_shift.z, rear_width, rear_pitch)
+    lead = interpolate_keys(active, lead_keys)
+    rear = interpolate_keys(active, rear_keys)
+    feet = (("R", lead), ("L", (rear[0] - travel, *rear[1:])))
+    errors = [(control[1], combo_boot(rig, side, control)) for side, control in feet]
+    support_error = max(error for lift, error in errors if lift < 0.001)
+    assert support_error < .012, f"{clip} at {phase:.3f}: supporting boot misses by {support_error:.4f}"
 
 
 STRIKES = {

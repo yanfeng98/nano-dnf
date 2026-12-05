@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn third_combo_cut_finishes_high_and_the_first_two_chain_without_a_weapon_jump() {
+    fn third_combo_cut_finishes_high_and_the_first_two_chain_without_a_pose_jump() {
         use super::PlayerClip;
         let swordsman = actors().0;
         let [grip, tip] = swordsman.blade_at(PlayerClip::Heavy, PlayerClip::Heavy.sample(0.80));
@@ -299,6 +299,19 @@ mod tests {
                 let diff = previous - next;
                 assert!(diff.x.abs() + diff.y.abs() + diff.z.abs() < 0.015);
             }
+            let frames = &swordsman.clips[end as usize];
+            let active_end = (end.sample(1.0) * (frames.len() - 1) as f32).round() as usize;
+            let before = &swordsman.frames[frames.start + active_end];
+            let after = &swordsman.frames[swordsman.clips[start as usize].start];
+            let largest_jump = before
+                .iter()
+                .zip(after)
+                .map(|(a, b)| {
+                    let delta = a.position - b.position;
+                    delta.x.abs() + delta.y.abs() + delta.z.abs()
+                })
+                .fold(0.0_f32, f32::max);
+            assert!(largest_jump < 0.015, "{end:?} to {start:?}: {largest_jump}");
         }
     }
 
