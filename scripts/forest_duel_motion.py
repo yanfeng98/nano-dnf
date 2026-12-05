@@ -2,9 +2,10 @@
 
 from math import cos, pi, radians, sin, tau
 
+import bmesh
 import bpy
 import numpy as np
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 
 def ease(value):
@@ -46,6 +47,186 @@ def aim_blade(rig, axis, yaw, pitch):
     target = Vector((sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch)))
     correction = (transform @ axis).normalized().rotation_difference(target)
     sword.rotation_quaternion = transform.inverted() @ correction @ transform
+
+
+# Palm centres in the original model's neutral pose. The ghost hand is larger,
+# so each centre is calibrated separately from the wrists.
+PALM_CENTRES = {
+    "R": Vector((-0.174, -0.010, 0.499)),
+    "L": Vector((0.219, -0.027, 0.466)),
+}
+GRIP_SEATS = {"R": -0.012, "L": -0.071}
+
+
+def extend_hilt(obj, rig, blade):
+    # The source blade starts beyond the original palm. Add a wrapped hilt
+    # from the guard to the pommel so both palms have visible material to hold.
+    bone = rig.data.bones["sword.R"]
+    axis = (bone.matrix_local.to_quaternion() @ blade).normalized()
+    tangent = axis.cross(Vector((1, 0, 0))).normalized()
+    across = axis.cross(tangent)
+    group = obj.vertex_groups["sword.R"].index
+    mesh = bmesh.new()
+    try:
+        mesh.from_mesh(obj.data)
+        weights = mesh.verts.layers.deform.verify()
+        uv_layer = mesh.loops.layers.uv.active
+        # Borrow tone from the source guard by using its existing UV islands.
+        swatches = []
+        for face in mesh.faces:
+            distance = (face.calc_center_median() - bone.head_local).dot(axis)
+            if 0.045 < distance < 0.085 and all(v[weights].get(group, 0.0) > 0.95 for v in face.verts):
+                swatches.extend(tuple(loop[uv_layer].uv) for loop in face.loops)
+        assert swatches, "no hilt texture samples on sword mesh"
+        rings = []
+        for length, radius in [
+            (-0.116, 0.014), (-0.110, 0.021), (-0.098, 0.020),
+            (-0.090, 0.014), (0.027, 0.014), (0.044, 0.017), (0.056, 0.017),
+        ]:
+            ring = []
+            for side in range(10):
+                angle = side * tau / 10.0
+                radial = tangent * cos(angle) + across * sin(angle)
+                vertex = mesh.verts.new(bone.head_local + axis * length + radial * radius)
+                vertex[weights][group] = 1.0
+                ring.append(vertex)
+            rings.append(ring)
+        for ring, (a, b) in enumerate(zip(rings, rings[1:])):
+            for side in range(10):
+                following = (side + 1) % 10
+                face = mesh.faces.new((a[side], a[following], b[following], b[side]))
+                sample = swatches[(side * 5 + ring * 3) % len(swatches)]
+                for loop in face.loops:
+                    loop[uv_layer].uv = sample
+        for ring in (list(reversed(rings[0])), rings[-1]):
+            face = mesh.faces.new(ring)
+            for loop in face.loops:
+                loop[uv_layer].uv = swatches[0]
+        mesh.normal_update()
+        mesh.to_mesh(obj.data)
+    finally:
+        mesh.free()
+    obj.data.update()
+
+
+def prepare_grip(rig, blade):
+    sword_rest = rig.data.bones["sword.R"].matrix_local.to_quaternion()
+    direction = (sword_rest @ blade).normalized()
+    straight = direction.rotation_difference(Vector((0, -1, 0))) @ sword_rest
+    arms = {}
+    for side, palm in PALM_CENTRES.items():
+        upper, lower, hand = (rig.pose.bones[f"{part}.{side}"] for part in ("upper_arm", "forearm", "hand"))
+        upper_rest, lower_rest, hand_rest = (bone.bone for bone in (upper, lower, hand))
+        upper_axis = lower_rest.head_local - upper_rest.head_local
+        lower_axis = hand_rest.head_local - lower_rest.head_local
+        rest = hand_rest.matrix_local.to_quaternion()
+        arms[side] = (upper, lower, hand, upper_axis, lower_axis, rest, rest.inverted() @ (palm - hand_rest.head_local))
+    return straight, sword_rest, arms
+
+
+def place_wrist(rig, arm, wrist, orientation, side):
+    upper, lower, hand, first, second, _, _ = arm
+    shoulder = upper.head.copy()
+    direction = wrist - shoulder
+    along = direction.normalized()
+    minimum = abs(first.length - second.length) + 0.001
+    maximum = first.length + second.length - 0.001
+    distance = max(minimum, min(maximum, direction.length))
+    wrist = shoulder + along * distance
+    sign = 1 if side == "L" else -1
+    outward = Vector((sign, 0.16, -0.6))
+    pole = (outward - along * along.dot(outward)).normalized()
+    projected = (first.length_squared + distance * distance - second.length_squared) / (2.0 * distance)
+    lift = max(0.0, first.length_squared - projected * projected) ** 0.5
+    elbow = shoulder + along * projected + pole * lift
+    steer_bone(rig, upper.name, upper.bone.matrix_local.to_quaternion().inverted() @ first, elbow - shoulder)
+    bpy.context.view_layer.update()
+    steer_bone(rig, lower.name, lower.bone.matrix_local.to_quaternion().inverted() @ second, wrist - lower.head)
+    bpy.context.view_layer.update()
+    current = hand.matrix.to_quaternion()
+    hand.rotation_quaternion = hand.rotation_quaternion @ current.inverted() @ orientation
+
+
+# Hilt path in armature space, with the lead hand nearer the guard. Attack
+# boundaries share the same value so the second hand stays on the grip.
+GRIP_PATHS = {
+    "slash": (
+        (0.00, (-.015, -.140, .650)), (0.15, (-.145, -.065, .740)),
+        (0.29, (-.145, -.065, .740)), (0.41, (.005, -.221, .743)),
+        (0.53, (.130, -.153, .620)), (0.65, (.122, -.075, .604)),
+        (1.00, (.122, -.075, .604)),
+    ),
+    "reverse": (
+        (0.00, (.122, -.075, .604)), (0.19, (.133, -.113, .630)),
+        (0.36, (.007, -.238, .695)), (0.50, (-.113, -.131, .717)),
+        (0.62, (-.148, -.111, .746)), (1.00, (-.148, -.111, .746)),
+    ),
+    "heavy": (
+        (0.00, (-.148, -.111, .746)), (0.20, (-.091, -.077, .540)),
+        (0.38, (.014, -.211, .575)), (0.53, (.018, -.082, .928)),
+        (1.00, (.018, -.082, .928)),
+    ),
+}
+
+
+def two_handed_pose(rig, grip, blade_axis, blade_angles, clip, phase):
+    # One rigid weapon supplies both grip points. Clamp its path where the
+    # intersection of the two arm reaches is smaller than the authored arc.
+    amount = 1.0 - ramp(phase, 0.87, 1.0)
+    if clip == "slash":
+        amount *= ramp(phase, 0.0, 0.072)
+    if amount <= 0:
+        return None
+
+    bpy.context.view_layer.update()
+    sword = rig.pose.bones["sword.R"]
+    initial = sword.matrix.copy()
+    straight, rest, arms = grip
+    yaw, pitch = map(radians, blade_angles)
+    direction = Quaternion((0, 0, 1), yaw) @ Quaternion((1, 0, 0), -pitch)
+    rotation = direction @ straight
+    unit = (rotation @ blade_axis).normalized()
+    relative = rotation @ rest.inverted()
+    hands = {}
+    for side, arm in arms.items():
+        _, _, hand, first, second, neutral, palm = arm
+        wrap = Quaternion(unit, radians(-42 if side == "L" else 12))
+        orientation = wrap @ relative @ neutral
+        seat = unit * GRIP_SEATS[side]
+        offset = seat - orientation @ palm
+        reach = (first.length + second.length) * 0.985
+        hands[side] = (hand.head.copy(), hand.matrix.to_quaternion(), orientation, offset, reach)
+
+    phase_in_swing = min(1.0, phase / ACTIVE_COMBO_END)
+    target = Vector(interpolate_keys(phase_in_swing, GRIP_PATHS[clip]))
+    for _ in range(12):
+        for side, arm in arms.items():
+            _, _, _, offset, reach = hands[side]
+            shoulder = arm[0].head
+            delta = target + offset - shoulder
+            if delta.length > reach:
+                target = shoulder - offset + delta.normalized() * reach
+    for side, arm in arms.items():
+        wrist, initial_hand, orientation, offset, _ = hands[side]
+        place_wrist(rig, arm, wrist.lerp(target + offset, amount), initial_hand.slerp(orientation, amount), side)
+
+    bpy.context.view_layer.update()
+    sword.matrix = Matrix.LocRotScale(initial.translation.lerp(target, amount),
+                                     initial.to_quaternion().slerp(rotation, amount), Vector((1, 1, 1)))
+    bpy.context.view_layer.update()
+    if amount > 0.999:
+        origin = sword.head
+        worst = 0.0
+        for side, arm in arms.items():
+            hand = arm[2]
+            palm = hand.matrix @ arm[-1]
+            expected = origin + (sword.matrix.to_quaternion() @ blade_axis).normalized() * GRIP_SEATS[side]
+            gap = (palm - expected).length
+            assert gap < 0.008, f"{clip} frame {phase:.3f}, {side} grip error {gap:.4f}"
+            worst = max(worst, gap)
+        return worst
+    return None
+
 
 
 STANCE = {
@@ -168,7 +349,7 @@ CROSS = {
     "thigh.R": (12, 0, 8), "shin.R": (9, 0, 0),
 }
 LOW = {
-    **CROSS, "pelvis": (9, 0, -13), "chest": (19, -8, 27), "head": (-5, 0, -12),
+    **CROSS, "pelvis": (13, 0, -13), "chest": (25, -8, 27), "head": (-5, 0, -12),
     "upper_arm.R": (48, 0, 26), "forearm.R": (12, 0, 0),
     "thigh.L": (-24, 0, -8), "shin.L": (34, 0, 0),
     "thigh.R": (11, 0, 6), "shin.R": (20, 0, 0),
@@ -219,7 +400,7 @@ COMBOS = {
     ),
     "heavy": (
         (0.00, CROSS, (0, -.015, -.014), (-124, 5)),
-        (0.20, LOW, (0, .024, -.052), (-143, -34)),
+        (0.20, LOW, (0, .031, -.072), (-143, -34)),
         (0.38, LIFT, (0, -.067, -.045), (6, -33)),
         (0.53, HIGH, (0, -.062, .010), (15, 71)),
         (1.00, HIGH, (0, -.062, .010), (15, 71)),
@@ -227,7 +408,43 @@ COMBOS = {
 }
 
 ACTIVE_COMBO_END = 0.80
+# Each key has lead reach/lift, rear reach/lift, stance width and rear pitch.
+# Moving feet leave the floor before changing position. The rear foot of the
+# final attack rolls onto the toe while the simulation moves the root forward.
+NEUTRAL_FEET = (0.045, 0.0, -0.045, 0.0, 0.006, 0.0)
+FIRST_FINISH_FEET = (0.171, 0.0, -0.108, 0.0, 0.025, 10.0)
+SECOND_FINISH_FEET = (0.120, 0.0, -0.124, 0.0, 0.031, 0.0)
 COMBO_FEET = {
+    "slash": (
+        (0.00, NEUTRAL_FEET),
+        (0.15, (0.047, 0.024, -0.083, 0.0, 0.019, 0.0)),
+        (0.26, (0.074, 0.014, -0.108, 0.0, 0.025, 0.0)),
+        (0.33, (0.100, 0.032, -0.108, 0.0, 0.025, 3.0)),
+        (0.41, (0.155, 0.000, -0.108, 0.0, 0.025, 8.0)),
+        (0.54, FIRST_FINISH_FEET),
+        (1.00, FIRST_FINISH_FEET),
+    ),
+    "reverse": (
+        (0.00, FIRST_FINISH_FEET),
+        (0.36, FIRST_FINISH_FEET),
+        (0.46, (0.171, 0.000, -0.108, 0.0, 0.027, 4.0)),
+        (0.53, (0.142, 0.027, -0.124, 0.0, 0.029, 1.0)),
+        (0.62, SECOND_FINISH_FEET),
+        (1.00, SECOND_FINISH_FEET),
+    ),
+    "heavy": (
+        (0.00, SECOND_FINISH_FEET),
+        (0.20, (0.113, 0.000, -0.124, 0.0, 0.033, 0.0)),
+        (0.27, (0.133, 0.052, -0.160, 0.0, 0.036, 4.0)),
+        (0.33, (0.170, 0.029, -0.219, 0.0, 0.041, 13.0)),
+        (0.38, (0.187, 0.000, -0.269, 0.0, 0.043, 17.0)),
+        (0.53, (0.186, 0.000, -0.262, 0.0, 0.043, 14.0)),
+        (1.00, (0.186, 0.000, -0.262, 0.0, 0.043, 14.0)),
+    ),
+}
+
+
+SKILL_FEET = {
     "slash": (
         (0.00, (0.045, -0.045, 0.000)), (0.20, (0.076, -0.108, 0.022)),
         (0.41, (0.147, -0.108, 0.023)), (0.53, (0.178, -0.108, 0.023)),
@@ -244,17 +461,38 @@ COMBO_FEET = {
 }
 
 
-def combo_legs(rig, clip, phase):
-    keys = COMBO_FEET[clip]
+def skill_legs(rig, clip, phase):
+    keys = SKILL_FEET[clip]
     if phase > ACTIVE_COMBO_END:
-        finish = keys[-1][1]
-        keys = ((0.0, finish), (1.0, (0.045, -0.045, 0.0)))
+        keys = ((0.0, keys[-1][1]), (1.0, (0.045, -0.045, 0.0)))
         phase = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
     else:
         phase /= ACTIVE_COMBO_END
     left, right, width = interpolate_keys(phase, keys)
     plant_leg(rig, "L", left, 0.0, width)
-    plant_leg(rig, "R", right, 0.0, -width, 6.0 * (width / 0.043))
+    plant_leg(rig, "R", right, 0.0, -width, 6.0 * width / 0.043)
+
+
+def combo_legs(rig, clip, phase):
+    keys = COMBO_FEET[clip]
+    if phase > ACTIVE_COMBO_END:
+        finish = keys[-1][1]
+        first, _, rear, _, width, pitch = finish
+        keys = (
+            (0.0, finish),
+            (0.31, (first, 0.0, rear * 0.65, 0.041, width * 0.75, pitch * 0.2)),
+            (0.60, (first, 0.0, -0.045, 0.0, width * 0.55, 0.0)),
+            (0.79, (first * 0.60, 0.022, -0.045, 0.0, 0.012, 0.0)),
+            (1.0, NEUTRAL_FEET),
+        )
+        phase = (phase - ACTIVE_COMBO_END) / (1.0 - ACTIVE_COMBO_END)
+    else:
+        phase /= ACTIVE_COMBO_END
+    lead, lead_lift, rear, rear_lift, width, rear_pitch = interpolate_keys(phase, keys)
+    assert min(lead_lift, rear_lift) < 0.001, f"{clip} loses both support feet at {phase:.3f}"
+    plant_leg(rig, "R", lead, lead_lift, -width)
+    # Raising the ankle slightly keeps the toe anchored as the heel rolls up.
+    plant_leg(rig, "L", rear, rear_lift + max(0.0, rear_pitch) * 0.0011, width, rear_pitch)
 
 
 STRIKES = {

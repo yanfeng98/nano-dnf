@@ -21,7 +21,7 @@ pub(super) fn actors() -> (&'static ActorMesh, &'static ActorMesh) {
             ActorMesh::read(
                 SWORDSMAN_MESH,
                 SWORDSMAN_COLOR,
-                PlayerClip::Fall as usize + 1,
+                PlayerClip::SkillHeavy as usize + 1,
                 true,
             )
             .expect("baked swordsman mesh")
@@ -193,6 +193,9 @@ impl ActorMesh {
                 | PlayerClip::Heavy
                 | PlayerClip::Up
                 | PlayerClip::AirSlash
+                | PlayerClip::SkillSlash
+                | PlayerClip::SkillReverse
+                | PlayerClip::SkillHeavy
         ) || !(0.24..0.73).contains(&phase)
         {
             return;

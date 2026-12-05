@@ -25,9 +25,10 @@ MODEL_SPECS = (
         9_000,
         2.1,
         (
-            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 26),
-            ("reverse", 26), ("heavy", 26), ("up", 21), ("jump", 13),
+            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 41),
+            ("reverse", 41), ("heavy", 41), ("up", 21), ("jump", 13),
             ("air_slash", 19), ("hurt", 13), ("fall", 15),
+            ("skill_slash", 26), ("skill_reverse", 26), ("skill_heavy", 26),
         ),
     ),
     (
@@ -121,14 +122,17 @@ def bake(name, source, limit, height, clips):
         key=lambda obj: len(obj.data.polygons),
     )
     decimate(obj, limit)
+    player = name == "swordsman"
+    rig = obj.find_armature() if player else motion.add_goblin_rig(obj)
+    blade_axis = motion.blade_axis(obj, rig) if player else None
+    if player:
+        motion.extend_hilt(obj, rig, blade_axis)
     mesh = obj.data
     mesh.calc_loop_triangles()
     indices = np.array([tuple(t.vertices) for t in mesh.loop_triangles], dtype="<u2")
     assert indices.size and len(mesh.vertices) < 65_536
     uvs = texture_coordinates(mesh)
     texture = base_color_jpeg(mesh)
-    player = name == "swordsman"
-    rig = obj.find_armature() if player else motion.add_goblin_rig(obj)
     if rig.animation_data:
         rig.animation_data.use_nla = False
         rig.animation_data.action = None
@@ -138,13 +142,15 @@ def bake(name, source, limit, height, clips):
     floor = reference[:, 1].min()
     scale = height / (reference[:, 1].max() - floor)
     foot_vertices = reference[:, 1] < floor + 0.10
-    sword = motion.blade_axis(obj, rig) if player else None
+    grip_setup = motion.prepare_grip(rig, blade_axis) if player else None
     samples = []
     sword_samples = []
+    grip_checks = []
     for clip, count in clips:
+        pose_name = clip.removeprefix("skill_")
         for phase in np.linspace(0.0, 1.0, count):
             if player:
-                angles, shift, blade = motion.player_pose(clip, phase)
+                angles, shift, blade = motion.player_pose(pose_name, phase)
                 motion.set_pose(rig, angles, shift)
                 if clip in ("walk", "run"):
                     # A full gait advances this many game units in motion.rs.
@@ -152,7 +158,13 @@ def bake(name, source, limit, height, clips):
                     motion.walk_legs(rig, phase, cycle_distance / (75.0 * scale), clip == "run")
                 elif clip in motion.COMBOS:
                     motion.combo_legs(rig, clip, phase)
-                motion.aim_blade(rig, sword, *blade)
+                elif pose_name in motion.COMBOS:
+                    motion.skill_legs(rig, pose_name, phase)
+                motion.aim_blade(rig, blade_axis, *blade)
+                if clip in motion.COMBOS:
+                    error = motion.two_handed_pose(rig, grip_setup, blade_axis, blade, clip, phase)
+                    if error is not None:
+                        grip_checks.append(error)
             else:
                 angles, shift = motion.goblin_pose(clip, phase)
                 motion.set_pose(rig, angles, shift)
@@ -168,7 +180,7 @@ def bake(name, source, limit, height, clips):
             if player:
                 bone = rig.pose.bones["sword.R"]
                 grip = bone.head
-                tip = grip + (bone.matrix.to_quaternion() @ sword)
+                tip = grip + (bone.matrix.to_quaternion() @ blade_axis)
                 points = np.array([tuple(rig.matrix_world @ point) for point in (grip, tip)])
                 points = points[:, [0, 2, 1]]
                 points[:, 1] += offset - floor
@@ -201,6 +213,10 @@ def bake(name, source, limit, height, clips):
         if player:
             file.write(np.stack(sword_samples).tobytes())
     print(f"{path.name}: {len(indices)} triangles, {len(first)} vertices, {len(samples)} frames")
+    if player:
+        assert len(grip_checks) >= 90, "missing two-handed contact checks"
+        millimeters = max(grip_checks) * scale * 1000.0
+        print(f"Checked both palms in {len(grip_checks)} frames; largest gap {millimeters:.2f} mm")
 
 
 if __name__ == "__main__":

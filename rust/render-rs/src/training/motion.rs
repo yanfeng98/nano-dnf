@@ -66,6 +66,9 @@ pub(super) enum PlayerClip {
     AirSlash,
     Hurt,
     Fall,
+    SkillSlash,
+    SkillReverse,
+    SkillHeavy,
 }
 
 impl PlayerClip {
@@ -79,16 +82,21 @@ impl PlayerClip {
 
     fn contact(self) -> f32 {
         match self {
-            Self::Slash => 0.41,
-            Self::Reverse => 0.36,
-            Self::Heavy => 0.38,
+            Self::Slash | Self::SkillSlash => 0.41,
+            Self::Reverse | Self::SkillReverse => 0.36,
+            Self::Heavy | Self::SkillHeavy => 0.38,
             _ => 0.32,
         }
     }
 
     pub(super) fn sample(self, phase: f32) -> f32 {
         match self {
-            Self::Slash | Self::Reverse | Self::Heavy => {
+            Self::Slash
+            | Self::Reverse
+            | Self::Heavy
+            | Self::SkillSlash
+            | Self::SkillReverse
+            | Self::SkillHeavy => {
                 // The last part of the baked clip returns the fighter to neutral.
                 let active = phase.min(1.0) * 0.8;
                 active + (phase - 1.0).max(0.0) * 0.2
@@ -149,12 +157,12 @@ pub(super) fn player_pose(
         let clip = match player.skill_id.as_deref() {
             Some("upSlash") => PlayerClip::Up,
             Some("ghostSlash" | "normalWave" | "crossSlash" | "waveWheelSlasher") => {
-                PlayerClip::Reverse
+                PlayerClip::SkillReverse
             }
             Some("mountainBreaker" | "mountainRift" | "silverFall" | "hellbenterSlam") => {
-                PlayerClip::Heavy
+                PlayerClip::SkillHeavy
             }
-            Some("tripleSlash" | "bloodSword" | "bloodyRave") => PlayerClip::Slash,
+            Some("tripleSlash" | "bloodSword" | "bloodyRave") => PlayerClip::SkillSlash,
             Some("backstep") => PlayerClip::Jump,
             _ => PlayerClip::Idle,
         };
