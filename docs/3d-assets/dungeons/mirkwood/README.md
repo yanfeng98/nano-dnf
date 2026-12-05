@@ -5,7 +5,7 @@
 
 ## 场景道具建模参考
 
-[湿地林地模块八视图](scenes/woodland-kit/README.md)包括四种地面、两种林墙、苔石与断桩和两种蕨草。
+[湿地林地模块八视图](scenes/woodland-kit/README.md)包括四种地面、两种林墙、苔石与断桩和两种蕨草。 [倒木、石柱与断墙八视图](scenes/forest-ruins/README.md)提供战斗空地和领主房的边界模块。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
 | --- | --- | --- | --- |
