@@ -15,4 +15,6 @@
 | 石拱关卡门（闭合） | [总览](scenes/forest-gate/overview.png) | [8 张](scenes/forest-gate/views/) | [原件、低模与 Blender 工程](scenes/forest-gate/model/README.md) · [分件八视图](scenes/forest-gate/parts/README.md) |
 | 木桶（完整） | [总览](scenes/wooden-barrel/overview.png) | [8 张](scenes/wooden-barrel/views/) | — |
 
+[木桶破坏分件八视图](scenes/wooden-barrel/parts/README.md)包含桶身残件、断板、铁箍和桶盖。
+
 从左到右、从上到下依次为顶、左前 45°、正、右前 45°、左、右、背、底。单张图可直接交给建模工具。生成式参考图的树枝、石缝和铆钉可能随视角有细微变化，建模时以正视为主，结合侧视校核厚度。
