@@ -123,7 +123,7 @@ pub fn draw_training(
     let player_position = world(player.x, player.y, player.z);
     let target = match arena {
         TrainingArena::Graylamp => player_position + v(0.0, 1.10, 0.0),
-        TrainingArena::Forest => world(player.x, ARENA_GROUND_Y, player.z) + v(0.76, 0.98, 0.0),
+        TrainingArena::Forest => world(player.x, ARENA_GROUND_Y, player.z) + v(0.86, 1.06, 0.0),
     };
     let view = View::orbit(
         target,

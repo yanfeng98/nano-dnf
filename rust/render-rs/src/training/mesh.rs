@@ -1,6 +1,9 @@
 //! The training view shares the desktop pixmap with the 2D renderer.
 
+mod texture;
+
 use std::ops::{Add, Mul, Sub};
+pub(super) use texture::{Texture, TexturedVertex};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Vec3 {
@@ -203,18 +206,21 @@ impl Pose {
     }
 
     fn world(self, point: Vec3) -> Vec3 {
+        self.position + self.direction(point)
+    }
+
+    fn direction(self, point: Vec3) -> Vec3 {
         let (sin_pitch, cos_pitch) = self.pitch;
         let point = v(
             point.x,
             point.y * cos_pitch - point.z * sin_pitch,
             point.z * cos_pitch + point.y * sin_pitch,
         );
-        self.position
-            + v(
-                point.x * self.cos + point.z * self.sin,
-                point.y,
-                point.z * self.cos - point.x * self.sin,
-            )
+        v(
+            point.x * self.cos + point.z * self.sin,
+            point.y,
+            point.z * self.cos - point.x * self.sin,
+        )
     }
 }
 
@@ -350,11 +356,10 @@ impl<'a> Rasterizer<'a> {
 
         let a = self.project(clipped[0]);
         for i in 2..len {
+            let [r, g, b] = rgb;
             self.triangle(
-                a,
-                self.project(clipped[i - 1]),
-                self.project(clipped[i]),
-                rgb,
+                [a, self.project(clipped[i - 1]), self.project(clipped[i])],
+                |_| [r, g, b, 255],
             );
         }
     }
@@ -369,15 +374,13 @@ impl<'a> Rasterizer<'a> {
         }
     }
 
-    fn triangle(&mut self, mut a: Pixel, mut b: Pixel, c: Pixel, rgb: [u8; 3]) {
-        let mut area = edge(a, b, c.x, c.y);
-        if area.abs() < 0.001 {
+    fn triangle(&mut self, [a, b, c]: [Pixel; 3], shade: impl Fn([f32; 3]) -> [u8; 4]) {
+        let signed_area = edge(a, b, c.x, c.y);
+        let area = signed_area.abs();
+        if area < 0.001 {
             return;
         }
-        if area < 0.0 {
-            std::mem::swap(&mut a, &mut b);
-            area = -area;
-        }
+        let winding = signed_area.signum();
         let x0 = a.x.min(b.x).min(c.x).floor().max(0.0) as usize;
         let y0 = a.y.min(b.y).min(c.y).floor().max(0.0) as usize;
         let x1 = (a.x.max(b.x).max(c.x).ceil() as usize).min(self.width);
@@ -386,8 +389,8 @@ impl<'a> Rasterizer<'a> {
             return;
         }
         let pairs = [(b, c), (c, a), (a, b)];
-        let dx = pairs.map(|(from, to)| from.y - to.y);
-        let dy = pairs.map(|(from, to)| to.x - from.x);
+        let dx = pairs.map(|(from, to)| (from.y - to.y) * winding);
+        let dy = pairs.map(|(from, to)| (to.x - from.x) * winding);
         let inverse_area = area.recip();
         let weights = [
             a.inv_z * inverse_area,
@@ -396,8 +399,8 @@ impl<'a> Rasterizer<'a> {
         ];
         let depth_step = dot(dx, weights);
         let slopes = dx.map(f32::recip);
-        let mut row = pairs.map(|(from, to)| edge(from, to, x0 as f32 + 0.5, y0 as f32 + 0.5));
-        let rgba = [rgb[0], rgb[1], rgb[2], 255];
+        let mut row =
+            pairs.map(|(from, to)| edge(from, to, x0 as f32 + 0.5, y0 as f32 + 0.5) * winding);
         for y in y0..y1 {
             // The triangle's three half-planes bound one horizontal span.
             let mut first = 0;
@@ -418,7 +421,10 @@ impl<'a> Rasterizer<'a> {
                 for index in stride + first as usize..=stride + last as usize {
                     if inv_z > self.depth[index] {
                         self.depth[index] = inv_z;
-                        self.pixels[4 * index..4 * index + 4].copy_from_slice(&rgba);
+                        let column = (index - stride) as f32;
+                        let weighted =
+                            std::array::from_fn(|i| (row[i] + dx[i] * column) * weights[i] / inv_z);
+                        self.pixels[4 * index..4 * index + 4].copy_from_slice(&shade(weighted));
                     }
                     inv_z += depth_step;
                 }

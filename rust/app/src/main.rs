@@ -15,6 +15,7 @@ mod training;
 
 use audio::AudioEngine;
 use core_rs::constants::{DEFAULT_STAGE, DT, VIEW_LEFT};
+use core_rs::training::TrainingArena;
 use core_rs::TABLES;
 use render_rs::{
     render_frame, Canvas, GlyphCache, ModalOverlay, SceneContent, SceneFrame, SpriteStore,
@@ -52,6 +53,50 @@ fn compute_present_rect(
     let off_x = (win_w - dst_w) / 2;
     let off_y = (win_h - dst_h) / 2;
     (off_x, off_y, dst_w, dst_h)
+}
+
+struct LinearTap {
+    low: usize,
+    high: usize,
+    weight: u32,
+}
+
+fn linear_taps(source: usize, target: usize) -> impl Iterator<Item = LinearTap> {
+    (0..target).map(move |index| {
+        let center = ((index as f64 + 0.5) * source as f64 / target as f64 - 0.5)
+            .clamp(0.0, (source - 1) as f64);
+        let low = center as usize;
+        LinearTap {
+            low,
+            high: (low + 1).min(source - 1),
+            weight: (center.fract() * 256.0).round() as u32,
+        }
+    })
+}
+
+fn blend_rgb(left: u32, right: u32, weight: u32) -> u32 {
+    // R and B can share a fixed-point multiply because they are 16 bits apart.
+    const RB: u32 = 0x00ff00ff;
+    const G: u32 = 0x0000ff00;
+    let opposite = 256 - weight;
+    let rb = ((left & RB) * opposite + (right & RB) * weight + 0x00800080) >> 8;
+    let g = ((left & G) * opposite + (right & G) * weight + 0x00008000) >> 8;
+    (rb & RB) | (g & G)
+}
+
+fn blit_linear(pixmap: &Pixmap, rows: impl Iterator<Item = impl AsMut<[u32]>>, w: usize, h: usize) {
+    let stride = pixmap.width() as usize * 4;
+    let taps: Vec<_> = linear_taps(pixmap.width() as usize, w).collect();
+    for (mut row, y) in rows.zip(linear_taps(pixmap.height() as usize, h)) {
+        let top = &pixmap.data()[y.low * stride..][..stride];
+        let bottom = &pixmap.data()[y.high * stride..][..stride];
+        let fetch = |row: &[u8], x| u32::from_le_bytes(row[x * 4..x * 4 + 4].try_into().unwrap());
+        for (pixel, x) in row.as_mut().iter_mut().zip(&taps) {
+            let a = blend_rgb(fetch(top, x.low), fetch(top, x.high), x.weight);
+            let b = blend_rgb(fetch(bottom, x.low), fetch(bottom, x.high), x.weight);
+            *pixel = blend_rgb(a, b, y.weight).swap_bytes() >> 8;
+        }
+    }
 }
 
 fn map_window_to_render(win_w: f64, win_h: f64, wx: f64, wy: f64) -> Option<(f32, f32)> {
@@ -426,21 +471,31 @@ impl AppState {
         let src = self.pixmap.data();
         let sw = self.pixmap.width() as usize;
         let sh = self.pixmap.height() as usize;
-        // Preserve 4:3 aspect ratio with crisp nearest-neighbor scaling and black letterbox/pillarbox
         let (off_x, off_y, dst_w, dst_h) =
             compute_present_rect(win_w as usize, win_h as usize, sw, sh);
         buffer.fill(0);
-        for dy in 0..dst_h {
-            let sy = (dy * sh) / dst_h;
-            let row_off = (off_y + dy) * win_w as usize + off_x;
-            let src_row = sy * sw;
-            for dx in 0..dst_w {
-                let sx = (dx * sw) / dst_w;
-                let p = (src_row + sx) * 4;
-                let r = u32::from(src[p]);
-                let g = u32::from(src[p + 1]);
-                let b = u32::from(src[p + 2]);
-                buffer[row_off + dx] = (r << 16) | (g << 8) | b;
+        let rows = buffer
+            .chunks_exact_mut(win_w as usize)
+            .skip(off_y)
+            .take(dst_h)
+            .map(|row| &mut row[off_x..off_x + dst_w]);
+        let forest = self
+            .session
+            .training
+            .as_ref()
+            .is_some_and(|room| room.arena == TrainingArena::Forest);
+        if forest && (dst_w != sw || dst_h != sh) {
+            blit_linear(&self.pixmap, rows, dst_w, dst_h);
+        } else {
+            for (dy, row) in rows.enumerate() {
+                let src_row = (dy * sh / dst_h) * sw;
+                for (dx, pixel) in row.iter_mut().enumerate() {
+                    let p = (src_row + dx * sw / dst_w) * 4;
+                    let r = u32::from(src[p]);
+                    let g = u32::from(src[p + 1]);
+                    let b = u32::from(src[p + 2]);
+                    *pixel = (r << 16) | (g << 8) | b;
+                }
             }
         }
         let _ = buffer.present();
@@ -578,6 +633,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forest_upscaling_blends_neighboring_pixels_and_keeps_image_edges() {
+        let mut source = Pixmap::new(2, 1).unwrap();
+        source
+            .data_mut()
+            .copy_from_slice(&[255, 10, 0, 255, 0, 30, 255, 255]);
+        let mut target = [0; 3];
+        blit_linear(&source, target.chunks_exact_mut(3), 3, 1);
+        assert_eq!(target, [0xff0a00, 0x801480, 0x001eff]);
+    }
 
     #[test]
     fn test_present_rect_preserves_4_3_aspect_ratio() {

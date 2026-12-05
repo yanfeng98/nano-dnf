@@ -12,7 +12,7 @@ records-rs = { path = "../records-rs" }
 reward-rs = { path = "../reward-rs" }
 summary-rs = { path = "../summary-rs" }
 tiny-skia = "0.11"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 fontdue = "0.9"
 serde = { workspace = true }
 serde_json = { workspace = true }

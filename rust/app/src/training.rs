@@ -36,9 +36,9 @@ impl TrainingRoom {
         let camera = match arena {
             TrainingArena::Graylamp => TrainingCamera::default(),
             TrainingArena::Forest => TrainingCamera {
-                yaw: 0.16,
-                pitch: 0.53,
-                distance: 6.7,
+                yaw: -0.75,
+                pitch: 0.44,
+                distance: 5.6,
             },
         };
         Self {

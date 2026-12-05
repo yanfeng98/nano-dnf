@@ -24,7 +24,10 @@ pub fn create_training_state() -> State {
 pub fn create_training_arena(arena: TrainingArena) -> State {
     let mut player = create_player(340.0);
     player.z = 200.0;
-    player.heading = ENTRY_HEADING;
+    player.heading = match arena {
+        TrainingArena::Graylamp => ENTRY_HEADING,
+        TrainingArena::Forest => std::f64::consts::FRAC_PI_2,
+    };
     let (room_name, player_name) = match arena {
         TrainingArena::Graylamp => ("灰灯训练房", "巡灯人"),
         TrainingArena::Forest => ("林地试战", "鬼剑士"),

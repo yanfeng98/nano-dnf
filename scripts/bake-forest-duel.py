@@ -7,6 +7,7 @@ Run from the repository root:
 from pathlib import Path
 import struct
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -32,6 +33,17 @@ MODEL_SPECS = (
 
 
 def decimate(obj, limit):
+    # glTF can duplicate the same position for UVs or custom normals. Weld
+    # those copies before decimation so adjacent faces collapse together.
+    # UVs live on Blender face corners and remain distinct across their seams.
+    source = bmesh.new()
+    try:
+        source.from_mesh(obj.data)
+        bmesh.ops.remove_doubles(source, verts=list(source.verts), dist=0.000005)
+        source.to_mesh(obj.data)
+    finally:
+        source.free()
+    obj.data.update()
     bpy.context.view_layer.objects.active = obj
     reduction = obj.modifiers.new(name="Runtime triangle budget", type="DECIMATE")
     reduction.ratio = min(1.0, limit / len(obj.data.polygons))
@@ -39,32 +51,43 @@ def decimate(obj, limit):
     bpy.ops.object.modifier_apply(modifier=reduction.name)
 
 
-def sample_base_color(mesh):
-    # The source GLBs use one base-color texture referenced by the Principled shader.
-    (material,) = mesh.materials
-    shader = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-    texture = shader.inputs["Base Color"].links[0].from_node.image
-    width, height = texture.size
-    pixels = np.empty(width * height * 4, dtype=np.float32)
-    texture.pixels.foreach_get(pixels)
-    pixels = pixels.reshape(height, width, 4)
+def texture_coordinates(mesh):
     uvs = np.empty(len(mesh.loops) * 2, dtype=np.float32)
     mesh.uv_layers.active.uv.foreach_get("vector", uvs)
-    loops = np.array([t.loops for t in mesh.loop_triangles])
-    uv = (uvs.reshape(-1, 2)[loops].mean(axis=1) % 1.0)
-    x = np.minimum((uv[:, 0] * width).astype(int), width - 1)
-    y = np.minimum((uv[:, 1] * height).astype(int), height - 1)
-    # Blender exposes color-managed texels in linear space. Average enough
-    # neighboring samples for the small on-screen triangles, then encode sRGB.
-    offsets = np.array([-2, 0, 2])
-    neighborhood = pixels[
-        (y[:, None, None] + offsets[:, None]) % height,
-        (x[:, None, None] + offsets[None, :]) % width,
-        :3,
-    ]
-    linear = np.clip(neighborhood.mean(axis=(1, 2)), 0.0, 1.0)
-    srgb = np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear**(1 / 2.4) - 0.055)
-    return (srgb * 255.0).round().clip(0, 255).astype("u1")
+    # Blender's UV origin is bottom-left. The packed JPEG starts at top-left.
+    uvs = uvs.reshape(-1, 2)
+    uvs[:, 1] = 1.0 - uvs[:, 1]
+    assert uvs.min() >= -0.0001 and uvs.max() <= 1.0001
+    loops = np.array([tri.loops for tri in mesh.loop_triangles])
+    return np.rint(uvs[loops].clip(0, 1) * 65535).astype("<u2")
+
+
+def base_color_jpeg(mesh):
+    (material,) = mesh.materials
+    shader = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    packed = shader.inputs["Base Color"].links[0].from_node.image.packed_file.data
+    assert packed.startswith(b"\xff\xd8"), "expected embedded JPEG base color"
+    return packed
+
+
+def smooth_normals(positions, indices):
+    # Weld shading across UV seams. Use more than one face to light the surface
+    # so small variations in triangle direction do not become speckling.
+    rest_grid = np.rint(positions[0] * 2048)
+    welds, inverse = np.unique(rest_grid, axis=0, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    vertex_faces = inverse[indices]
+    frames = []
+    for frame in positions:
+        triangles = frame[indices]
+        normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+        averages = np.zeros((len(welds), 3), dtype=np.float32)
+        for corners in vertex_faces.T:
+            np.add.at(averages, corners, normals)
+        lengths = np.linalg.norm(averages, axis=1, keepdims=True)
+        directions = (averages / np.maximum(lengths, 1e-12))[inverse]
+        frames.append(np.rint(directions * 127).astype("i1"))
+    return np.stack(frames)
 
 
 def coordinates(obj):
@@ -91,7 +114,8 @@ def bake(name, source, limit, height, clips):
     mesh.calc_loop_triangles()
     indices = np.array([tuple(t.vertices) for t in mesh.loop_triangles], dtype="<u2")
     assert indices.size and len(mesh.vertices) < 65_536
-    colors = sample_base_color(mesh)
+    uvs = texture_coordinates(mesh)
+    texture = base_color_jpeg(mesh)
     reference = coordinates(obj)
     floor = reference[:, 1].min()
     scale = height / (reference[:, 1].max() - floor)
@@ -111,7 +135,7 @@ def bake(name, source, limit, height, clips):
     else:
         samples.append(reference)
     # Collapse coincident vertices, retaining seams where the animated positions
-    # differ. Color is stored per triangle, so UV splits do not need to survive.
+    # differ. UVs are stored per corner, so they survive position welding.
     used_vertices, indices = np.unique(indices, return_inverse=True)
     positions = np.stack(samples)[:, used_vertices, :]
     assert positions.shape[1:] == (len(used_vertices), 3)
@@ -120,18 +144,20 @@ def bake(name, source, limit, height, clips):
     assert np.abs(quantized).max() < 32768
     trajectories = quantized.astype("<i2").transpose(1, 0, 2).reshape(len(used_vertices), -1)
     _, first, remap = np.unique(trajectories, axis=0, return_index=True, return_inverse=True)
-    positions = quantized[:, first, :].astype("<i2")
     indices = remap[indices].reshape(-1, 3).astype("<u2")
+    normals = smooth_normals(positions[:, first, :], indices)
+    positions = quantized[:, first, :].astype("<i2")
 
     path = OUTPUT / (name + ".mesh")
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    (OUTPUT / (name + "-base-color.jpg")).write_bytes(texture)
     with path.open("wb") as file:
-        file.write(struct.pack("<4sII", b"FDM1", len(first), len(indices)))
+        file.write(struct.pack("<4sII", b"FDM2", len(first), len(indices)))
         file.write(indices.tobytes())
-        file.write(colors.tobytes())
+        file.write(uvs.tobytes())
         file.write(positions.tobytes())
+        file.write(normals.tobytes())
     print(f"{path.name}: {len(indices)} triangles, {len(first)} vertices, {len(samples)} frames")
-
 
 
 if __name__ == "__main__":
