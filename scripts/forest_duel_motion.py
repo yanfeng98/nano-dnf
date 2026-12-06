@@ -424,14 +424,21 @@ def steer_bone(rig, name, axis, target):
     bone.rotation_quaternion = bone.rotation_quaternion @ orientation.inverted() @ delta @ orientation
 
 
-def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0, sole_pivot=None):
+def plant_leg(
+    rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0,
+    sole_pivot=None, knee_turn=None,
+):
     thigh, shin, foot = (rig.pose.bones[f"{part}.{side}"] for part in ("thigh", "shin", "foot"))
     hip_rest, knee_rest, ankle_rest = (bone.bone.head_local for bone in (thigh, shin, foot))
     heading = radians(turn)
     rotation = Euler((radians(foot_angle), 0, heading)).to_quaternion()
     ankle = ankle_rest + Vector((width, -forward, lift))
     if sole_pivot is not None:
-        ankle += sole_pivot - rotation @ sole_pivot
+        # Apply the standing toe angle to the pivot before comparing it to
+        # the pitched foot. Switching between heel and toe at zero pitch
+        # should never shift the ankle.
+        level_rotation = Quaternion((0, 0, 1), heading)
+        ankle += level_rotation @ sole_pivot - rotation @ sole_pivot
     bpy.context.view_layer.update()
     hip = thigh.head.copy()
     line = ankle - hip
@@ -441,7 +448,8 @@ def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0, sol
     upper, lower = femur.length, calf.length
     reach = min(line.length, upper + lower - 0.001)
     ankle = hip + direct * reach
-    plane = Vector((sin(heading), -cos(heading), 0))
+    bend_heading = heading if knee_turn is None else radians(knee_turn)
+    plane = Vector((sin(bend_heading), -cos(bend_heading), 0))
     pole = (plane - direct * direct.dot(plane)).normalized()
     along = (upper * upper + reach * reach - lower * lower) / (2.0 * reach)
     bend = max(0.0, upper * upper - along * along) ** 0.5
@@ -472,8 +480,17 @@ def swordsman_steps(rig, phase, stride):
         # this model's boots. Both pivots produce the same ankle at flat contact.
         boot = rig.data.bones[f"foot.{side}"].head_local
         sole_pivot = Vector((0, (0.054 if pitch < 0 else -0.085) - boot.y, -boot.z))
-        width = (0.007 if side == "L" else -0.007) * sin(pi * swing)
-        error = plant_leg(rig, side, forward, lift, width, foot_angle=pitch, sole_pivot=sole_pivot)
+        # The neutral GLB has a wide, externally rotated stance. Put each
+        # boot on a track beneath its hip and let the swinging boot pass
+        # slightly inward while the support boot stays on its track.
+        left = side == "L"
+        side_sign = 1 if left else -1
+        hip_x = rig.data.bones[f"thigh.{side}"].head_local.x
+        width = hip_x - boot.x + side_sign * (0.018 - 0.005 * sin(pi * swing))
+        error = plant_leg(
+            rig, side, forward, lift, width, foot_angle=pitch, turn=-10 if left else 9,
+            sole_pivot=sole_pivot, knee_turn=side_sign * 4,
+        )
         assert error < 0.008, f"{side} boot beyond leg reach at {phase:.3f}: {error:.4f}"
 
 
