@@ -1295,3 +1295,64 @@ fn town_map_renders_static_outer_region_arad_npc_portraits_matching_00003() {
         );
     }
 }
+
+#[test]
+fn iris_renders_facing_right_toward_waterpot() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sprites = SpriteStore::load_from_root(&root);
+    let iris = npc_placement(TownZone::WestCoastNorth, "iris");
+    assert_eq!(iris.facing, 1, "Iris must face right (+1) toward Waterpot");
+
+    let cam = (iris.x - VIEW_WIDTH * 0.5).clamp(0.0, TownZone::WestCoastNorth.width() - VIEW_WIDTH);
+    let mut glyphs = GlyphCache::new(None);
+    let mut pm = Pixmap::new(
+        core_rs::constants::ARENA_WIDTH as u32,
+        core_rs::constants::ARENA_HEIGHT as u32,
+    )
+    .expect("pixmap");
+    {
+        let mut c = Canvas::new(&mut pm, &mut glyphs);
+        let view = TownView {
+            zone: TownZone::WestCoastNorth,
+            player_x: 200.0,
+            player_z: 20.0,
+            facing: 1,
+            camera_x: cam,
+            time: 0.0,
+            moving: false,
+            walk: 0.0,
+            player_level: 3,
+            player_name: "测试",
+            zone_fade_alpha: 0.0,
+            active_cutscene: None,
+            title_alpha: 0.0,
+        };
+        draw_town_view(&mut c, &view, &sprites);
+    }
+
+    // Iris's sprite is centered at `sx` with width 73, height 115, bottom at `425 - 74 = 351`.
+    // When facing right (horizontally flipped), her golden lute sits in the RIGHT half (`x > sx`)
+    // of the upper torso band (`y = bottom - 110 .. bottom - 75`).
+    let sx = (core_rs::constants::VIEW_LEFT as f32 + (iris.x - cam) as f32).round() as i32;
+    let bottom = (425.0 - iris.z as f32).round() as i32;
+    let mut left_gold = 0usize;
+    let mut right_gold = 0usize;
+    for y in (bottom - 110)..(bottom - 75) {
+        for dx in -36..36 {
+            let x = (sx + dx).clamp(0, pm.width() as i32 - 1) as u32;
+            let py = y.clamp(0, pm.height() as i32 - 1) as u32;
+            let px = pm.pixel(x, py).expect("px");
+            if px.red() > 180 && px.green() > 110 && px.blue() < 110 {
+                if dx < 0 {
+                    left_gold += 1;
+                } else {
+                    right_gold += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        right_gold > left_gold + 20,
+        "Iris's golden lute must be on the RIGHT half (facing Waterpot, not Sharan): left_gold={left_gold}, right_gold={right_gold}"
+    );
+}
