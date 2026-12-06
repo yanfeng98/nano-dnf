@@ -3017,10 +3017,10 @@ mod tests {
         s.town.x = PLAZA_WIDTH - 92.0;
         s.town.z = 40.0;
 
-        // 1. Walk east from Plaza -> WestCoast main street, verifying West Coast BGM
+        // 1. Walk east from Plaza -> WestCoast main street, verifying West Coast BGM & cutscene
         s.on_key(SessionKey::ArrowRight, true);
         let mut last_bgm = "";
-        for _ in 0..45 {
+        for _ in 0..100 {
             for eff in s.tick(1.0 / 60.0) {
                 if let SessionEffect::SyncBgmFile(path) = eff {
                     last_bgm = path;
@@ -3030,7 +3030,7 @@ mod tests {
         s.on_key(SessionKey::ArrowRight, false);
         assert_eq!(s.town.zone, TownZone::WestCoast);
         assert_eq!(last_bgm, "assets/music/westcoast_new.ogg");
-        for _ in 0..30 {
+        for _ in 0..90 {
             s.tick(1.0 / 60.0);
         }
 
@@ -3053,7 +3053,7 @@ mod tests {
         }
 
         // 3. Interact with Sharan -> opens Quest panel
-        s.town.x = 540.0;
+        s.town.x = 630.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
@@ -3114,8 +3114,8 @@ mod tests {
 
         // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
         s.town.zone = TownZone::WestCoast;
-        s.town.camera_x = 500.0;
-        let lorian_ax = VIEW_LEFT as f32 + (840.0 - 500.0);
+        s.town.camera_x = 900.0;
+        let lorian_ax = VIEW_LEFT as f32 + (1206.0 - 900.0);
         s.on_mouse_down(lorian_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
         s.on_key(SessionKey::Escape, true);
@@ -3972,6 +3972,7 @@ mod tests {
                         player_level: session.state.player.level.max(1),
                         player_name: pname,
                         zone_fade_alpha: session.town.zone_fade_alpha(),
+                        active_cutscene: session.town.active_cutscene,
                         title_alpha: session.town.title_alpha(),
                     },
                     state: &session.state,

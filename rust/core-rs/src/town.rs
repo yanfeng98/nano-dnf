@@ -13,14 +13,14 @@ pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
 pub const ALLEY_WIDTH: f64 = 2020.0;
 /// Horizontal width of Gran Floris Entrance (`格兰之森入口`, 4-tile `D_Hendon.map` west of Plaza).
 pub const GRAN_FLORIS_ENTRANCE_WIDTH: f64 = 896.0;
-/// Horizontal width of Hendon Myre Center Street (`赫顿玛尔中心街道`, middle street matching `00003-过去的城镇1.mp4`).
-pub const PLAZA_WIDTH: f64 = 2360.0;
+/// Horizontal width of Hendon Myre Center Street (`赫顿玛尔中心街道`, 16-tile `(r)hendon.map` with Colosseum & Moonlight Tavern).
+pub const PLAZA_WIDTH: f64 = 3560.0;
 /// Horizontal width of Hendon Myre South Plaza (`赫顿玛尔广场`, lower street with Grandis/Bucken/Albert matching `00003-过去的城镇1.mp4`).
 pub const SOUTH_PLAZA_WIDTH: f64 = 2160.0;
-/// Horizontal width of West Coast (`西海岸`, coastal hub east of Plaza matching `00003-过去的城镇1.mp4`).
-pub const WEST_COAST_WIDTH: f64 = 1960.0;
-/// Horizontal width of West Coast North (`魔导师公会 / 海岸三番街`, north/west branch where Sharan stands).
-pub const WEST_COAST_NORTH_WIDTH: f64 = 1680.0;
+/// Horizontal width of West Coast (`西海岸`, coastal hub east of Plaza matching `(r)westcoast.map`).
+pub const WEST_COAST_WIDTH: f64 = 2720.0;
+/// Horizontal width of West Coast North (`魔导师公会 / 海岸三番街`, north/west branch matching `(r)westcoast_magic.map`).
+pub const WEST_COAST_NORTH_WIDTH: f64 = 1760.0;
 /// Total horizontal width of Hendon Myre Center Street (legacy alias).
 pub const TOWN_WIDTH: f64 = PLAZA_WIDTH;
 pub const TOWN_MIN_X: f64 = 80.0;
@@ -39,6 +39,8 @@ pub const TOWN_CAMERA_HALF_WINDOW: f64 = 56.0;
 pub const TOWN_CAMERA_EASE_K: f64 = 8.5;
 /// Duration of the smooth black fade when switching between Hendon Myre zones (seconds).
 pub const TOWN_ZONE_FADE_DUR: f64 = 0.35;
+/// Duration of the cross-district illustrated cutscene banner (seconds).
+pub const TOWN_CUTSCENE_DUR: f64 = 1.4;
 /// Duration of the fading `赫顿玛尔 / HendonMyre` entry title when exiting Seria's Room (seconds).
 pub const TOWN_TITLE_DUR: f64 = 3.5;
 
@@ -54,14 +56,18 @@ pub const PLAZA_NORTH_ARCH_X: f64 = 1445.0;
 pub const PLAZA_SERIA_ARCH_X: f64 = 1755.0;
 /// South archway on `Plaza` leading down to `SouthPlaza` (`赫顿玛尔广场`, aligned with north archway).
 pub const PLAZA_SOUTH_ARCH_X: f64 = 1445.0;
+/// Colosseum (`热血斗兽场`) colonnade portal center on `Plaza` east of Kiri (`(r)hendon.map` `hmplaza.img`).
+pub const PLAZA_ARENA_DOOR_X: f64 = 2640.0;
+/// Moonlight Tavern (`月光酒馆`) exterior portal center on `Plaza` east of Colosseum (`(r)hendon.map` `pub1.img`).
+pub const PLAZA_PUB_DOOR_X: f64 = 3232.0;
 /// North return archway on `SouthPlaza` between Grandis's basilica and Bucken's city hall.
 pub const SOUTH_PLAZA_NORTH_ARCH_X: f64 = 840.0;
-/// Glowing blue tree portal to Seria's Room on `WestCoast` (`西海岸主街`, west end).
-pub const WEST_COAST_SERIA_ARCH_X: f64 = 320.0;
-/// North archway in West Coast west section leading into `WestCoastNorth` (魔导师公会 / 海岸三番街).
-pub const WEST_COAST_NORTH_ARCH_X: f64 = 580.0;
-/// South return archway in `WestCoastNorth` leading back to West Coast main street.
-pub const WEST_COAST_NORTH_SOUTH_ARCH_X: f64 = 280.0;
+/// North archway in West Coast west section leading into `WestCoastNorth` (`(r)westcoast.map` `gate02.ani` @ x=375).
+pub const WEST_COAST_NORTH_ARCH_X: f64 = 375.0;
+/// Glowing blue tree portal to Seria's Room on `WestCoast` (`(r)westcoast.map` `gate00.ani` @ x=784, east of north arch).
+pub const WEST_COAST_SERIA_ARCH_X: f64 = 784.0;
+/// South return archway in `WestCoastNorth` leading back to West Coast main street (`(r)westcoast_magic.map` @ x=375).
+pub const WEST_COAST_NORTH_SOUTH_ARCH_X: f64 = 375.0;
 
 /// The connected zones of 赫顿玛尔 & 西海岸 unified to `00003-过去的城镇1.mp4`
 /// (`赛丽亚的房间` ↔ `赫顿玛尔中心街道` / `西海岸`; `赫顿玛尔小巷` ↔ `赫顿玛尔中心街道` ↔ `赫顿玛尔广场`; `赫顿玛尔中心街道` ↔ `西海岸` ↔ `魔导师公会`).
@@ -144,6 +150,13 @@ impl TownZone {
     }
 }
 
+/// Cross-district full-screen illustrated cutscene played only when crossing between Hendon Myre and West Coast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TownCutscene {
+    WestCoast,
+    HendonMyre,
+}
+
 /// Destination spawn specification for a smooth black-fade zone transition.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct PendingTownSpawn {
@@ -152,6 +165,7 @@ struct PendingTownSpawn {
     z: f64,
     facing: i32,
     show_title: bool,
+    cutscene: Option<TownCutscene>,
 }
 
 /// High-level transition event returned by [`step_town_motion`].
@@ -174,6 +188,8 @@ pub struct TownMotion {
     pub walk: f64,
     pub moving: bool,
     pub zone_fade_timer: f64,
+    pub zone_fade_dur: f64,
+    pub active_cutscene: Option<TownCutscene>,
     pending_spawn: Option<PendingTownSpawn>,
     pub title_timer: f64,
     pub door_dwell_dir: Option<&'static str>,
@@ -200,6 +216,8 @@ impl TownMotion {
             walk: 0.0,
             moving: false,
             zone_fade_timer: 0.0,
+            zone_fade_dur: TOWN_ZONE_FADE_DUR,
+            active_cutscene: None,
             pending_spawn: None,
             title_timer: 0.0,
             door_dwell_dir: None,
@@ -221,6 +239,8 @@ impl TownMotion {
             walk: 0.0,
             moving: false,
             zone_fade_timer: 0.0,
+            zone_fade_dur: TOWN_ZONE_FADE_DUR,
+            active_cutscene: None,
             pending_spawn: None,
             title_timer: TOWN_TITLE_DUR,
             door_dwell_dir: None,
@@ -242,6 +262,8 @@ impl TownMotion {
             walk: 0.0,
             moving: false,
             zone_fade_timer: 0.0,
+            zone_fade_dur: TOWN_ZONE_FADE_DUR,
+            active_cutscene: None,
             pending_spawn: None,
             title_timer: 0.0,
             door_dwell_dir: None,
@@ -250,17 +272,29 @@ impl TownMotion {
         }
     }
 
-    /// Opacity (`0.0..=1.0`) of the smooth black zone-switch fade overlay.
+    /// Opacity (`0.0..=1.0`) of the smooth black zone-switch fade or cross-district cutscene overlay.
     pub fn zone_fade_alpha(&self) -> f32 {
-        if self.zone_fade_timer <= 0.0 || TOWN_ZONE_FADE_DUR <= 0.0 {
+        let dur = self.zone_fade_dur;
+        if self.zone_fade_timer <= 0.0 || dur <= 0.0 {
             return 0.0;
         }
-        let half = TOWN_ZONE_FADE_DUR * 0.5;
-        let elapsed = (TOWN_ZONE_FADE_DUR - self.zone_fade_timer).clamp(0.0, TOWN_ZONE_FADE_DUR);
-        let a = if elapsed <= half {
-            elapsed / half
+        let elapsed = (dur - self.zone_fade_timer).clamp(0.0, dur);
+        let a = if self.active_cutscene.is_some() {
+            let ramp = (dur * 0.2).min(0.25);
+            if elapsed < ramp {
+                elapsed / ramp
+            } else if self.zone_fade_timer < ramp {
+                self.zone_fade_timer / ramp
+            } else {
+                1.0
+            }
         } else {
-            (TOWN_ZONE_FADE_DUR - elapsed) / half
+            let half = dur * 0.5;
+            if elapsed <= half {
+                elapsed / half
+            } else {
+                (dur - elapsed) / half
+            }
         };
         a.clamp(0.0, 1.0) as f32
     }
@@ -291,6 +325,12 @@ pub fn town_unopened_boundary_hint(zone: TownZone, x: f64, z: f64) -> Option<&'s
         TownZone::Alley if z >= zone.max_z() - 18.0 && (x - ALLEY_NORTH_ARCH_X).abs() <= 78.0 => {
             Some("后街：暂未开放")
         }
+        TownZone::Plaza if z >= zone.max_z() - 18.0 && (x - PLAZA_ARENA_DOOR_X).abs() <= 68.0 => {
+            Some("热血斗兽场：暂未开放")
+        }
+        TownZone::Plaza if z >= zone.max_z() - 18.0 && (x - PLAZA_PUB_DOOR_X).abs() <= 64.0 => {
+            Some("月光酒馆：暂未开放")
+        }
         TownZone::SouthPlaza if x <= zone.min_x() + 60.0 => Some("格兰之森山麓：暂未开放"),
         TownZone::SouthPlaza if x >= zone.max_x() - 60.0 => Some("艾尔文防线：暂未开放"),
         TownZone::WestCoast if x >= zone.max_x() - 60.0 => Some("天空之城：暂未开放"),
@@ -302,7 +342,14 @@ pub fn town_unopened_boundary_hint(zone: TownZone, x: f64, z: f64) -> Option<&'s
 }
 
 fn queue_zone_switch(m: &mut TownMotion, dest: PendingTownSpawn) {
-    m.zone_fade_timer = TOWN_ZONE_FADE_DUR;
+    let dur = if dest.cutscene.is_some() {
+        TOWN_CUTSCENE_DUR
+    } else {
+        TOWN_ZONE_FADE_DUR
+    };
+    m.zone_fade_dur = dur;
+    m.zone_fade_timer = dur;
+    m.active_cutscene = dest.cutscene;
     m.pending_spawn = Some(dest);
     m.moving = false;
     m.walk = 0.0;
@@ -329,7 +376,10 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
         m.moving = false;
         m.walk = 0.0;
         m.zone_fade_timer = (m.zone_fade_timer - dt).max(0.0);
-        if m.zone_fade_timer <= TOWN_ZONE_FADE_DUR * 0.5 {
+        if m.zone_fade_timer <= 0.0 {
+            m.active_cutscene = None;
+        }
+        if m.zone_fade_timer <= m.zone_fade_dur * 0.5 {
             if let Some(dest) = m.pending_spawn.take() {
                 m.zone = dest.zone;
                 m.x = dest.x;
@@ -400,6 +450,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 66.0,
                         facing: -1,
                         show_title: true,
+                        cutscene: None,
                     }),
                 ));
             }
@@ -414,6 +465,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 74.0,
                         facing: -1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - ALLEY_NORTH_ARCH_X).abs() <= 78.0 {
@@ -440,6 +492,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: m.z.clamp(20.0, 75.0),
                         facing: 1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             }
@@ -454,6 +507,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 24.0,
                         facing: 1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_SERIA_ARCH_X).abs() <= 72.0 {
@@ -466,8 +520,17 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 24.0,
                         facing: 1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
+            } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_ARENA_DOOR_X).abs() <= 68.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
+                return TownStepEvent::BlockedUnopened("热血斗兽场：暂未开放");
+            } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - PLAZA_PUB_DOOR_X).abs() <= 64.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
+                return TownStepEvent::BlockedUnopened("月光酒馆：暂未开放");
             } else if dz < 0 && m.z <= 4.0 && (m.x - PLAZA_SOUTH_ARCH_X).abs() <= 84.0 {
                 pending_door = Some((
                     "S",
@@ -477,6 +540,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 74.0,
                         facing: -1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dx < 0 && m.x <= min_x + 10.0 {
@@ -488,6 +552,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: m.z.clamp(20.0, 75.0),
                         facing: -1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dx > 0 && m.x >= max_x - 10.0 {
@@ -499,6 +564,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: m.z.clamp(20.0, 75.0),
                         facing: 1,
                         show_title: true,
+                        cutscene: Some(TownCutscene::WestCoast),
                     }),
                 ));
             }
@@ -513,6 +579,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 24.0,
                         facing: 1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if (dx < 0 && m.x <= min_x + 4.0) || (dx > 0 && m.x >= max_x - 4.0) {
@@ -533,6 +600,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: m.z.clamp(20.0, 75.0),
                         facing: -1,
                         show_title: true,
+                        cutscene: Some(TownCutscene::HendonMyre),
                     }),
                 ));
             } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - WEST_COAST_SERIA_ARCH_X).abs() <= 72.0
@@ -546,6 +614,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 24.0,
                         facing: 1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - WEST_COAST_NORTH_ARCH_X).abs() <= 78.0
@@ -558,6 +627,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 24.0,
                         facing: 1,
                         show_title: true,
+                        cutscene: None,
                     }),
                 ));
             } else if dx > 0 && m.x >= max_x - 4.0 {
@@ -578,6 +648,7 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         z: 74.0,
                         facing: -1,
                         show_title: false,
+                        cutscene: None,
                     }),
                 ));
             } else if dx > 0 && m.x >= max_x - 4.0 {
@@ -678,7 +749,7 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
 
 const GRAN_FLORIS_ENTRANCE_NPCS: [TownNpcPlacement; 1] = [TownNpcPlacement {
     id: "woo",
-    x: 333.0,
+    x: 370.0,
     z: 74.0,
     facing: -1,
     label: "外交使节 诺羽",
@@ -720,7 +791,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
 ];
 
-const PLAZA_NPCS: [TownNpcPlacement; 4] = [
+const PLAZA_NPCS: [TownNpcPlacement; 6] = [
     TownNpcPlacement {
         id: "firepot",
         x: 306.0,
@@ -752,6 +823,22 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
         facing: -1,
         label: "凯丽",
         action: TownNpcAction::Dialogue("kiri"),
+    },
+    TownNpcPlacement {
+        id: "bead",
+        x: 2640.0,
+        z: 82.0,
+        facing: -1,
+        label: "热血斗兽场",
+        action: TownNpcAction::Dialogue("bead"),
+    },
+    TownNpcPlacement {
+        id: "aisha",
+        x: 2810.0,
+        z: 78.0,
+        facing: -1,
+        label: "爱莎",
+        action: TownNpcAction::Dialogue("aisha"),
     },
 ];
 
@@ -785,7 +872,7 @@ const SOUTH_PLAZA_NPCS: [TownNpcPlacement; 3] = [
 const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     TownNpcPlacement {
         id: "lorian",
-        x: 840.0,
+        x: 1206.0,
         z: 74.0,
         facing: 1,
         label: "罗莉安",
@@ -793,7 +880,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "kagon",
-        x: 1140.0,
+        x: 1876.0,
         z: 74.0,
         facing: -1,
         label: "卡坤",
@@ -801,7 +888,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "roger",
-        x: 1420.0,
+        x: 2195.0,
         z: 74.0,
         facing: -1,
         label: "罗杰",
@@ -809,7 +896,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "daphne",
-        x: 1520.0,
+        x: 2308.0,
         z: 74.0,
         facing: 1,
         label: "达芙妮",
@@ -817,7 +904,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "woodpot",
-        x: 1720.0,
+        x: 2492.0,
         z: 74.0,
         facing: -1,
         label: "木罐",
@@ -828,7 +915,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
 const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     TownNpcPlacement {
         id: "sharan",
-        x: 540.0,
+        x: 630.0,
         z: 74.0,
         facing: 1,
         label: "莎兰",
@@ -836,7 +923,7 @@ const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "iris",
-        x: 940.0,
+        x: 1059.0,
         z: 74.0,
         facing: -1,
         label: "艾丽丝",
@@ -844,7 +931,7 @@ const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "waterpot",
-        x: 1240.0,
+        x: 1527.0,
         z: 74.0,
         facing: -1,
         label: "水罐",
@@ -951,6 +1038,18 @@ pub fn town_npc_flavor(id: &str) -> Option<TownNpcFlavor> {
             title: "虚祖外交使节",
             greeting: "你好，冒险家。前往素喃的马车目前正在整备中，虚祖地区暂未开放，请先在格兰之森与赫顿玛尔历练吧。",
         }),
+        "aisha" => Some(TownNpcFlavor {
+            id: "aisha",
+            name: "爱莎",
+            title: "热血斗兽场主持",
+            greeting: "你看，有那么多人为了格斗如痴如狂……但是真要用三言两语来形容格斗的魅力……还真是很难形容……唉。",
+        }),
+        "bead" => Some(TownNpcFlavor {
+            id: "bead",
+            name: "热血斗兽场",
+            title: "预言水晶球 · 斗兽场入口",
+            greeting: "热血斗兽场正在筹备赛事，暂未开放入场，请先在赫顿玛尔与格兰之森磨砺身手吧。",
+        }),
         _ => None,
     }
 }
@@ -998,7 +1097,7 @@ mod tests {
             Some(TownNpcAction::DanjiMenu)
         );
         assert_eq!(
-            town_interact_action(TownZone::GranFlorisEntrance, 333.0, 74.0),
+            town_interact_action(TownZone::GranFlorisEntrance, 370.0, 74.0),
             Some(TownNpcAction::Dialogue("woo"))
         );
         assert_eq!(
@@ -1045,19 +1144,28 @@ mod tests {
         m.x = PLAZA_WIDTH - 92.0;
         m.z = 40.0;
         let mut entered_wc = false;
-        for _ in 0..45 {
+        let mut saw_wc_cutscene = false;
+        for _ in 0..100 {
             if step_town_motion(&mut m, 1, 0, 1.0 / 60.0)
                 == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
             {
                 entered_wc = true;
             }
+            if m.active_cutscene == Some(TownCutscene::WestCoast) {
+                saw_wc_cutscene = true;
+            }
         }
         assert!(entered_wc, "walking east off Plaza must enter WestCoast");
+        assert!(
+            saw_wc_cutscene,
+            "crossing Plaza -> WestCoast must trigger WestCoast cutscene"
+        );
         assert_eq!(m.zone, TownZone::WestCoast);
         assert_eq!(m.facing, 1);
-        for _ in 0..30 {
+        for _ in 0..90 {
             step_town_motion(&mut m, 0, 0, 1.0 / 60.0);
         }
+        assert_eq!(m.active_cutscene, None);
 
         // 2. Walk north through WestCoast north archway -> WestCoastNorth (Mage Guild / 海岸三番街)
         m.x = WEST_COAST_NORTH_ARCH_X;
@@ -1069,6 +1177,10 @@ mod tests {
             {
                 entered_north = true;
             }
+            assert_eq!(
+                m.active_cutscene, None,
+                "internal WestCoast -> WestCoastNorth must NOT trigger district cutscene"
+            );
         }
         assert!(
             entered_north,
@@ -1224,6 +1336,8 @@ mod tests {
                     ("fengzhen", "风振", -1),
                     ("norton", "诺顿", -1),
                     ("kiri", "凯丽", -1),
+                    ("bead", "热血斗兽场", -1),
+                    ("aisha", "爱莎", -1),
                 ],
             ),
             (

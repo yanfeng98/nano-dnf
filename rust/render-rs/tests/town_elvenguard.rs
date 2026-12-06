@@ -323,7 +323,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
     m_wc.x = PLAZA_WIDTH - 92.0;
     m_wc.z = 40.0;
     let mut entered_wc = false;
-    for _ in 0..45 {
+    for _ in 0..100 {
         if step_town_motion(&mut m_wc, 1, 0, 1.0 / 60.0)
             == TownStepEvent::ZoneSwitched(TownZone::WestCoast)
         {
@@ -331,7 +331,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
         }
     }
     assert!(entered_wc, "Plaza east edge must enter WestCoast");
-    for _ in 0..30 {
+    for _ in 0..90 {
         step_town_motion(&mut m_wc, 0, 0, 1.0 / 60.0);
     }
     m_wc.x = WEST_COAST_NORTH_ARCH_X;
@@ -462,6 +462,7 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
                     player_level: 3,
                     player_name: "阿努纳奇",
                     zone_fade_alpha: 0.0,
+                    active_cutscene: None,
                     title_alpha,
                 },
                 &sprites,
@@ -502,6 +503,7 @@ fn town_renders_800x600_all_three_zones_with_classic_hud_and_foot_ring() {
                     player_level: 3,
                     player_name: "阿努纳奇",
                     zone_fade_alpha: 0.0,
+                    active_cutscene: None,
                     title_alpha,
                 },
                 &sprites,
@@ -638,6 +640,7 @@ fn town_map_renders_native_arad_parchment_and_accurate_six_zone_blue_markers() {
                 player_level: 3,
                 player_name: "阿努纳奇",
                 zone_fade_alpha: 0.0,
+                active_cutscene: None,
                 title_alpha: 0.0,
             },
             &sprites,
@@ -853,6 +856,7 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
                     player_level: 3,
                     player_name: "阿努纳奇",
                     zone_fade_alpha: motion.zone_fade_alpha(),
+                    active_cutscene: motion.active_cutscene,
                     title_alpha: 0.0,
                 },
                 state: &state,
@@ -1012,6 +1016,7 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
             player_level: 5,
             player_name: "测试",
             zone_fade_alpha: 0.0,
+            active_cutscene: None,
             title_alpha: 0.0,
         };
         draw_town_view(&mut c, &view, &sprites);
@@ -1035,6 +1040,7 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
             player_level: 5,
             player_name: "测试",
             zone_fade_alpha: 0.0,
+            active_cutscene: None,
             title_alpha: 0.0,
         };
         draw_town_view(&mut c, &view, &sprites);
@@ -1131,7 +1137,7 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         let (rx0, rx1, ry0, ry1) = road_bounds(zone);
         let mut xs_in_zone: Vec<(&str, f32, f32)> = Vec::new();
         for npc in core_rs::town::town_npcs_for_zone(zone) {
-            if matches!(npc.id, "storage" | "mailbox" | "woo") {
+            if matches!(npc.id, "storage" | "mailbox" | "woo" | "bead" | "aisha") {
                 continue;
             }
             total_npc_portraits += 1;

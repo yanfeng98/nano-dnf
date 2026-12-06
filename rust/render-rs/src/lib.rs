@@ -52,13 +52,14 @@ pub use sprites::SpriteStore;
 pub use world::{
     draw_town_hud, draw_town_map_overlay, hit_test_post_clear_delilah, hit_test_town_map_button,
     hit_test_town_npc, post_clear_delilah_screen_rect, post_clear_delilah_world_pos,
-    step_town_motion, town_interact_action, town_map_marker_native_pos, TownMotion, TownNpcAction,
-    TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X,
-    PLAZA_WIDTH, SERIA_ROOM_WIDTH, SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH, TOWN_CAMERA_EASE_K,
-    TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z,
-    TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH,
-    TOWN_ZONE_FADE_DUR, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
-    WEST_COAST_NORTH_WIDTH, WEST_COAST_SERIA_ARCH_X, WEST_COAST_WIDTH,
+    step_town_motion, town_interact_action, town_map_marker_native_pos, TownCutscene, TownMotion,
+    TownNpcAction, TownStepEvent, TownView, TownZone, ALLEY_WIDTH, PLAZA_ARENA_DOOR_X,
+    PLAZA_PUB_DOOR_X, PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X, PLAZA_WIDTH, SERIA_ROOM_WIDTH,
+    SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
+    TOWN_CUTSCENE_DUR, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X,
+    TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_ROW, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR,
+    WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X, WEST_COAST_NORTH_WIDTH,
+    WEST_COAST_SERIA_ARCH_X, WEST_COAST_WIDTH,
 };
 
 use core_rs::constants::*;
@@ -1971,6 +1972,7 @@ mod tests {
                 player_level: 10,
                 player_name: "红眼剑士",
                 zone_fade_alpha: 0.0,
+                active_cutscene: None,
                 title_alpha: 0.0,
                 time: 1.0,
             };

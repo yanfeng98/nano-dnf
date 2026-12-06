@@ -259,6 +259,7 @@ fn main() {
                 player_level: state.player.level,
                 player_name: state.player.name.as_deref().unwrap_or("阿努纳奇"),
                 zone_fade_alpha: 0.0,
+                active_cutscene: None,
                 title_alpha: 1.0,
             },
             &sprites,

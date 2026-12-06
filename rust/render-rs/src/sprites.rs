@@ -485,7 +485,7 @@ mod tests {
         // Verify native .NPK West Coast scene & flying-eagle cutscene atlas.
         let wc = store.get("westcoast").expect("westcoast.png loaded");
         // The coastal town layers and harbor occupy the expanded atlas.
-        assert_eq!((wc.width(), wc.height()), (1900, 1600));
+        assert_eq!((wc.width(), wc.height()), (2400, 2600));
         let cutscene_opaque = cell_pixels(wc, 0, 0, 800, 600)
             .filter(|(_, _, px)| px[3] > 24)
             .count();
