@@ -366,6 +366,7 @@ impl AppState {
                         player_level: s.state.player.level.max(1),
                         player_name: pname,
                         zone_fade_alpha: s.town.zone_fade_alpha(),
+                        active_cutscene: s.town.active_cutscene,
                         title_alpha: s.town.title_alpha(),
                     },
                     state: &s.state,

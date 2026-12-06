@@ -22,8 +22,8 @@ from import_dnf_hendonmyre import build_localized_signpost  # noqa: E402
 CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "westcoast.png"
 
-ATLAS_W = 1900
-ATLAS_H = 1600
+ATLAS_W = 2400
+ATLAS_H = 2600
 
 
 def locate_npk(filename: str) -> pathlib.Path:
@@ -76,6 +76,37 @@ def main() -> int:
         gap_y=4,
     )
 
+    raw_sign_west = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/signs.img", 5)
+    sign_west = build_localized_signpost(
+        raw_sign_west,
+        CLIENT,
+        planks=[
+            ("魔导师公会", "left_up", (222, 238, 255, 255), None),
+            ("天空之城", "right_right", (245, 232, 188, 255), None),
+            ("赫顿玛尔", "left_left", (206, 240, 178, 255), None),
+        ],
+        start_y=28,
+        plank_h=24,
+        gap_y=4,
+    )
+    hm_cutscene = extract_frame("sprite_map_cutscene.NPK", "sprite/map/cutscene/hendonmyre.img", 0)
+    hm_plaza = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplaza.img", 0)
+    hm_plaza_floor_l = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplazawall01.img", 0)
+    hm_plaza_floor_r = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplazawall02.img", 0)
+    hm_plaza_pedestal = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplazatest.img", 0)
+    hm_pub = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/pub1.img", 0)
+    hm_pub_portal = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/pub.img", 0)
+    hm_green_pillar = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmpoll.img", 1)
+    hm_red_pillar_l = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmpoll.img", 2)
+    wc_goldencart = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/goldencart.img", 0)
+    wc_horsemane = [
+        extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/horsemane.img", i)
+        for i in range(4)
+    ]
+    wc_open_arch_banner = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hendonpath.img", 2)
+    wc_street_lamp = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmstreetlamp.img", 0)
+    wc_tree01 = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmtree01.img", 0)
+
     items = [
         ("WC_CUTSCENE", cutscene, 0, 0),
         ("WC_FAR", far, 800, 0),
@@ -88,6 +119,25 @@ def main() -> int:
         ("WC_HARBOR_FAR", harbor_far, 0, 1020),
         ("WC_HARBOR_MID", harbor_mid, 900, 1020),
         ("WC_HARBOR_SHIP", harbor_ship, 900, 1220),
+        # New native Hendon Myre east-extension & West Coast fidelity assets
+        ("HM_CUTSCENE", hm_cutscene, 0, 1520),
+        ("HM_PLAZA", hm_plaza, 810, 1520),
+        ("HM_PUB", hm_pub, 1450, 1520),
+        ("HM_PUB_PORTAL", hm_pub_portal, 1790, 1520),
+        ("HM_PLAZA_PEDESTAL", hm_plaza_pedestal, 1790, 1580),
+        ("HM_GREEN_PILLAR", hm_green_pillar, 1880, 1520),
+        ("HM_RED_PILLAR_L", hm_red_pillar_l, 2060, 1520),
+        ("HM_PLAZA_FLOOR_L", hm_plaza_floor_l, 810, 1950),
+        ("HM_PLAZA_FLOOR_R", hm_plaza_floor_r, 1450, 1950),
+        ("WC_GOLDENCART", wc_goldencart, 0, 2140),
+        ("WC_HORSEMANE_0", wc_horsemane[0], 330, 2140),
+        ("WC_HORSEMANE_1", wc_horsemane[1], 420, 2140),
+        ("WC_HORSEMANE_2", wc_horsemane[2], 510, 2140),
+        ("WC_HORSEMANE_3", wc_horsemane[3], 600, 2140),
+        ("WC_OPEN_ARCH_BANNER", wc_open_arch_banner, 1950, 1820),
+        ("WC_STREET_LAMP", wc_street_lamp, 2190, 1820),
+        ("WC_TREE01", wc_tree01, 1950, 2080),
+        ("WC_SIGN_WEST", sign_west, 2100, 2200),
     ]
     for label, pic, x, y in items:
         sheet.alpha_composite(pic, (x, y))

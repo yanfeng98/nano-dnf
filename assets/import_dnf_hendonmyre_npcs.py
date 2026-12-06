@@ -43,10 +43,12 @@ HENDONMYRE_NPCS = [
     ("kagon", "sprite/map/npc/npc_kg.img", 0, 4, "西海岸：卡坤 (id=11)"),
     ("roger", "sprite/map/npc/npc_rg.img", 0, 4, "西海岸：罗杰 (id=29)"),
     ("daphne", "sprite/map/npc/npc_dp.img", 0, 4, "西海岸：达芙妮 (id=30)"),
-    ("waterpot", "sprite/map/npc/npc_dj2.img", 0, 4, "西海岸：水罐 (id=21)"),
+    ("woodpot", "sprite/map/npc/npc_dj2.img", 0, 4, "西海岸主街：木罐 (id=21)"),
     ("iris", "sprite/map/npc/npc_ir.img", 0, 5, "魔导师公会：艾丽丝 (id=28)"),
-    ("woodpot", "sprite/map/npc/npc_dj3.img", 0, 4, "魔导师公会：木罐 (id=38)"),
+    ("waterpot", "sprite/map/npc/npc_dj3.img", 0, 4, "魔导师公会：水罐 (id=38)"),
     ("robato", "sprite/map/npc/npc_lobato.img", 0, 6, "赫顿玛尔市区：洛巴赫 (id=149)"),
+    ("aisha", "sprite/map/npc/chobung.img", 0, 6, "赫顿玛尔中心街热血斗兽场：爱莎"),
+    ("bead", "sprite/map/npc/bead.img", 0, 5, "赫顿玛尔中心街热血斗兽场：预言水晶球 (id=204)"),
 ]
 
 
