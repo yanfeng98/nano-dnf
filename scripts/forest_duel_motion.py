@@ -396,7 +396,14 @@ def player_walk(phase, running):
             "upper_arm.L": (6 - 13 * reach, 0, 2),
             "forearm.L": (3 - 7 * max(0, reach), 0, 0),
         })
-        shift = (0.011 * sin(cycle), 0.0, -0.012 - 0.010 * transfer)
+        # Extend into the next landing, soften the knee as the foot loads,
+        # then rise above the planted foot while the other leg swings past.
+        step_phase = (phase * 2.0) % 1.0
+        landing = 1.0 - ramp(min(step_phase, 1.0 - step_phase), 0.0, 0.17)
+        midstance = ramp(step_phase, 0.21, 0.48) * (1.0 - ramp(step_phase, 0.65, 0.89))
+        rise = (0.0067 if phase % 1.0 < 0.5 else 0.0059) * midstance
+        hip_height = -0.012 - 0.010 * transfer + rise + 0.0045 * landing
+        shift = (0.011 * sin(cycle), 0.0, hip_height)
         blade = (-10 + 2 * sin(cycle - 0.65), -43 + 2 * sin(cycle - 0.90))
         return angles, shift, blade
 
@@ -492,6 +499,10 @@ def swordsman_steps(rig, phase, stride):
             sole_pivot=sole_pivot, knee_turn=side_sign * 4,
         )
         assert error < 0.008, f"{side} boot beyond leg reach at {phase:.3f}: {error:.4f}"
+        if 0.25 <= t <= 0.31:
+            bpy.context.view_layer.update()
+            hip, knee, ankle = (rig.pose.bones[f"{part}.{side}"].head for part in ("thigh", "shin", "foot"))
+            assert (knee - hip).angle(ankle - knee) < radians(11), f"{side} support knee stayed bent"
 
 
 def walk_legs(rig, phase, stride, running):
