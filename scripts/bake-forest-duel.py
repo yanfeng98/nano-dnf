@@ -160,6 +160,12 @@ def bake(name, source, limit, height, clips):
                     motion.skill_legs(rig, pose_name, phase)
                 if clip in ("idle", "walk"):
                     carry_checks.append(motion.hold_sword(rig, grip_setup, blade_axes, blade))
+                    if clip == "walk":
+                        _, _, arms = grip_setup
+                        _, _, hand, _, _, _, palm = arms["L"]
+                        hip = rig.pose.bones["pelvis"].head
+                        offset = ((hand.matrix @ palm) - hip) * scale
+                        assert offset.z < -0.15 and offset.y > -0.075, "left hand rose out of the walking swing"
                 else:
                     motion.aim_blade(rig, blade_axis, *blade)
                 if clip in motion.COMBOS:

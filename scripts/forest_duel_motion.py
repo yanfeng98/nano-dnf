@@ -394,8 +394,8 @@ def player_walk(phase, running):
             "head": (-1.3 + 0.45 * transfer, -0.5 * reach, 1.0 * reach),
             "upper_arm.R": (22 - 1.2 * reach, -2, 5),
             "forearm.R": (24 + 1.35 * sin(cycle - 0.65), -1, 0),
-            "upper_arm.L": (18 + 9 * free_arm, 0, -2),
-            "forearm.L": (13 - 4 * max(0, -free_arm), 0, 0),
+            "upper_arm.L": (20 + 5 * free_arm, 0, -2),
+            "forearm.L": (19 - 2.5 * max(0, -free_arm), 0, 0),
         })
         # Let the lead heel reach out ahead of the hips. Keep the front knee
         # open through the transfer while the rear heel is still lifting.
