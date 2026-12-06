@@ -134,6 +134,7 @@ def bake(name, source, limit, height, clips):
     samples = []
     sword_samples = []
     grip_checks = []
+    carry_checks = []
     for clip, count in clips:
         pose_name = clip.removeprefix("skill_")
         for phase in np.linspace(0.0, 1.0, count):
@@ -143,7 +144,10 @@ def bake(name, source, limit, height, clips):
                     shift = motion.combo_weight(angles, shift, clip, phase)
                     blade = motion.combo_blade(clip, phase)
                 motion.set_pose(rig, angles, shift)
-                if clip in ("walk", "run"):
+                if clip == "idle":
+                    motion.plant_leg(rig, "L", 0.042, 0.0, width=0.020, turn=8)
+                    motion.plant_leg(rig, "R", -0.047, 0.0, width=-0.017, turn=-7)
+                elif clip in ("walk", "run"):
                     # A full gait advances this many game units in motion.rs.
                     cycle_distance = 118.0 if clip == "run" else 84.0
                     motion.walk_legs(rig, phase, cycle_distance / (75.0 * scale), clip == "run")
@@ -152,7 +156,10 @@ def bake(name, source, limit, height, clips):
                     motion.combo_legs(rig, clip, phase, 26.0 / (75.0 * scale))
                 elif pose_name in motion.COMBOS:
                     motion.skill_legs(rig, pose_name, phase)
-                motion.aim_blade(rig, blade_axis, *blade)
+                if clip in ("idle", "walk"):
+                    carry_checks.append(motion.hold_sword(rig, grip_setup, blade_axis, blade))
+                else:
+                    motion.aim_blade(rig, blade_axis, *blade)
                 if clip in motion.COMBOS:
                     error = motion.two_handed_pose(rig, grip_setup, blade_axis, blade, clip, phase)
                     if error is not None:
@@ -208,6 +215,8 @@ def bake(name, source, limit, height, clips):
             file.write(np.stack(sword_samples).tobytes())
     print(f"{path.name}: {len(indices)} triangles, {len(first)} vertices, {len(samples)} frames")
     if player:
+        assert carry_checks and max(carry_checks) * scale < 0.001, "right hand lost the hilt"
+        print(f"Checked the carrying grip in {len(carry_checks)} frames")
         assert len(grip_checks) >= 90, "missing two-handed contact checks"
         millimeters = max(grip_checks) * scale * 1000.0
         print(f"Checked both palms in {len(grip_checks)} frames; largest gap {millimeters:.2f} mm")

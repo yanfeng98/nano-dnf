@@ -6,6 +6,12 @@
 - [Blender 工程](four-path-swordsman-rig.blend) 保留骨骼、动画和三张原尺寸 4096 × 4096 贴图，可在 Blender 4.5 继续编辑。
 - [离线预览](four-path-swordsman-rig.html) 双击用浏览器打开。拖动旋转，滚轮缩放，WASD 移动，空格挥剑。
 
-链条和衣摆随骨骼变形。训练房接入待外观和动作验收。
+链条和衣摆随骨骼变形。
+
+## 林地试战
+
+在标题界面按 `F6`，用方向键查看新版持剑待机、起停和走路。[左右朝向游戏预览](forest-walk-preview.gif)
+
+游戏使用由 [动作源码](../../../../../scripts/forest_duel_motion.py) 和 [烘焙脚本](../../../../../scripts/bake-forest-duel.py) 生成的网格帧。上面的 GLB 和离线模型预览播放模型最初附带的动作。
 
 [八视角参考说明](../README.md)

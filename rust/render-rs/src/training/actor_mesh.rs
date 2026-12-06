@@ -146,17 +146,29 @@ impl ActorMesh {
         clip: usize,
         phase: f32,
         flash: bool,
+        blend: Option<(usize, f32, f32)>,
     ) {
-        let (start, end, mix) = self.frame_at(clip, phase);
-        let from = &self.frames[start];
-        let to = &self.frames[end];
+        let sample = |clip, phase| {
+            let (from, to, mix) = self.frame_at(clip, phase);
+            (&self.frames[from], &self.frames[to], mix)
+        };
+        let (from, to, mix) = sample(clip, phase);
+        let blend = blend.map(|(clip, phase, weight)| (sample(clip, phase), weight));
         for Face { corners, uv } in &self.faces {
             let vertices = std::array::from_fn(|corner| {
                 let i = corners[corner];
                 let (a, b) = (from[i], to[i]);
+                let mut position = a.position + (b.position - a.position) * mix;
+                let mut normal = a.normal + (b.normal - a.normal) * mix;
+                if let Some(((from, to, mix), weight)) = blend {
+                    let (a, b) = (from[i], to[i]);
+                    position = position
+                        + (a.position + (b.position - a.position) * mix - position) * weight;
+                    normal = normal + (a.normal + (b.normal - a.normal) * mix - normal) * weight;
+                }
                 TexturedVertex {
-                    position: a.position + (b.position - a.position) * mix,
-                    normal: a.normal + (b.normal - a.normal) * mix,
+                    position,
+                    normal,
                     uv: uv[corner],
                 }
             });
@@ -312,6 +324,24 @@ mod tests {
                 })
                 .fold(0.0_f32, f32::max);
             assert!(largest_jump < 0.015, "{end:?} to {start:?}: {largest_jump}");
+        }
+    }
+
+    #[test]
+    fn carrying_poses_loop_and_hold_the_blade_above_the_ground() {
+        use super::PlayerClip;
+        let swordsman = actors().0;
+        for clip in [PlayerClip::Idle, PlayerClip::Walk] {
+            let range = &swordsman.clips[clip as usize];
+            let first = &swordsman.frames[range.start];
+            let last = &swordsman.frames[range.end - 1];
+            assert!(first.iter().zip(last).all(|(a, b)| {
+                let delta = a.position - b.position;
+                delta.x.abs() + delta.y.abs() + delta.z.abs() < 0.002
+            }));
+            for &[grip, tip] in &swordsman.blades[range.clone()] {
+                assert!(tip.y > 0.5 && grip.y > tip.y);
+            }
         }
     }
 

@@ -8,11 +8,13 @@ use std::f64::consts::FRAC_PI_2;
 // At 105 units/s one ordinary walk cycle lasts 0.8 seconds, as in the 2D view.
 const WALK_CYCLE: f64 = 84.0;
 const RUN_CYCLE: f64 = 118.0;
+const WALK_BLEND_SECONDS: f64 = 0.10;
 
 /// Ground travel advances the two gait cycles. Hit-stop and pause leave them still.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MotionCycles {
     player: f64,
+    walk_blend: f64,
     goblin: f64,
     defeated_for: f64,
 }
@@ -39,7 +41,14 @@ impl MotionCycles {
             } else {
                 WALK_CYCLE
             };
-            self.player = (self.player + distance(previous[0], current[0]) / cycle_length).fract();
+            let travel = distance(previous[0], current[0]);
+            self.player = (self.player + travel / cycle_length).fract();
+            let blend_step = dt / WALK_BLEND_SECONDS;
+            self.walk_blend = if travel > dt {
+                (self.walk_blend + blend_step).min(1.0)
+            } else {
+                (self.walk_blend - blend_step).max(0.0)
+            };
         }
         if player.dead {
             self.defeated_for += dt;
@@ -49,6 +58,12 @@ impl MotionCycles {
         }) {
             self.goblin = (self.goblin + distance(previous[1], current[1]) / 51.0).fract();
         }
+    }
+    pub(super) fn walking_blend(self, time: f64) -> (f32, f32, f32) {
+        let amount = self.walk_blend as f32;
+        let eased = amount * amount * (3.0 - 2.0 * amount);
+        let idle = (time * 0.65).fract() as f32;
+        (idle, self.player as f32, eased)
     }
 }
 
@@ -284,7 +299,11 @@ mod tests {
         state.player.x += 21.0;
         cycles.advance(start, &state, 0.2);
         assert!((cycles.player - 0.25).abs() < f64::EPSILON);
-        cycles.advance(MotionCycles::positions(&state), &state, 0.2);
+        assert_eq!(cycles.walking_blend(0.2).2, 1.0);
+        cycles.advance(MotionCycles::positions(&state), &state, 0.05);
+        assert_eq!(cycles.walking_blend(0.25).2, 0.5);
+        cycles.advance(MotionCycles::positions(&state), &state, 0.05);
+        assert_eq!(cycles.walking_blend(0.30).2, 0.0);
         assert!((cycles.player - 0.25).abs() < f64::EPSILON);
     }
 

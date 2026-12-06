@@ -2,7 +2,7 @@
 
 use super::actor_mesh::actors;
 use super::mesh::{color, light, v, Mesh, Pose, Rasterizer, Vec3};
-use super::motion::{goblin_pose, player_pose};
+use super::motion::{goblin_pose, player_pose, PlayerClip};
 use super::{world, MotionCycles, WORLD_SCALE};
 use core_rs::constants::{band_depth, ARENA_GROUND_Y, BAND_DEFAULT_BACK_Y};
 use core_rs::training::{LEFT_WALL, RIGHT_WALL};
@@ -47,6 +47,7 @@ pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, mot
             clip as usize,
             phase,
             enemy.hit_flash_timer > 0.0,
+            None,
         );
         if enemy.hit_flash_timer > 0.0 {
             raster.render(&forest.hit, Pose::at(position + v(0.0, 0.97, 0.0), yaw));
@@ -60,12 +61,25 @@ pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, mot
         Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
     );
     let pose = Pose::at(world(player.x, player.y, player.z), heading);
+    let (clip, phase, blend) =
+        if matches!(clip, PlayerClip::Idle | PlayerClip::Walk) && player.skill_timer <= 0.0 {
+            let (idle, walk, weight) = motion.walking_blend(state.time);
+            if weight >= 1.0 {
+                (PlayerClip::Walk, walk, None)
+            } else {
+                let blend = (weight > 0.0).then_some((PlayerClip::Walk as usize, walk, weight));
+                (PlayerClip::Idle, idle, blend)
+            }
+        } else {
+            (clip, phase, None)
+        };
     swordsman.draw(
         raster,
         pose,
         clip as usize,
         clip.sample(phase),
         player.hurt_timer > 0.0,
+        blend,
     );
     swordsman.sword_trail(raster, pose, clip, phase);
 }

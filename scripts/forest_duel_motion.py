@@ -58,6 +58,32 @@ PALM_CENTRES = {
 GRIP_SEATS = {"R": -0.012, "L": -0.081}
 
 
+def hold_sword(rig, grip, blade_axis, blade_angles):
+    # The arm leads the motion. Seat the sword in the posed palm after aiming it,
+    # so breathing and shoulder sway cannot pull the hilt away from the hand.
+    _, _, arms = grip
+    _, _, hand, _, _, _, palm = arms["R"]
+    sword = rig.pose.bones["sword.R"]
+    original = sword.matrix.to_quaternion()
+    aim_blade(rig, blade_axis, *blade_angles)
+    bpy.context.view_layer.update()
+    rotation = sword.matrix.to_quaternion()
+    direction = (rotation @ blade_axis).normalized()
+
+    wrist = hand.matrix.to_quaternion()
+    correction = rotation @ original.inverted()
+    hand.rotation_quaternion = hand.rotation_quaternion @ wrist.inverted() @ (
+        Quaternion().slerp(correction, 0.42)
+    ) @ wrist
+    bpy.context.view_layer.update()
+
+    origin = (hand.matrix @ palm) - direction * GRIP_SEATS["R"]
+    sword.matrix = Matrix.LocRotScale(origin, rotation, Vector((1, 1, 1)))
+    bpy.context.view_layer.update()
+    seat = sword.head + (sword.matrix.to_quaternion() @ blade_axis).normalized() * GRIP_SEATS["R"]
+    return ((hand.matrix @ palm) - seat).length
+
+
 def extend_hilt(obj, rig, blade):
     # The source blade starts beyond the original palm. Add a wrapped hilt
     # from the guard to the pommel so both palms have visible material to hold.
@@ -327,19 +353,38 @@ def with_stance(deltas):
 
 
 def player_walk(phase, running):
+    if not running:
+        cycle = phase * tau
+        reach = cos(cycle)
+        transfer = cos(2 * cycle - 0.42)
+        # At heel contact, the pelvis is low. It rises as the swing leg passes
+        # the support leg. The loaded shoulder stays quieter than the free arm.
+        angles = with_stance({
+            "pelvis": (2, 3.5 * reach, 7 * reach),
+            "chest": (6 - 2.5 * transfer, -2 * reach, -8 * reach),
+            "head": (-4 + 1.2 * transfer, -1.5 * reach, 2.5 * reach),
+            "upper_arm.R": (10 - 5 * reach, 0, -6),
+            "forearm.R": (5 + 4 * sin(cycle - 0.5), 2, 0),
+            "upper_arm.L": (-22 * reach, 0, 5),
+            "forearm.L": (-9 - 13 * max(0, reach), 0, 0),
+        })
+        shift = (0.015 * sin(cycle), 0.0, -0.035 - 0.010 * transfer)
+        blade = (-49 + 6 * sin(cycle - 0.55), -20 + 6 * sin(cycle - 0.75))
+        return angles, shift, blade
+
     swing = cos(phase * tau)
     angles = with_stance({
         "pelvis": (0, 1.4 * swing, 4 * swing),
-        "chest": (13 if running else 2.0, 0, -3.5 * swing),
-        "head": (-8 if running else -1.5, 0, 2 * swing),
+        "chest": (13, 0, -3.5 * swing),
+        "head": (-8, 0, 2 * swing),
         "upper_arm.R": (17 + 5 * swing, 0, 0),
         "forearm.R": (19, 0, 0),
-        "upper_arm.L": (-(17 if running else 9) * swing, 0, -2),
-        "forearm.L": (-12 if running else 1, 0, 0),
+        "upper_arm.L": (-17 * swing, 0, -2),
+        "forearm.L": (-12, 0, 0),
     })
     step = abs(sin(phase * tau))
-    shift = (0.009 * swing, 0.0, -0.028 + step * (0.024 if running else 0.013))
-    blade = (-23 + swing * 5, -46 if running else -55 + 3 * swing)
+    shift = (0.009 * swing, 0.0, -0.028 + step * 0.024)
+    blade = (-23 + swing * 5, -46)
     return angles, shift, blade
 
 
@@ -393,9 +438,10 @@ def walk_legs(rig, phase, stride, running):
             lift = 0.0
         else:
             forward = -front + 2.0 * front * ease(swing)
-            lift = (0.090 if running else 0.042) * sin(pi * swing)
-        angle = sin(2.0 * pi * swing) * (21 if running else 13)
-        plant_leg(rig, side, forward, lift, foot_angle=angle)
+            lift = (0.090 if running else 0.055) * sin(pi * swing)
+        angle = sin(2.0 * pi * swing) * (21 if running else 17)
+        turn = (0 if running else (5 if side == "L" else -5))
+        plant_leg(rig, side, forward, lift, foot_angle=angle, turn=turn)
 
 
 # The combo poses share their boundaries so the sword and leading foot do
@@ -807,10 +853,15 @@ def player_pose(clip, phase):
         }), (0, 0.11 * fall, 0.15 * fall), (-70, 1)
     breath = sin(tau * phase)
     return with_stance({
-        "chest": (2.5 * breath, 0, 1.2 * breath),
-        "forearm.R": (2.8 * breath, 0, 0),
-        "head": (-1.5 * breath, 0, 0),
-    }), (0, 0, 0.006 * breath), READY_BLADE
+        "pelvis": (1, -2, 2),
+        "chest": (3 + 1.8 * breath, 3, -4),
+        "upper_arm.R": (7, 0, -7),
+        "forearm.R": (2.2 * breath, 2, 0),
+        "upper_arm.L": (7, 0, 4),
+        "forearm.L": (7 - 1.2 * breath, 0, 0),
+        "head": (-1.0 * breath, 0, 2),
+    }), (0, 0, -0.020 + 0.004 * breath), (-36 + breath, -25 + 2 * breath)
+
 
 
 def add_goblin_rig(obj):
