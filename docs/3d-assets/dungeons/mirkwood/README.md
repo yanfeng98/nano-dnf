@@ -17,6 +17,8 @@
 
 [草丛与断柱碎件八视图](scenes/ground-details/README.md)包括无花低草丛、弧面残片和细长石片。
 
+[通路地块八视图](scenes/path-tiles/README.md)包括丁字分岔、十字通路和门前泥路，可与湿泥直路和弯路拼装。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
