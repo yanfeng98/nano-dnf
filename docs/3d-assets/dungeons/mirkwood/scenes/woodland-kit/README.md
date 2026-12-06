@@ -9,7 +9,7 @@
 | 湿地地面 | 路草过渡 | [总览](terrain/terrain-transition/overview.png) · [八张](terrain/terrain-transition/views/) | 泥路从南边进入，逐渐收成草地。 |
 | 湿地地面 | 纯草地块 | [总览](terrain/terrain-grass/overview.png) · [八张](terrain/terrain-grass/views/) | 四边为草地，可与其他地块衔接。 |
 | 后排林墙 | 疏林墙 | [总览](forest-edge/forest-screen-sparse/overview.png) · [八张](forest-edge/forest-screen-sparse/views/) | 树干间留出远景视线。 |
-| 后排林墙 | 密林墙 | [总览](forest-edge/forest-screen-dense/overview.png) · [八张](forest-edge/forest-screen-dense/views/) | 用重叠树干和树冠形成纵深。 |
+| 后排林墙 | 密林墙 | [总览](forest-edge/forest-screen-dense/overview.png) · [八张](forest-edge/forest-screen-dense/views/) · [3D 模型](forest-edge/forest-screen-dense/model/README.md) | 用重叠树干和树冠形成纵深。 |
 | 苔石与断桩 | 低宽苔石 | [总览](rocks-and-stump/moss-boulder/overview.png) · [八张](rocks-and-stump/moss-boulder/views/) | 矮宽岩体，一侧长苔。 |
 | 苔石与断桩 | 高低碎石组 | [总览](rocks-and-stump/rock-cluster/overview.png) · [八张](rocks-and-stump/rock-cluster/views/) | 一高两低，方便放在跑路线边缘。 |
 | 苔石与断桩 | 短断树桩 | [总览](rocks-and-stump/broken-stump/overview.png) · [八张](rocks-and-stump/broken-stump/views/) | 断口和外露根系独立可辨。 |
