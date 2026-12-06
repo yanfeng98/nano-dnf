@@ -339,8 +339,13 @@ mod tests {
                 let delta = a.position - b.position;
                 delta.x.abs() + delta.y.abs() + delta.z.abs() < 0.002
             }));
+            let tip_height = if clip == PlayerClip::Walk {
+                0.26..0.52
+            } else {
+                0.08..0.36
+            };
             for &[grip, tip] in &swordsman.blades[range.clone()] {
-                assert!((0.08..0.36).contains(&tip.y), "{clip:?}: {}", tip.y);
+                assert!(tip_height.contains(&tip.y), "{clip:?}: {}", tip.y);
                 assert!(grip.y - tip.y > 0.60 && tip.z - grip.z > 0.75);
             }
         }

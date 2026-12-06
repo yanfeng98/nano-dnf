@@ -385,16 +385,17 @@ def player_walk(phase, running):
         cycle = phase * tau
         reach = cos(cycle)
         transfer = cos(2 * cycle - 0.42)
-        # The free arm balances the step. Keep the sword-side elbow low and
-        # let the blade lag slightly as the weight transfers onto the next foot.
+        # The left arm swings with the opposite foot, with a little lag.
+        # Carry the sword near the right hip and keep the upper body steady.
+        free_arm = cos(cycle - 0.28)
         angles = with_stance({
-            "pelvis": (1, -2 + 2 * reach, 7 + 4 * reach),
-            "chest": (2 - 1.2 * transfer, -reach, -7 - 4.5 * reach),
-            "head": (-1.5 + 0.8 * transfer, -reach, 1.5 * reach),
-            "upper_arm.R": (22 - 2.5 * reach, -2, 5),
-            "forearm.R": (24 + 2.8 * sin(cycle - 0.65), -1, 0),
-            "upper_arm.L": (6 - 13 * reach, 0, 2),
-            "forearm.L": (3 - 7 * max(0, reach), 0, 0),
+            "pelvis": (1, -2 + 1.5 * reach, 7 + 3.4 * reach),
+            "chest": (2 - 0.7 * transfer, -0.7 * reach, -7 - 3.0 * reach),
+            "head": (-1.3 + 0.45 * transfer, -0.5 * reach, 1.0 * reach),
+            "upper_arm.R": (22 - 1.2 * reach, -2, 5),
+            "forearm.R": (24 + 1.35 * sin(cycle - 0.65), -1, 0),
+            "upper_arm.L": (18 + 9 * free_arm, 0, -2),
+            "forearm.L": (13 - 4 * max(0, -free_arm), 0, 0),
         })
         # Let the lead heel reach out ahead of the hips. Keep the front knee
         # open through the transfer while the rear heel is still lifting.
@@ -406,7 +407,7 @@ def player_walk(phase, running):
         early_support = (0.0070 + 0.0017 * reach) * loading
         hip_height = -0.012 - 0.010 * transfer + rise + 0.0055 * landing + early_support
         shift = (0.011 * sin(cycle), 0.009 * landing, hip_height)
-        blade = (-10 + 2 * sin(cycle - 0.65), -43 + 2 * sin(cycle - 0.90))
+        blade = (5 + 1.4 * sin(cycle - 0.65), -34 + 1.25 * sin(cycle - 0.90))
         return angles, shift, blade
 
     swing = cos(phase * tau)
@@ -477,14 +478,15 @@ def swordsman_steps(rig, phase, stride):
     for side, offset in (("L", 0.0), ("R", 0.5)):
         t = (phase + offset) % 1.0
         swing = max(0.0, (t - support) / (1.0 - support))
-        # The contact moves back at the game's ground speed. During swing the
-        # foot advances one stride in world space, easing in and out of contact.
-        forward = stride * (support * 0.5 - t + ease(swing))
-        lift = 0.024 * (4.0 * swing * (1.0 - swing)) ** 2
+        # Keep contact distance-driven. Lift and bring the rear foot forward
+        # early in swing so it can straighten into the next heel contact.
+        advance = swing + 0.38 * swing * (1.0 - swing)
+        forward = stride * (support * 0.5 - t + ease(advance))
+        lift = 0.035 * sin(pi * advance) ** 2
         if t < support:
-            pitch = -11 * (1.0 - ramp(t, 0.0, 0.11)) + 22 * ramp(t, 0.40, support)
+            pitch = -11 * (1.0 - ramp(t, 0.0, 0.11)) + 24 * ramp(t, 0.40, support)
         else:
-            pitch = 22 * (1.0 - ramp(swing, 0.0, 0.42)) - 11 * ramp(swing, 0.54, 1.0)
+            pitch = 24 * (1.0 - ramp(advance, 0.0, 0.49)) - 11 * ramp(advance, 0.52, 1.0)
         # Pivot about the actual sole height, using heel and toe positions from
         # this model's boots. Both pivots produce the same ankle at flat contact.
         boot = rig.data.bones[f"foot.{side}"].head_local
