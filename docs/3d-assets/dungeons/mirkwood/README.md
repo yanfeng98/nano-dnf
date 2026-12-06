@@ -11,6 +11,8 @@
 
 [林缘植被八视图](scenes/woodland-framing/README.md)补充外露苔根、后排悬藤和前景横枝。
 
+[后排树八视图](scenes/background-trees/README.md)包括弯干树、阔冠苔树和高直树，供林墙拆件与混排使用。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
