@@ -22,7 +22,39 @@ from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from import_dnf_scene import shelf_pack  # noqa: E402
-from import_dnf_ui import cell, decode_run  # noqa: E402
+from import_dnf_ui import decode_run  # noqa: E402
+
+
+def npc_cell(frames):
+    """Place each frame at its native `.img` canvas coordinate `(fx - min_x, fy - min_y)`.
+
+    DNF `.img` frame `(x, y)` is top-left in shared canvas space (increasing right & down),
+    so using positive `(fx - min_x, fy - min_y)` keeps pedestals/feet rock-steady across frames.
+    """
+    min_x = min(fx for _, fx, _ in frames)
+    min_y = min(fy for _, _, fy in frames)
+    max_x = max(fx + p.width for p, fx, _ in frames)
+    max_y = max(fy + p.height for p, _, fy in frames)
+    width = max_x - min_x
+    height = max_y - min_y
+    run = []
+    for picture, fx, fy in frames:
+        art = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        art.alpha_composite(picture, (fx - min_x, fy - min_y))
+        run.append(art)
+    spot = None
+    for art in run:
+        box = art.getbbox()
+        if box is None:
+            continue
+        spot = box if spot is None else (
+            min(spot[0], box[0]), min(spot[1], box[1]),
+            max(spot[2], box[2]), max(spot[3], box[3]),
+        )
+    ink = [0, 0, 0, 0] if spot is None else [
+        spot[0], spot[1], spot[2] - spot[0], spot[3] - spot[1],
+    ]
+    return run, (width, height), (-min_x, -min_y), ink
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
@@ -59,7 +91,7 @@ def bake_hendonmyre_npcs(client: pathlib.Path) -> None:
         frames = decode_run(client, NPC_PACK, entry, first, count)
         if not frames:
             raise SystemExit(f"No frames decoded for {name} ({entry})")
-        run, size, anchor, ink = cell(frames)
+        run, size, anchor, ink = npc_cell(frames)
         for idx, picture in enumerate(run):
             art.append((f"{name}{idx}", picture))
         meta[name] = {

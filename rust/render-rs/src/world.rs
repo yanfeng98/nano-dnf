@@ -5369,12 +5369,12 @@ const POSTBOX_FRAMES: [[u32; 4]; 1] = [SR_POSTBOX];
 // Classic Hendon Myre & West Coast NPCs in `assets/hendonmyre-npcs.png`
 // (baked from `ImagePacks2_70/sprite_map_npc.NPK` by `assets/import_dnf_hendonmyre_npcs.py`).
 const SHYLOCK_FRAMES: [[u32; 4]; 6] = [
-    [0, 0, 52, 80],
-    [52, 0, 52, 80],
-    [104, 0, 52, 80],
-    [156, 0, 52, 80],
-    [208, 0, 52, 80],
-    [260, 0, 52, 80],
+    [0, 0, 52, 78],
+    [52, 0, 52, 78],
+    [104, 0, 52, 78],
+    [156, 0, 52, 78],
+    [208, 0, 52, 78],
+    [260, 0, 52, 78],
 ];
 const BIRKEN_FRAMES: [[u32; 4]; 4] = [
     [312, 0, 59, 149],
@@ -5423,64 +5423,64 @@ const LORIAN_FRAMES: [[u32; 4]; 6] = [
     [77, 290, 77, 106],
 ];
 const KAGON_FRAMES: [[u32; 4]; 4] = [
-    [154, 290, 65, 133],
-    [219, 290, 65, 133],
-    [284, 290, 65, 133],
-    [349, 290, 65, 133],
+    [154, 290, 60, 133],
+    [214, 290, 60, 133],
+    [274, 290, 60, 133],
+    [334, 290, 60, 133],
 ];
 const ROGER_FRAMES: [[u32; 4]; 4] = [
-    [414, 290, 51, 158],
-    [465, 290, 51, 158],
-    [516, 290, 51, 158],
-    [567, 290, 51, 158],
+    [394, 290, 51, 158],
+    [445, 290, 51, 158],
+    [496, 290, 51, 158],
+    [547, 290, 51, 158],
 ];
 const DAPHNE_FRAMES: [[u32; 4]; 4] = [
-    [618, 290, 31, 114],
-    [649, 290, 31, 114],
-    [680, 290, 31, 114],
-    [711, 290, 31, 114],
+    [598, 290, 31, 114],
+    [629, 290, 31, 114],
+    [660, 290, 31, 114],
+    [691, 290, 31, 114],
 ];
 const WOODPOT_FRAMES: [[u32; 4]; 4] = [
-    [742, 290, 41, 121],
-    [783, 290, 41, 121],
-    [824, 290, 41, 121],
-    [865, 290, 41, 121],
+    [722, 290, 41, 121],
+    [763, 290, 41, 121],
+    [804, 290, 41, 121],
+    [845, 290, 41, 121],
 ];
 const IRIS_FRAMES: [[u32; 4]; 5] = [
-    [906, 290, 75, 115],
-    [0, 448, 75, 115],
-    [75, 448, 75, 115],
-    [150, 448, 75, 115],
-    [225, 448, 75, 115],
+    [886, 290, 73, 115],
+    [0, 448, 73, 115],
+    [73, 448, 73, 115],
+    [146, 448, 73, 115],
+    [219, 448, 73, 115],
 ];
 const WATERPOT_FRAMES: [[u32; 4]; 4] = [
-    [300, 448, 41, 122],
-    [341, 448, 41, 122],
-    [382, 448, 41, 122],
-    [423, 448, 41, 122],
+    [292, 448, 41, 122],
+    [333, 448, 41, 122],
+    [374, 448, 41, 122],
+    [415, 448, 41, 122],
 ];
 const ROBATO_FRAMES: [[u32; 4]; 6] = [
-    [464, 448, 74, 120],
-    [538, 448, 74, 120],
-    [612, 448, 74, 120],
-    [686, 448, 74, 120],
-    [760, 448, 74, 120],
-    [834, 448, 74, 120],
+    [456, 448, 74, 120],
+    [530, 448, 74, 120],
+    [604, 448, 74, 120],
+    [678, 448, 74, 120],
+    [752, 448, 74, 120],
+    [826, 448, 74, 120],
 ];
 const AISHA_FRAMES: [[u32; 4]; 6] = [
-    [908, 448, 40, 124],
-    [948, 448, 40, 124],
+    [900, 448, 40, 124],
+    [940, 448, 40, 124],
+    [980, 448, 40, 124],
     [0, 572, 40, 124],
     [40, 572, 40, 124],
     [80, 572, 40, 124],
-    [120, 572, 40, 124],
 ];
 const BEAD_FRAMES: [[u32; 4]; 5] = [
-    [160, 572, 115, 189],
-    [275, 572, 115, 189],
-    [390, 572, 115, 189],
-    [505, 572, 115, 189],
-    [620, 572, 115, 189],
+    [120, 572, 105, 181],
+    [225, 572, 105, 181],
+    [330, 572, 105, 181],
+    [435, 572, 105, 181],
+    [540, 572, 105, 181],
 ];
 
 fn npc_visual(id: &str) -> NpcVisual {
@@ -5737,7 +5737,14 @@ const WC_MAGE_GUILD: [u32; 4] = [1450, 600, 356, 400];
 const HM_CUTSCENE: [u32; 4] = [0, 1520, 800, 600];
 const HM_PLAZA: [u32; 4] = [810, 1520, 628, 411];
 const HM_PUB: [u32; 4] = [1450, 1520, 330, 260];
-const HM_PUB_PORTAL: [u32; 4] = [1790, 1520, 77, 48];
+const HM_PUB_PORTAL_FRAMES: [[u32; 4]; 4] = [
+    [1790, 1520, 77, 48],
+    [580, 2380, 77, 48],
+    [670, 2380, 77, 48],
+    [760, 2380, 77, 48],
+];
+const WC_TITLE: [u32; 4] = [0, 2380, 269, 65];
+const HM_TITLE: [u32; 4] = [280, 2380, 269, 71];
 const HM_PLAZA_PEDESTAL: [u32; 4] = [1790, 1580, 79, 94];
 const HM_GREEN_PILLAR: [u32; 4] = [1880, 1520, 164, 235];
 const HM_PLAZA_FLOOR_L: [u32; 4] = [810, 1950, 628, 245];
@@ -6121,7 +6128,17 @@ pub fn draw_town_view_with_weapon_and_dwell(
                             let pub_x =
                                 (PLAZA_PUB_DOOR_X as f32) - (HM_PUB[2] as f32 * 1.04 * 0.5) - cam;
                             draw_hm_piece(c, wc, HM_PUB, pub_x, 56.0, 1.04, 1.0);
-                            draw_hm_piece(c, wc, HM_PUB_PORTAL, pub_x + 135.0, 242.0, 1.04, 1.0);
+                            // Native `pub.img` offset inside `pub1.img` is `(147, 175)` across all 4 frames.
+                            let pidx = ((view.time * 7.0) as usize) % HM_PUB_PORTAL_FRAMES.len();
+                            draw_hm_piece(
+                                c,
+                                wc,
+                                HM_PUB_PORTAL_FRAMES[pidx],
+                                pub_x + 147.0 * 1.04,
+                                56.0 + 175.0 * 1.04,
+                                1.04,
+                                1.0,
+                            );
                             draw_hm_piece(c, wc, WC_STREET_LAMP, 3380.0 - cam, 12.0, 0.98, 1.0);
                             draw_hm_piece(c, wc, HM_GREEN_PILLAR, 3398.0 - cam, 86.0, 1.0, 1.0);
                         }
@@ -6225,16 +6242,12 @@ pub fn draw_town_view_with_weapon_and_dwell(
                         if let Some(wc) = sprites.get("westcoast") {
                             draw_hm_piece(c, wc, WC_STREET_LAMP, 2055.0 - cam, 12.0, 0.98, 1.0);
                             draw_hm_piece(c, wc, WC_GOLDENCART, 2110.0 - cam, 146.0, 1.04, 1.0);
+                            // Native `horsemane.img` shares `(0, 0)` origin with `goldencart.img`:
+                            // bottom of every mane frame meets `goldencart` neck cut at `y = 63` (scaled 1.04).
                             let midx = ((view.time * 6.0) as usize) % WC_HORSEMANE_FRAMES.len();
-                            draw_hm_piece(
-                                c,
-                                wc,
-                                WC_HORSEMANE_FRAMES[midx],
-                                2112.0 - cam,
-                                134.0,
-                                1.04,
-                                1.0,
-                            );
+                            let mane = WC_HORSEMANE_FRAMES[midx];
+                            let mane_y = 146.0 + (63.0 - mane[3] as f32) * 1.04;
+                            draw_hm_piece(c, wc, mane, 2110.0 - cam, mane_y, 1.04, 1.0);
                             draw_hm_piece(c, wc, WC_TREE01, 2405.0 - cam, 12.0, 1.02, 1.0);
                         }
                         // East Sky Tower red-banner pillar right of Wood Pot
@@ -6477,18 +6490,8 @@ pub fn draw_town_view_with_weapon_and_dwell(
             }
 
             if let Some(sh) = sprites.slayer_sheet(weapon_kind, false) {
-                const IDLE_ROOTS: [[f32; 2]; 4] =
-                    [[8.48, -5.16], [9.16, -5.16], [9.16, -5.16], [9.16, -5.16]];
-                const WALK_ROOTS: [[f32; 2]; 8] = [
-                    [-7.92, -5.52],
-                    [-4.56, -5.84],
-                    [2.12, -5.84],
-                    [-10.56, -5.52],
-                    [-6.92, -5.52],
-                    [-2.96, -5.84],
-                    [5.36, -5.84],
-                    [9.04, -5.52],
-                ];
+                // Anchor-stabilized `slayer-reference.png` matches Dungeon (`draw_player`):
+                // draw directly at `(px, py)` with no legacy root offset table so walking is smooth.
                 let cell_w = 208u32;
                 let cell_h = 176u32;
                 let anchor_x = 88.0f32;
@@ -6500,20 +6503,11 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 } else {
                     ((view.time * 4.0) as u32) % 4
                 };
-                let root = if walking {
-                    WALK_ROOTS[col as usize]
-                } else {
-                    IDLE_ROOTS[col as usize]
-                };
                 let flip = view.facing < 0;
-                let root_x = if flip { root[0] } else { -root[0] } * PLAYER_SCALE;
-                let root_y = -root[1] * PLAYER_SCALE;
-                let adj_px = px + root_x;
-                let adj_py = py + root_y;
                 let draw_x = if flip {
-                    adj_px - (cell_w as f32 - anchor_x) * PLAYER_SCALE
+                    px - (cell_w as f32 - anchor_x) * PLAYER_SCALE
                 } else {
-                    adj_px - anchor_x * PLAYER_SCALE
+                    px - anchor_x * PLAYER_SCALE
                 };
                 c.draw_image(
                     sh,
@@ -6522,7 +6516,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
                     cell_w,
                     cell_h,
                     draw_x,
-                    adj_py - anchor_y * PLAYER_SCALE,
+                    py - anchor_y * PLAYER_SCALE,
                     cell_w as f32 * PLAYER_SCALE,
                     cell_h as f32 * PLAYER_SCALE,
                     flip,
@@ -6763,12 +6757,12 @@ pub fn draw_town_view_with_weapon_and_dwell(
     // district cutscene ONLY when crossing between Hendon Myre and West Coast.
     if view.zone_fade_alpha > 0.01 {
         let fade_a = view.zone_fade_alpha.clamp(0.0, 1.0);
-        let cutscene_rect = match view.active_cutscene {
-            Some(TownCutscene::WestCoast) => Some(WC_CUTSCENE),
-            Some(TownCutscene::HendonMyre) => Some(HM_CUTSCENE),
+        let cutscene_rects = match view.active_cutscene {
+            Some(TownCutscene::WestCoast) => Some((WC_CUTSCENE, WC_TITLE)),
+            Some(TownCutscene::HendonMyre) => Some((HM_CUTSCENE, HM_TITLE)),
             None => None,
         };
-        if let (Some(rect), Some(wc)) = (cutscene_rect, sprites.get("westcoast")) {
+        if let (Some((rect, title_rect)), Some(wc)) = (cutscene_rects, sprites.get("westcoast")) {
             c.fill_rect(
                 0.0,
                 0.0,
@@ -6786,6 +6780,26 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 0.0,
                 ARENA_WIDTH as f32,
                 ARENA_HEIGHT as f32,
+                false,
+                fade_a,
+                0.0,
+            );
+            // Native Simplified Chinese district title (`sprite_map_title(简体补丁).NPK`)
+            let t_scale = (ARENA_WIDTH as f32) / 800.0;
+            let tw = title_rect[2] as f32 * t_scale;
+            let th = title_rect[3] as f32 * t_scale;
+            let tx = (ARENA_WIDTH as f32 - tw) * 0.5;
+            let ty = ARENA_HEIGHT as f32 * 0.56 - th * 0.5;
+            c.draw_image(
+                wc,
+                title_rect[0],
+                title_rect[1],
+                title_rect[2],
+                title_rect[3],
+                tx,
+                ty,
+                tw,
+                th,
                 false,
                 fade_a,
                 0.0,

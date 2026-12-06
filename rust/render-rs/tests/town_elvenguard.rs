@@ -873,6 +873,7 @@ fn town_map_render_frame_tracks_live_walking_and_zone_transition() {
                 character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
+                quest_scroll: 0,
                 confirm_repair_all: false,
                 shop_view: render_rs::ShopView::default(),
                 loadout_open: false,

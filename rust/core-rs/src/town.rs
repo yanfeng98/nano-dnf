@@ -925,7 +925,7 @@ const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
         id: "iris",
         x: 1059.0,
         z: 74.0,
-        facing: -1,
+        facing: 1,
         label: "艾丽丝",
         action: TownNpcAction::Dialogue("iris"),
     },
@@ -1362,7 +1362,7 @@ mod tests {
                 TownZone::WestCoastNorth,
                 &[
                     ("sharan", "莎兰", 1),
-                    ("iris", "艾丽丝", -1),
+                    ("iris", "艾丽丝", 1),
                     ("waterpot", "水罐", -1),
                 ],
             ),
