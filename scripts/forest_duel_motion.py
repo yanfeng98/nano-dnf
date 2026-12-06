@@ -357,19 +357,19 @@ def player_walk(phase, running):
         cycle = phase * tau
         reach = cos(cycle)
         transfer = cos(2 * cycle - 0.42)
-        # At heel contact, the pelvis is low. It rises as the swing leg passes
-        # the support leg. The loaded shoulder stays quieter than the free arm.
+        # The free arm balances the step. Keep the sword-side elbow low and
+        # let the blade lag slightly as the weight transfers onto the next foot.
         angles = with_stance({
-            "pelvis": (2, 3.5 * reach, 7 * reach),
-            "chest": (6 - 2.5 * transfer, -2 * reach, -8 * reach),
-            "head": (-4 + 1.2 * transfer, -1.5 * reach, 2.5 * reach),
-            "upper_arm.R": (10 - 5 * reach, 0, -6),
-            "forearm.R": (5 + 4 * sin(cycle - 0.5), 2, 0),
-            "upper_arm.L": (-22 * reach, 0, 5),
-            "forearm.L": (-9 - 13 * max(0, reach), 0, 0),
+            "pelvis": (1, 2 * reach, 4 * reach),
+            "chest": (2 - 1.2 * transfer, -reach, -4.5 * reach),
+            "head": (-1.5 + 0.8 * transfer, -reach, 1.5 * reach),
+            "upper_arm.R": (22 - 2.5 * reach, -2, 5),
+            "forearm.R": (24 + 2.8 * sin(cycle - 0.65), -1, 0),
+            "upper_arm.L": (6 - 13 * reach, 0, 2),
+            "forearm.L": (3 - 7 * max(0, reach), 0, 0),
         })
-        shift = (0.015 * sin(cycle), 0.0, -0.035 - 0.010 * transfer)
-        blade = (-49 + 6 * sin(cycle - 0.55), -20 + 6 * sin(cycle - 0.75))
+        shift = (0.011 * sin(cycle), 0.0, -0.029 - 0.007 * transfer)
+        blade = (-12 + 3 * sin(cycle - 0.65), -44 + 2.5 * sin(cycle - 0.90))
         return angles, shift, blade
 
     swing = cos(phase * tau)
@@ -438,8 +438,8 @@ def walk_legs(rig, phase, stride, running):
             lift = 0.0
         else:
             forward = -front + 2.0 * front * ease(swing)
-            lift = (0.090 if running else 0.055) * sin(pi * swing)
-        angle = sin(2.0 * pi * swing) * (21 if running else 17)
+            lift = (0.090 if running else 0.030) * sin(pi * swing)
+        angle = sin(2.0 * pi * swing) * (21 if running else 11)
         turn = (0 if running else (5 if side == "L" else -5))
         plant_leg(rig, side, forward, lift, foot_angle=angle, turn=turn)
 
@@ -855,12 +855,12 @@ def player_pose(clip, phase):
     return with_stance({
         "pelvis": (1, -2, 2),
         "chest": (3 + 1.8 * breath, 3, -4),
-        "upper_arm.R": (7, 0, -7),
-        "forearm.R": (2.2 * breath, 2, 0),
+        "upper_arm.R": (21, -2, 5),
+        "forearm.R": (23 + 1.6 * breath, -1, 0),
         "upper_arm.L": (7, 0, 4),
         "forearm.L": (7 - 1.2 * breath, 0, 0),
         "head": (-1.0 * breath, 0, 2),
-    }), (0, 0, -0.020 + 0.004 * breath), (-36 + breath, -25 + 2 * breath)
+    }), (0, 0, -0.020 + 0.004 * breath), (-13 + breath, -43 + 1.5 * breath)
 
 
 

@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn carrying_poses_loop_and_hold_the_blade_above_the_ground() {
+    fn low_sword_carry_loops_and_keeps_the_tip_clear_of_the_ground() {
         use super::PlayerClip;
         let swordsman = actors().0;
         for clip in [PlayerClip::Idle, PlayerClip::Walk] {
@@ -340,7 +340,8 @@ mod tests {
                 delta.x.abs() + delta.y.abs() + delta.z.abs() < 0.002
             }));
             for &[grip, tip] in &swordsman.blades[range.clone()] {
-                assert!(tip.y > 0.5 && grip.y > tip.y);
+                assert!((0.08..0.36).contains(&tip.y), "{clip:?}: {}", tip.y);
+                assert!(grip.y - tip.y > 0.60 && tip.z - grip.z > 0.75);
             }
         }
     }
