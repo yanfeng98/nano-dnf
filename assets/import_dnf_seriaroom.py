@@ -59,6 +59,7 @@ def decode_frame(entries: dict[str, bytes], filename: str, frame_index: int, cro
 def bake_seriaroom(client: pathlib.Path) -> None:
     map_entries = load_npk_entries(client, "sprite_map.NPK")
     npc_entries = load_npk_entries(client, "sprite_map_npc.NPK")
+    hm_entries = load_npk_entries(client, "sprite_map_hendonmyre.NPK")
 
     art: list[tuple[str, Image.Image]] = [
         ("gateback", decode_frame(map_entries, "gateback.img", 0, crop=False)),
@@ -71,9 +72,9 @@ def bake_seriaroom(client: pathlib.Path) -> None:
     for i in range(4):
         art.append((f"firepot_{i}", decode_frame(npc_entries, "npc_dj1.img", i, crop=False)))
 
-    # Oran (奥兰) - npc_or.img (6 idle frames)
-    for i in range(6):
-        art.append((f"oran_{i}", decode_frame(npc_entries, "npc_or.img", i, crop=False)))
+    # Oran (奥兰) - npc_or.img (8 unique idle frames: 0, 1, 2, 8, 12, 13, 14, 16)
+    for out_idx, src_idx in enumerate((0, 1, 2, 8, 12, 13, 14, 16)):
+        art.append((f"oran_{out_idx}", decode_frame(npc_entries, "npc_or.img", src_idx, crop=False)))
 
     # Feng Zhen (风振) - npc_pj.img (4 frames)
     for i in range(4):
@@ -82,6 +83,12 @@ def bake_seriaroom(client: pathlib.Path) -> None:
     # Authentic Seria (赛丽亚) - npc_se.img (6 idle frames)
     for i in range(6):
         art.append((f"seria_{i}", decode_frame(npc_entries, "npc_se.img", i, crop=False)))
+
+    # Oran's companion pets from sprite_map_hendonmyre.NPK
+    for i in range(3):
+        art.append((f"smallbear_{i}", decode_frame(hm_entries, "smallbear.img", i, crop=False)))
+    for i in range(3):
+        art.append((f"bigrabbit_{i}", decode_frame(hm_entries, "bigrabbit.img", i, crop=False)))
 
     width = 1024
     spots, height = shelf_pack([(im.width, im.height) for _, im in art], width)

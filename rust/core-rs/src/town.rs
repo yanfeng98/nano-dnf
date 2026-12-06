@@ -10,9 +10,11 @@ use crate::constants::{DOOR_DWELL_DUR, VIEW_WIDTH};
 /// Horizontal width of Seria's Room (`赛丽亚的房间`, single-screen interior matching V1 @ 6s).
 pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
 /// Horizontal width of Hendon Myre Alley (`赫顿玛尔小巷`, upper street matching `00003-过去的城镇1.mp4`).
-pub const ALLEY_WIDTH: f64 = 1680.0;
+pub const ALLEY_WIDTH: f64 = 2020.0;
+/// Horizontal width of Gran Floris Entrance (`格兰之森入口`, 4-tile `D_Hendon.map` west of Plaza).
+pub const GRAN_FLORIS_ENTRANCE_WIDTH: f64 = 896.0;
 /// Horizontal width of Hendon Myre Center Street (`赫顿玛尔中心街道`, middle street matching `00003-过去的城镇1.mp4`).
-pub const PLAZA_WIDTH: f64 = 2160.0;
+pub const PLAZA_WIDTH: f64 = 2360.0;
 /// Horizontal width of Hendon Myre South Plaza (`赫顿玛尔广场`, lower street with Grandis/Bucken/Albert matching `00003-过去的城镇1.mp4`).
 pub const SOUTH_PLAZA_WIDTH: f64 = 2160.0;
 /// Horizontal width of West Coast (`西海岸`, coastal hub east of Plaza matching `00003-过去的城镇1.mp4`).
@@ -42,14 +44,16 @@ pub const TOWN_TITLE_DUR: f64 = 3.5;
 
 /// Walkable doorway centers (in logical x) for vertical (North/South) zone transitions.
 pub const SERIA_DOOR_X: f64 = 360.0;
-/// South archway on `Alley` between Kanna and Sinda (`00003-过去的城镇1.mp4`).
-pub const ALLEY_SOUTH_ARCH_X: f64 = 830.0;
-/// North archway on `Plaza` between Norton and Seria's Gate (`00003-过去的城镇1.mp4`).
-pub const PLAZA_NORTH_ARCH_X: f64 = 1220.0;
-/// Glowing blue tree portal to Seria's Room on `Plaza` (`赫顿玛尔中心街道`, between Norton and Kiri).
-pub const PLAZA_SERIA_ARCH_X: f64 = 1540.0;
+/// North archway on `Alley` between Kanna and Signpost (`▲ 后街`, unopened boundary).
+pub const ALLEY_NORTH_ARCH_X: f64 = 955.0;
+/// South archway on `Alley` beneath the signpost between Kanna and Sinda (`00003-过去的城镇1.mp4`).
+pub const ALLEY_SOUTH_ARCH_X: f64 = 1170.0;
+/// North archway on `Plaza` to the right of the signpost between Norton and Seria's Gate (`00003-过去的城镇1.mp4`).
+pub const PLAZA_NORTH_ARCH_X: f64 = 1445.0;
+/// Glowing blue tree portal to Seria's Room on `Plaza` (`赫顿玛尔中心街道`, between North Arch and Kiri).
+pub const PLAZA_SERIA_ARCH_X: f64 = 1755.0;
 /// South archway on `Plaza` leading down to `SouthPlaza` (`赫顿玛尔广场`, aligned with north archway).
-pub const PLAZA_SOUTH_ARCH_X: f64 = 1220.0;
+pub const PLAZA_SOUTH_ARCH_X: f64 = 1445.0;
 /// North return archway on `SouthPlaza` between Grandis's basilica and Bucken's city hall.
 pub const SOUTH_PLAZA_NORTH_ARCH_X: f64 = 840.0;
 /// Glowing blue tree portal to Seria's Room on `WestCoast` (`西海岸主街`, west end).
@@ -67,7 +71,9 @@ pub enum TownZone {
     SeriaRoom,
     /// `赫顿玛尔小巷` (upper street: Oran, Kanna, Sinda, G.S.D; south archway to `Plaza`).
     Alley,
-    /// `赫顿玛尔中心街道` (middle avenue: Fire Pot, Feng Zhen, Norton, Seria tree portal, Kiri; west to Gran Floris, east to West Coast, north to Alley, south to SouthPlaza).
+    /// `格兰之森入口` (west transition `D_Hendon.map` between `Plaza` and Gran Floris Region Select: grass, stone fence, carriage, Envoy Woo).
+    GranFlorisEntrance,
+    /// `赫顿玛尔中心街道` (middle avenue: Fire Pot, Feng Zhen, Norton, Seria tree portal, Kiri; west to Gran Floris Entrance, east to West Coast, north to Alley, south to SouthPlaza).
     Plaza,
     /// `赫顿玛尔广场` (lower plaza: Grandis, Bucken, Albert; north archway to `Plaza`).
     SouthPlaza,
@@ -82,6 +88,7 @@ impl TownZone {
         match self {
             Self::SeriaRoom => SERIA_ROOM_WIDTH,
             Self::Alley => ALLEY_WIDTH,
+            Self::GranFlorisEntrance => GRAN_FLORIS_ENTRANCE_WIDTH,
             Self::Plaza => PLAZA_WIDTH,
             Self::SouthPlaza => SOUTH_PLAZA_WIDTH,
             Self::WestCoast => WEST_COAST_WIDTH,
@@ -93,6 +100,7 @@ impl TownZone {
         match self {
             Self::SeriaRoom => 90.0,
             Self::Alley
+            | Self::GranFlorisEntrance
             | Self::Plaza
             | Self::SouthPlaza
             | Self::WestCoast
@@ -104,6 +112,7 @@ impl TownZone {
         match self {
             Self::SeriaRoom => SERIA_ROOM_WIDTH - 90.0,
             Self::Alley
+            | Self::GranFlorisEntrance
             | Self::Plaza
             | Self::SouthPlaza
             | Self::WestCoast
@@ -115,6 +124,7 @@ impl TownZone {
         match self {
             Self::SeriaRoom => 112.0,
             Self::Alley
+            | Self::GranFlorisEntrance
             | Self::Plaza
             | Self::SouthPlaza
             | Self::WestCoast
@@ -126,7 +136,9 @@ impl TownZone {
     pub fn bgm_path(self) -> &'static str {
         match self {
             Self::SeriaRoom => "assets/music/gate_new.ogg",
-            Self::Alley | Self::Plaza | Self::SouthPlaza => "assets/music/hendonmyre_new.ogg",
+            Self::Alley | Self::GranFlorisEntrance | Self::Plaza | Self::SouthPlaza => {
+                "assets/music/hendonmyre_new.ogg"
+            }
             Self::WestCoast | Self::WestCoastNorth => "assets/music/westcoast_new.ogg",
         }
     }
@@ -217,12 +229,12 @@ impl TownMotion {
         }
     }
 
-    /// Returning from a dungeon (`返回城镇` / Continue): spawns at west end of `赫顿玛尔中心街道` facing right.
+    /// Returning from a dungeon (`返回城镇` / Continue): spawns at west end of `格兰之森入口` facing right.
     pub fn return_from_dungeon() -> Self {
-        let x = 200.0;
-        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, PLAZA_WIDTH - VIEW_WIDTH);
+        let x = 160.0;
+        let camera_x = (x - VIEW_WIDTH * 0.5).clamp(0.0, GRAN_FLORIS_ENTRANCE_WIDTH - VIEW_WIDTH);
         Self {
-            zone: TownZone::Plaza,
+            zone: TownZone::GranFlorisEntrance,
             x,
             z: 36.0,
             facing: 1,
@@ -273,9 +285,12 @@ impl TownMotion {
 }
 
 /// Proximity notice when standing near an unopened outer-continent boundary.
-pub fn town_unopened_boundary_hint(zone: TownZone, x: f64, _z: f64) -> Option<&'static str> {
+pub fn town_unopened_boundary_hint(zone: TownZone, x: f64, z: f64) -> Option<&'static str> {
     match zone {
         TownZone::Alley if x <= zone.min_x() + 60.0 => Some("斯顿雪域 / 万年雪山：暂未开放"),
+        TownZone::Alley if z >= zone.max_z() - 18.0 && (x - ALLEY_NORTH_ARCH_X).abs() <= 78.0 => {
+            Some("后街：暂未开放")
+        }
         TownZone::SouthPlaza if x <= zone.min_x() + 60.0 => Some("格兰之森山麓：暂未开放"),
         TownZone::SouthPlaza if x >= zone.max_x() - 60.0 => Some("艾尔文防线：暂未开放"),
         TownZone::WestCoast if x >= zone.max_x() - 60.0 => Some("天空之城：暂未开放"),
@@ -401,12 +416,32 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                         show_title: false,
                     }),
                 ));
+            } else if dz > 0 && m.z >= max_z - 6.0 && (m.x - ALLEY_NORTH_ARCH_X).abs() <= 78.0 {
+                m.door_dwell_dir = None;
+                m.door_dwell_timer = 0.0;
+                return TownStepEvent::BlockedUnopened("后街：暂未开放");
             } else if dx < 0 && m.x <= min_x + 4.0 {
                 m.door_dwell_dir = None;
                 m.door_dwell_timer = 0.0;
                 if let Some(msg) = town_unopened_boundary_hint(m.zone, m.x, m.z) {
                     return TownStepEvent::BlockedUnopened(msg);
                 }
+            }
+        }
+        TownZone::GranFlorisEntrance => {
+            if dx < 0 && m.x <= min_x + 10.0 {
+                pending_door = Some(("W", TownDoorTarget::OpenRegion));
+            } else if dx > 0 && m.x >= max_x - 10.0 {
+                pending_door = Some((
+                    "E",
+                    TownDoorTarget::Zone(PendingTownSpawn {
+                        zone: TownZone::Plaza,
+                        x: 140.0,
+                        z: m.z.clamp(20.0, 75.0),
+                        facing: 1,
+                        show_title: false,
+                    }),
+                ));
             }
         }
         TownZone::Plaza => {
@@ -445,7 +480,16 @@ pub fn step_town_motion(m: &mut TownMotion, dx: i32, dz: i32, dt: f64) -> TownSt
                     }),
                 ));
             } else if dx < 0 && m.x <= min_x + 10.0 {
-                pending_door = Some(("W", TownDoorTarget::OpenRegion));
+                pending_door = Some((
+                    "W",
+                    TownDoorTarget::Zone(PendingTownSpawn {
+                        zone: TownZone::GranFlorisEntrance,
+                        x: GRAN_FLORIS_ENTRANCE_WIDTH - 140.0,
+                        z: m.z.clamp(20.0, 75.0),
+                        facing: -1,
+                        show_title: false,
+                    }),
+                ));
             } else if dx > 0 && m.x >= max_x - 10.0 {
                 pending_door = Some((
                     "E",
@@ -632,6 +676,15 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
     },
 ];
 
+const GRAN_FLORIS_ENTRANCE_NPCS: [TownNpcPlacement; 1] = [TownNpcPlacement {
+    id: "woo",
+    x: 333.0,
+    z: 74.0,
+    facing: -1,
+    label: "外交使节 诺羽",
+    action: TownNpcAction::Dialogue("woo"),
+}];
+
 const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     TownNpcPlacement {
         id: "oran",
@@ -651,7 +704,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "sinda",
-        x: 1120.0,
+        x: 1455.0,
         z: 74.0,
         facing: -1,
         label: "辛达",
@@ -659,7 +712,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "gsd",
-        x: 1480.0,
+        x: 1835.0,
         z: 74.0,
         facing: -1,
         label: "G.S.D",
@@ -670,7 +723,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
 const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     TownNpcPlacement {
         id: "firepot",
-        x: 260.0,
+        x: 306.0,
         z: 74.0,
         facing: -1,
         label: "火罐",
@@ -678,7 +731,7 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "fengzhen",
-        x: 580.0,
+        x: 656.0,
         z: 74.0,
         facing: -1,
         label: "风振",
@@ -694,7 +747,7 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "kiri",
-        x: 1880.0,
+        x: 2110.0,
         z: 74.0,
         facing: -1,
         label: "凯丽",
@@ -892,6 +945,12 @@ pub fn town_npc_flavor(id: &str) -> Option<TownNpcFlavor> {
             title: "赫顿玛尔废墟卫士 · 洛巴赫",
             greeting: "为了贝尔玛尔与阿拉德的安宁，请时刻保持警惕，年轻的剑士。",
         }),
+        "woo" => Some(TownNpcFlavor {
+            id: "woo",
+            name: "诺羽",
+            title: "虚祖外交使节",
+            greeting: "你好，冒险家。前往素喃的马车目前正在整备中，虚祖地区暂未开放，请先在格兰之森与赫顿玛尔历练吧。",
+        }),
         _ => None,
     }
 }
@@ -900,6 +959,7 @@ pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
     match zone {
         TownZone::SeriaRoom => &SERIA_ROOM_NPCS,
         TownZone::Alley => &ALLEY_NPCS,
+        TownZone::GranFlorisEntrance => &GRAN_FLORIS_ENTRANCE_NPCS,
         TownZone::Plaza => &PLAZA_NPCS,
         TownZone::SouthPlaza => &SOUTH_PLAZA_NPCS,
         TownZone::WestCoast => &WEST_COAST_NPCS,
@@ -910,7 +970,7 @@ pub fn town_npcs_for_zone(zone: TownZone) -> &'static [TownNpcPlacement] {
 /// Resolve which town interaction occurs when the player presses Enter/Space at `(zone, player_x, player_z)`.
 /// Returns `None` when standing on empty ground away from NPCs and the Gran Floris west gate.
 pub fn town_interact_action(zone: TownZone, player_x: f64, player_z: f64) -> Option<TownNpcAction> {
-    if zone == TownZone::Plaza && (player_x - TOWN_GATE_X).abs() < 110.0 {
+    if zone == TownZone::GranFlorisEntrance && (player_x - TOWN_GATE_X).abs() < 110.0 {
         return Some(TownNpcAction::Region);
     }
     let mut best: Option<(f64, &TownNpcPlacement)> = None;
@@ -934,8 +994,24 @@ mod tests {
     #[test]
     fn test_danji_firepot_resolves_directly_to_danji_menu_and_zone_bgms() {
         assert_eq!(
-            town_interact_action(TownZone::Plaza, 260.0, 74.0),
+            town_interact_action(TownZone::Plaza, 306.0, 74.0),
             Some(TownNpcAction::DanjiMenu)
+        );
+        assert_eq!(
+            town_interact_action(TownZone::GranFlorisEntrance, 333.0, 74.0),
+            Some(TownNpcAction::Dialogue("woo"))
+        );
+        assert_eq!(
+            town_interact_action(TownZone::GranFlorisEntrance, 95.0, 36.0),
+            Some(TownNpcAction::Region)
+        );
+        assert_eq!(
+            TownMotion::return_from_dungeon().zone,
+            TownZone::GranFlorisEntrance
+        );
+        assert_eq!(
+            town_unopened_boundary_hint(TownZone::Alley, ALLEY_NORTH_ARCH_X, TOWN_MAX_Z),
+            Some("后街：暂未开放")
         );
         assert_eq!(town_interact_action(TownZone::Plaza, 820.0, 20.0), None);
         assert_eq!(

@@ -5224,13 +5224,13 @@ pub const TOWN_WALK_ROW: u32 = 12;
 
 pub use core_rs::town::{
     step_town_motion, town_interact_action, town_npcs_for_zone, TownMotion, TownNpcAction,
-    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH, PLAZA_NORTH_ARCH_X,
-    PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X, PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH,
-    SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH, TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW,
-    TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X, TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z,
-    TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH, TOWN_ZONE_FADE_DUR, WEST_COAST_NORTH_ARCH_X,
-    WEST_COAST_NORTH_SOUTH_ARCH_X, WEST_COAST_NORTH_WIDTH, WEST_COAST_SERIA_ARCH_X,
-    WEST_COAST_WIDTH,
+    TownNpcPlacement, TownStepEvent, TownZone, ALLEY_NORTH_ARCH_X, ALLEY_SOUTH_ARCH_X, ALLEY_WIDTH,
+    GRAN_FLORIS_ENTRANCE_WIDTH, PLAZA_NORTH_ARCH_X, PLAZA_SERIA_ARCH_X, PLAZA_SOUTH_ARCH_X,
+    PLAZA_WIDTH, SERIA_DOOR_X, SERIA_ROOM_WIDTH, SOUTH_PLAZA_NORTH_ARCH_X, SOUTH_PLAZA_WIDTH,
+    TOWN_CAMERA_EASE_K, TOWN_CAMERA_HALF_WINDOW, TOWN_DEPTH_SPEED_RATIO, TOWN_GATE_X, TOWN_MAX_X,
+    TOWN_MAX_Z, TOWN_MIN_X, TOWN_MIN_Z, TOWN_TITLE_DUR, TOWN_WALK_SPEED, TOWN_WIDTH,
+    TOWN_ZONE_FADE_DUR, WEST_COAST_NORTH_ARCH_X, WEST_COAST_NORTH_SOUTH_ARCH_X,
+    WEST_COAST_NORTH_WIDTH, WEST_COAST_SERIA_ARCH_X, WEST_COAST_WIDTH,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5239,6 +5239,7 @@ enum NpcAtlas {
     SeriaRoom,
     SunderlandNpcs,
     HendonMyreNpcs,
+    GranFlorisEntrance,
 }
 
 struct NpcVisual {
@@ -5284,27 +5285,75 @@ const FIREPOT_FRAMES: [[u32; 4]; 4] = [
     [507, 560, 41, 122],
     [548, 560, 41, 122],
 ];
-const ORAN_FRAMES: [[u32; 4]; 6] = [
+const ORAN_FRAMES: [[u32; 4]; 8] = [
     [589, 560, 40, 91],
     [629, 560, 40, 91],
     [669, 560, 40, 91],
     [709, 560, 40, 91],
-    [749, 560, 40, 91],
-    [789, 560, 40, 91],
+    [749, 560, 40, 90],
+    [789, 560, 40, 87],
+    [829, 560, 40, 87],
+    [869, 560, 40, 90],
 ];
 const FENGZHEN_FRAMES: [[u32; 4]; 4] = [
-    [829, 560, 62, 129],
-    [891, 560, 67, 129],
-    [958, 560, 65, 129],
-    [0, 689, 65, 129],
+    [909, 560, 62, 129],
+    [0, 689, 67, 129],
+    [67, 689, 65, 129],
+    [132, 689, 65, 129],
 ];
 const SERIA_REAL_FRAMES: [[u32; 4]; 6] = [
-    [65, 689, 56, 111],
-    [121, 689, 56, 110],
-    [177, 689, 55, 109],
-    [232, 689, 55, 108],
-    [287, 689, 55, 109],
-    [342, 689, 56, 110],
+    [197, 689, 56, 111],
+    [253, 689, 56, 110],
+    [309, 689, 55, 109],
+    [364, 689, 55, 108],
+    [419, 689, 55, 109],
+    [474, 689, 56, 110],
+];
+const ORAN_SMALLBEAR_FRAMES: [[u32; 4]; 4] = [
+    [530, 689, 79, 56],
+    [609, 689, 79, 56],
+    [688, 689, 79, 56],
+    [609, 689, 79, 56],
+];
+const ORAN_BIGRABBIT_FRAMES: [[u32; 4]; 4] = [
+    [767, 689, 67, 77],
+    [834, 689, 67, 77],
+    [901, 689, 67, 77],
+    [834, 689, 67, 77],
+];
+
+// Gran Floris Entrance (`assets/granfloris_entrance.png`, baked by `assets/import_dnf_granfloris_entrance.py`)
+const GF_BRIDGE_TILES: [[u32; 4]; 4] = [
+    [0, 0, 224, 560],
+    [224, 0, 224, 507],
+    [448, 0, 224, 306],
+    [672, 0, 224, 306],
+];
+const GF_BRIDGE_Y_OFFSETS: [f32; 4] = [0.0, 53.0, 254.0, 254.0];
+const GF_BRWALL_0: [u32; 4] = [0, 560, 147, 73];
+const GF_BRWALL_1: [u32; 4] = [147, 560, 224, 81];
+const GF_WOOWAGON_FRAMES: [[u32; 4]; 11] = [
+    [371, 560, 337, 175],
+    [0, 735, 337, 175],
+    [337, 735, 337, 175],
+    [674, 735, 337, 175],
+    [0, 910, 337, 175],
+    [337, 910, 337, 175],
+    [674, 910, 337, 175],
+    [0, 1085, 337, 175],
+    [337, 1085, 337, 175],
+    [674, 1085, 337, 175],
+    [0, 1260, 337, 175],
+];
+const WOO_FRAMES: [[u32; 4]; 8] = [
+    [337, 1260, 48, 127],
+    [385, 1260, 48, 127],
+    [433, 1260, 48, 127],
+    [481, 1260, 48, 127],
+    [529, 1260, 48, 127],
+    [577, 1260, 48, 127],
+    [625, 1260, 48, 127],
+    [673, 1260, 48, 127],
 ];
 const STORAGE_FRAMES: [[u32; 4]; 1] = [SR_STORAGE];
 const SHARAN_FRAMES: [[u32; 4]; 4] = [
@@ -5442,7 +5491,13 @@ fn npc_visual(id: &str) -> NpcVisual {
             atlas: NpcAtlas::SeriaRoom,
             frames: &ORAN_FRAMES,
             scale: 1.05,
-            overhead_paw_icon: true,
+            overhead_paw_icon: false,
+        },
+        "woo" => NpcVisual {
+            atlas: NpcAtlas::GranFlorisEntrance,
+            frames: &WOO_FRAMES,
+            scale: 1.0,
+            overhead_paw_icon: false,
         },
         "sinda" => NpcVisual {
             atlas: NpcAtlas::Npc,
@@ -5833,6 +5888,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
             }
         }
         TownZone::Alley
+        | TownZone::GranFlorisEntrance
         | TownZone::Plaza
         | TownZone::SouthPlaza
         | TownZone::WestCoast
@@ -5868,19 +5924,74 @@ pub fn draw_town_view_with_weapon_and_dwell(
                             tx += TILE_W;
                         }
 
-                        // Authentic 1:1 Alley landmarks (`00003-过去的城镇1.mp4` @ 10:20-10:42):
-                        // Left archway (`▲ 后街`) + Oran (`x=260`) -> Kanna (`x=600`, kannaHouse)
-                        // -> South arch & signpost (`x=830`) -> Sinda (`x=1120`, sindaHouse) -> G.S.D (`x=1480`, gsdWall)
-                        draw_hm_piece(c, hm, HM_EAST_ARCH, -20.0 - cam, 88.0, ART_SCALE, 1.0);
+                        // Authentic 1:1 Alley landmarks (`00003-过去的城镇1.mp4` @ 10:18-10:42):
+                        // Oran + pets (`x=260`) -> Kanna (`x=600`, kannaHouse)
+                        // -> North arch to Back Street (`ALLEY_NORTH_ARCH_X = 955`)
+                        // -> Signpost (`x=1090..1249`, directly above South arch `ALLEY_SOUTH_ARCH_X = 1170`)
+                        // -> Sinda (`x=1455`, sindaHouse) -> G.S.D (`x=1835`, gsdWall)
                         draw_hm_piece(c, hm, HM_TREE_TALL, 315.0 - cam, 24.0, ART_SCALE, 1.0);
                         // Kanna's shop behind Kanna (`x = 600`)
                         draw_hm_piece(c, hm, HM_KANNA_HOUSE, 385.0 - cam, 12.0, 0.94, 1.0);
-                        // Signpost & junction between Kanna and Sinda (`ALLEY_SOUTH_ARCH_X = 830`)
-                        draw_hm_piece(c, hm, HM_SIGN_WEST, 785.0 - cam, 152.0, ART_SCALE, 1.0);
-                        // Sinda's blacksmith shop with furnace & striped awning behind Sinda (`x = 1120`)
-                        draw_hm_piece(c, hm, HM_SINDA_HOUSE, 925.0 - cam, 8.0, 0.96, 1.0);
-                        // G.S.D's talisman-draped dark alley wall behind G.S.D (`x = 1480`)
-                        draw_hm_piece(c, hm, HM_GSD_WALL, 1265.0 - cam, 34.0, 1.05, 1.0);
+                        // North archway (`▲ 后街`, left of signpost, matching `00003` @ 10:25)
+                        let alley_north_arch_x = (ALLEY_NORTH_ARCH_X as f32)
+                            - (HM_EAST_ARCH[2] as f32 * ART_SCALE * 0.5)
+                            - cam;
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_EAST_ARCH,
+                            alley_north_arch_x,
+                            88.0,
+                            ART_SCALE,
+                            1.0,
+                        );
+                        draw_hm_piece(
+                            c,
+                            hm,
+                            HM_ARCH_RUNES,
+                            alley_north_arch_x + 58.0,
+                            108.0,
+                            ART_SCALE,
+                            rune_pulse,
+                        );
+                        // Signpost to the right of the Back Street archway, above South archway (`ALLEY_SOUTH_ARCH_X = 1170`)
+                        draw_hm_piece(c, hm, HM_SIGN_WEST, 1090.0 - cam, 152.0, ART_SCALE, 1.0);
+                        // Sinda's blacksmith shop with furnace & striped awning behind Sinda (`x = 1455`)
+                        draw_hm_piece(c, hm, HM_SINDA_HOUSE, 1258.0 - cam, 8.0, 0.96, 1.0);
+                        // G.S.D's talisman-draped dark alley wall behind G.S.D (`x = 1835`)
+                        draw_hm_piece(c, hm, HM_GSD_WALL, 1620.0 - cam, 34.0, 1.05, 1.0);
+                    }
+                    TownZone::GranFlorisEntrance => {
+                        // Gran Floris Entrance (`格兰之森入口`, `D_Hendon.map` 4-tile 896px scene):
+                        // Grass, low stone fence, red-banner tree, animated horse & blue-canopy carriage (`woowagon.img`)
+                        // and Diplomatic Envoy Woo (`npc_woo.img`, `x = 333`).
+                        const BRIDGE_BASE_Y: f32 = -20.0;
+                        if let Some(gf) = sprites.get("granflorisEntrance") {
+                            for (i, rect) in GF_BRIDGE_TILES.iter().enumerate() {
+                                let tx = (i as f32) * 224.0 - cam;
+                                if tx + 224.0 >= 0.0 && tx <= vw {
+                                    draw_hm_piece(
+                                        c,
+                                        gf,
+                                        *rect,
+                                        tx,
+                                        BRIDGE_BASE_Y + GF_BRIDGE_Y_OFFSETS[i],
+                                        1.0,
+                                        1.0,
+                                    );
+                                }
+                            }
+                            let widx = ((view.time * 5.0) as usize) % GF_WOOWAGON_FRAMES.len();
+                            draw_hm_piece(
+                                c,
+                                gf,
+                                GF_WOOWAGON_FRAMES[widx],
+                                410.0 - cam,
+                                190.0,
+                                1.0,
+                                1.0,
+                            );
+                        }
                     }
                     TownZone::Plaza => {
                         // West edge (`x = 0..252`): authentic `HM_BRTILE01` diagonal white stone curb -> Gran Floris
@@ -5918,13 +6029,15 @@ pub fn draw_town_view_with_weapon_and_dwell(
                         }
 
                         // Center Street landmarks matching `00003-过去的城镇1.mp4` left-to-right:
-                        // West banner + Fire Pot (`x=260`) -> Feng Zhen (`x=580`, blueWindowHouse dojo)
-                        // -> Norton (`x=940`, rothonHouse alchemy shop) -> North/South arch + signpost (`x=1220`)
-                        // -> Seria's glowing tree portal (`x=1540`, seriaHouse) -> Kiri (`x=1880`, kiriHouse)
+                        // West banner + Fire Pot (`x=306`) -> Feng Zhen (`x=656`, right of blueWindowHouse door)
+                        // -> Norton (`x=940`, rothonHouse) -> Signpost (`x=1152`) -> North/South arch (`x=1445`)
+                        // -> Seria's glowing tree portal (`x=1755`, seriaHouse) -> Kiri (`x=2110`, kiriHouse)
                         draw_hm_piece(c, hm, HM_BANNER, 118.0 - cam, 52.0, ART_SCALE, 1.0);
                         draw_hm_piece(c, hm, HM_BLUE_WINDOW_HOUSE, 425.0 - cam, 92.0, 1.08, 1.0);
                         draw_hm_piece(c, hm, HM_ROTHON_HOUSE, 740.0 - cam, 69.0, 1.04, 1.0);
-                        // Ornate stone archway (`PLAZA_NORTH_ARCH_X = 1220`, walkable UP -> Alley / DOWN -> SouthPlaza)
+                        // Signpost stands to the LEFT of the north archway (matching `00003` @ 03:45)
+                        draw_hm_piece(c, hm, HM_SIGN_EAST, 1152.0 - cam, 118.0, ART_SCALE, 1.0);
+                        // Ornate stone archway (`PLAZA_NORTH_ARCH_X = 1445`, walkable UP -> Alley / DOWN -> SouthPlaza)
                         let north_arch_x = (PLAZA_NORTH_ARCH_X as f32)
                             - (HM_EAST_ARCH[2] as f32 * ART_SCALE * 0.5)
                             - cam;
@@ -5938,14 +6051,13 @@ pub fn draw_town_view_with_weapon_and_dwell(
                             ART_SCALE,
                             rune_pulse,
                         );
-                        draw_hm_piece(c, hm, HM_SIGN_EAST, 1088.0 - cam, 118.0, ART_SCALE, 1.0);
-                        // Seria's glowing tree portal (`PLAZA_SERIA_ARCH_X = 1540`, walkable UP -> Seria's Room)
+                        // Seria's glowing tree portal (`PLAZA_SERIA_ARCH_X = 1755`, walkable UP -> Seria's Room)
                         let seria_x = (PLAZA_SERIA_ARCH_X as f32)
                             - (HM_SERIA_HOUSE[2] as f32 * 0.78 * 0.5)
                             - cam;
                         draw_hm_piece(c, hm, HM_SERIA_HOUSE, seria_x, -3.0, 0.78, 1.0);
-                        // Kiri's workshop + reinforcer behind Kiri (`x = 1880`)
-                        draw_hm_piece(c, hm, HM_KIRI_HOUSE, 1690.0 - cam, 23.0, 0.98, 1.0);
+                        // Kiri's workshop + reinforcer behind Kiri (`x = 2110`)
+                        draw_hm_piece(c, hm, HM_KIRI_HOUSE, 1920.0 - cam, 23.0, 0.98, 1.0);
                     }
                     TownZone::SouthPlaza => {
                         // Lower Hendon Myre Plaza (`赫顿玛尔广场`, matches `00003-过去的城镇1.mp4` @ 00:48-02:15):
@@ -5995,9 +6107,14 @@ pub fn draw_town_view_with_weapon_and_dwell(
                         // + north arch to Mage Guild (`x=580`) -> Lorianne (`x=840`, kannaHouse) -> Kagon (`x=1140`, sindaHouse)
                         // -> Roger & Daphne (`x=1420/1520`) -> Wood Pot (`x=1720`) -> east Sky Tower banner (`x=1815`)
                         if let Some(wc) = sprites.get("westcoast") {
+                            // `westtile00.img` (224x386) stacks tree tops (0..50), blue-door white wall
+                            // (50..235), sidewalk curb (235..260), and diamond cobblestone road (260..386).
+                            // Align local y=260 with `TILE_Y` so buildings & NPCs sit on the curb and
+                            // the player walks on cobblestone instead of on top of the blue-door wall.
+                            let wc_tile_y = TILE_Y - 260.0 * ART_SCALE;
                             let mut tx = -cam.rem_euclid(TILE_W);
                             while tx < vw {
-                                draw_hm_piece(c, wc, WC_TILE_COAST, tx, WALL_Y, ART_SCALE, 1.0);
+                                draw_hm_piece(c, wc, WC_TILE_COAST, tx, wc_tile_y, ART_SCALE, 1.0);
                                 tx += TILE_W;
                             }
                         } else {
@@ -6083,9 +6200,14 @@ pub fn draw_town_view_with_weapon_and_dwell(
                                 );
                                 draw_hm_piece(c, wc, WC_HARBOR_SHIP, 1350.0 - cam, 10.0, 0.95, 1.0);
                             }
+                            // `westtile00.img` (224x386) stacks tree tops (0..50), blue-door white wall
+                            // (50..235), sidewalk curb (235..260), and diamond cobblestone road (260..386).
+                            // Align local y=260 with `TILE_Y` so buildings & NPCs sit on the curb and
+                            // the player walks on cobblestone instead of on top of the blue-door wall.
+                            let wc_tile_y = TILE_Y - 260.0 * ART_SCALE;
                             let mut tx = -cam.rem_euclid(TILE_W);
                             while tx < vw {
-                                draw_hm_piece(c, wc, WC_TILE_COAST, tx, WALL_Y, ART_SCALE, 1.0);
+                                draw_hm_piece(c, wc, WC_TILE_COAST, tx, wc_tile_y, ART_SCALE, 1.0);
                                 tx += TILE_W;
                             }
                         } else {
@@ -6151,6 +6273,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
     let seria_sheet = sprites.get("seriaroom");
     let sunderland_npc_sheet = sprites.get("sunderlandNpcs");
     let hendonmyre_npc_sheet = sprites.get("hendonmyreNpcs");
+    let granfloris_entrance_sheet = sprites.get("granflorisEntrance");
     let mut near_hint: Option<String> = None;
     for (_, npc_idx_opt) in order {
         if let Some(ni) = npc_idx_opt {
@@ -6182,8 +6305,43 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 NpcAtlas::SeriaRoom => seria_sheet,
                 NpcAtlas::SunderlandNpcs => sunderland_npc_sheet.or(seria_sheet),
                 NpcAtlas::HendonMyreNpcs => hendonmyre_npc_sheet.or(npc_sheet),
+                NpcAtlas::GranFlorisEntrance => granfloris_entrance_sheet,
             };
             if let Some(nsh) = sheet_opt {
+                if npc.id == "oran" {
+                    // Authentic companion pets (`smallbear.img` left + `bigrabbit.img` right)
+                    // positioned by native client offsets relative to `npc_or.img` (center x=94, bottom y=111).
+                    let pet_idx = ((view.time * 4.0) as usize) % ORAN_SMALLBEAR_FRAMES.len();
+                    let [bx, by, bw, bh] = ORAN_SMALLBEAR_FRAMES[pet_idx];
+                    let bdw = bw as f32 * vis.scale;
+                    let bdh = bh as f32 * vis.scale;
+                    let bear_x = sx + (12.0 - 94.0) * vis.scale;
+                    let bear_y = bottom + (50.0 - 111.0) * vis.scale;
+                    c.fill_ellipse(
+                        bear_x + bdw * 0.5,
+                        bear_y + bdh - 2.0,
+                        24.0,
+                        5.0,
+                        Rgba::new(0, 0, 0, 88),
+                    );
+                    c.draw_image(
+                        nsh, bx, by, bw, bh, bear_x, bear_y, bdw, bdh, false, 1.0, 0.0,
+                    );
+
+                    let [rx, ry, rw, rh] = ORAN_BIGRABBIT_FRAMES[pet_idx];
+                    let rdw = rw as f32 * vis.scale;
+                    let rdh = rh as f32 * vis.scale;
+                    let rab_x = sx + (91.0 - 94.0) * vis.scale;
+                    let rab_y = bottom + (30.0 - 111.0) * vis.scale;
+                    c.fill_ellipse(
+                        rab_x + rdw * 0.5,
+                        rab_y + rdh - 2.0,
+                        22.0,
+                        5.0,
+                        Rgba::new(0, 0, 0, 88),
+                    );
+                    c.draw_image(nsh, rx, ry, rw, rh, rab_x, rab_y, rdw, rdh, false, 1.0, 0.0);
+                }
                 let fidx = ((view.time * 6.0) as usize) % vis.frames.len();
                 let [fx, fy, fw, fh] = vis.frames[fidx];
                 let dw = fw as f32 * vis.scale;
@@ -6451,6 +6609,13 @@ pub fn draw_town_view_with_weapon_and_dwell(
                 }
             }
         }
+        TownZone::GranFlorisEntrance => {
+            if let Some(gf) = sprites.get("granflorisEntrance") {
+                // Foreground stone low wall along bottom-right (`brwall01.img` frames 0..1)
+                draw_hm_piece(c, gf, GF_BRWALL_0, 525.0 - cam, 434.0, 1.0, 1.0);
+                draw_hm_piece(c, gf, GF_BRWALL_1, 672.0 - cam, 434.0, 1.0, 1.0);
+            }
+        }
         TownZone::SouthPlaza | TownZone::WestCoast => {}
         TownZone::WestCoastNorth => {
             if let Some(hm) = sprites.get("hendonmyre") {
@@ -6705,31 +6870,33 @@ pub fn town_map_marker_native_pos(zone: TownZone, player_x: f64) -> (f32, f32) {
     let ratio =
         ((player_x - zone.min_x()) / (zone.max_x() - zone.min_x()).max(1.0)).clamp(0.0, 1.0) as f32;
     match zone {
-        // 赛丽亚的房间: Seria's Gate alcove snug on the north border of 赫顿玛尔中心街道 (matching `00003-过去的城镇1.mp4`)
-        TownZone::SeriaRoom => (322.0 + ratio * 16.0, 276.0),
+        // 赛丽亚的房间: Seria's Gate alcove centered in the north bump of 赫顿玛尔 (x=280..315, y=272..286)
+        TownZone::SeriaRoom => (290.0 + ratio * 15.0, 277.0),
         // 赫顿玛尔小巷 (上层): upper Hendon Myre alley (road box x=212..363, y=231..263; 4 NPCs: oran, kanna, sinda, gsd)
         TownZone::Alley => {
             const ALLEY_KNOTS: [(f64, f32); 6] = [
                 (80.0, 220.0),
                 (260.0, 236.0),  // oran
                 (600.0, 272.0),  // kanna
-                (1120.0, 308.0), // sinda
-                (1480.0, 344.0), // gsd
-                (1600.0, 354.0),
+                (1455.0, 308.0), // sinda
+                (1835.0, 344.0), // gsd
+                (1940.0, 354.0),
             ];
             (piecewise_linear_x(player_x, &ALLEY_KNOTS), 248.0)
         }
-        // 赫顿玛尔中心街道 (中层): main 赫顿玛尔 horizontal avenue (road box x=205..425, y=285..325; 4 NPCs: firepot, fengzhen, norton, kiri)
+        // 格兰之森入口: western bulb between 赫顿玛尔中心街道 and 格兰之森 (x=158..198, y=293..323)
+        TownZone::GranFlorisEntrance => (160.0 + ratio * 38.0, 306.0),
+        // 赫顿玛尔中心街道 (中层): main 赫顿玛尔 horizontal avenue (shifted to y=295 to clear baked "赫顿玛尔" text at y=304..314)
         TownZone::Plaza => {
             const PLAZA_KNOTS: [(f64, f32); 6] = [
                 (80.0, 212.0),
-                (260.0, 236.0),  // firepot
-                (580.0, 272.0),  // fengzhen
+                (306.0, 236.0),  // firepot
+                (656.0, 272.0),  // fengzhen
                 (940.0, 306.0),  // norton
-                (1880.0, 384.0), // kiri
-                (2080.0, 416.0),
+                (2110.0, 384.0), // kiri
+                (2280.0, 416.0),
             ];
-            (piecewise_linear_x(player_x, &PLAZA_KNOTS), 299.0)
+            (piecewise_linear_x(player_x, &PLAZA_KNOTS), 295.0)
         }
         // 赫顿玛尔广场 (下层): lower 赫顿玛尔 plaza (road box x=180..418, y=345..375; 3 NPCs: grandis, birken, albert)
         TownZone::SouthPlaza => {

@@ -73,6 +73,7 @@ fn town_movement_diagonal_is_normalized() {
 #[test]
 fn town_camera_uses_exponential_easing() {
     let mut m = TownMotion::return_from_dungeon();
+    m.zone = TownZone::Plaza;
     m.x = 800.0;
     m.z = 30.0;
     m.facing = 1;
@@ -116,10 +117,10 @@ fn hendonmyre_entry_starts_in_seria_room_and_dungeon_return_lands_at_plaza_west(
     assert_eq!(TownMotion::default().zone, TownZone::SeriaRoom);
 
     let ret = TownMotion::return_from_dungeon();
-    assert_eq!(ret.zone, TownZone::Plaza);
+    assert_eq!(ret.zone, TownZone::GranFlorisEntrance);
     assert!(
-        ret.x < PLAZA_WIDTH * 0.25,
-        "dungeon return should spawn at west end of Plaza (Center Street), got {}",
+        ret.x < core_rs::town::GRAN_FLORIS_ENTRANCE_WIDTH * 0.25,
+        "dungeon return should spawn at west end of GranFlorisEntrance, got {}",
         ret.x
     );
     assert_eq!(ret.facing, 1, "returning from Gran Floris faces east (+1)");
@@ -217,6 +218,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
 
     // 5. Walk SOUTH through Plaza south archway -> fade -> SouthPlaza, then NORTH back -> Plaza
     let mut m_south = TownMotion::return_from_dungeon();
+    m_south.zone = TownZone::Plaza;
     m_south.x = PLAZA_SOUTH_ARCH_X;
     m_south.z = 2.0;
     let mut entered_south = false;
@@ -302,7 +304,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
         );
     }
     assert_eq!(
-        town_interact_action(TownZone::Plaza, 100.0, 30.0),
+        town_interact_action(TownZone::GranFlorisEntrance, 100.0, 30.0),
         Some(TownNpcAction::Region)
     );
     for (zone, x) in [
@@ -1076,8 +1078,9 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
     // 1. Exact native 800x600 beige road box bounds for every open zone (matching `00003-过去的城镇1.mp4`).
     let road_bounds = |zone: TownZone| -> (f32, f32, f32, f32) {
         match zone {
-            TownZone::SeriaRoom => (310.0, 350.0, 266.0, 286.0),
+            TownZone::SeriaRoom => (280.0, 315.0, 268.0, 286.0),
             TownZone::Alley => (212.0, 363.0, 231.0, 263.0),
+            TownZone::GranFlorisEntrance => (150.0, 208.0, 293.0, 323.0),
             TownZone::Plaza => (204.0, 425.0, 285.0, 325.0),
             TownZone::SouthPlaza => (190.0, 418.0, 345.0, 375.0),
             TownZone::WestCoast => (430.0, 619.0, 255.0, 293.0),
@@ -1088,6 +1091,7 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
     let open_zones = [
         TownZone::SeriaRoom,
         TownZone::Alley,
+        TownZone::GranFlorisEntrance,
         TownZone::Plaza,
         TownZone::SouthPlaza,
         TownZone::WestCoast,
@@ -1127,7 +1131,7 @@ fn town_map_projects_all_22_open_zone_npcs_inside_roads_without_overlap_and_alig
         let (rx0, rx1, ry0, ry1) = road_bounds(zone);
         let mut xs_in_zone: Vec<(&str, f32, f32)> = Vec::new();
         for npc in core_rs::town::town_npcs_for_zone(zone) {
-            if matches!(npc.id, "storage" | "mailbox") {
+            if matches!(npc.id, "storage" | "mailbox" | "woo") {
                 continue;
             }
             total_npc_portraits += 1;

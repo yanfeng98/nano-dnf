@@ -628,6 +628,9 @@ impl GameSession {
                         }
                         RegionSelectAction::ReturnTown => {
                             self.restore_player_on_town_return();
+                            if self.town.zone != core_rs::town::TownZone::GranFlorisEntrance {
+                                self.town = TownMotion::return_from_dungeon();
+                            }
                             self.mode = ScreenMode::Town;
                         }
                         RegionSelectAction::ToggleAbyss => {
@@ -1000,6 +1003,9 @@ impl GameSession {
                 SessionKey::Enter | SessionKey::Space => self.enter_selected_stage(),
                 SessionKey::Escape => {
                     self.restore_player_on_town_return();
+                    if self.town.zone != core_rs::town::TownZone::GranFlorisEntrance {
+                        self.town = TownMotion::return_from_dungeon();
+                    }
                     self.mode = ScreenMode::Town;
                 }
                 _ => {}
@@ -2402,8 +2408,8 @@ mod tests {
         let _ = session.on_key(SessionKey::Escape, true);
         assert_eq!(session.mode, ScreenMode::Town);
 
-        // Stand at Gran Floris west gate in Plaza and press Space -> opens 地区地图
-        session.town.zone = TownZone::Plaza;
+        // Stand at Gran Floris west gate in GranFlorisEntrance and press Space -> opens 地区地图
+        session.town.zone = TownZone::GranFlorisEntrance;
         session.town.x = 100.0;
         session.town.z = 30.0;
         let _ = session.on_key(SessionKey::Space, true);
@@ -3090,8 +3096,8 @@ mod tests {
 
         // 1. Plaza (Center Street): left-click Kiri -> opens flavor dialogue; click Close -> closes
         s.town.zone = TownZone::Plaza;
-        s.town.camera_x = 1440.0;
-        let kiri_ax = VIEW_LEFT as f32 + (1880.0 - 1440.0);
+        s.town.camera_x = 1640.0;
+        let kiri_ax = VIEW_LEFT as f32 + (2110.0 - 1640.0);
         let npc_ay = 425.0 - 74.0 - 45.0;
         s.on_mouse_down(kiri_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
@@ -3100,7 +3106,7 @@ mod tests {
 
         // 2. Plaza: Firepot DanjiMenu stays intact
         s.town.camera_x = 0.0;
-        let firepot_ax = VIEW_LEFT as f32 + 260.0;
+        let firepot_ax = VIEW_LEFT as f32 + 306.0;
         s.on_mouse_down(firepot_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
         s.on_key(SessionKey::Escape, true);
@@ -3133,7 +3139,7 @@ mod tests {
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        s.town.x = 1480.0;
+        s.town.x = 1835.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert!(s.loadout_open, "G.S.D must still open skill loadout");
@@ -3364,8 +3370,8 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         assert_eq!(s.mode, ScreenMode::Town);
 
-        // Near Gran Floris west gate in Plaza -> Space opens Region Select
-        s.town.zone = TownZone::Plaza;
+        // Near Gran Floris west gate in GranFlorisEntrance -> Space opens Region Select
+        s.town.zone = TownZone::GranFlorisEntrance;
         s.town.x = 100.0;
         s.town.z = 30.0;
         let _ = s.on_key(SessionKey::Space, true);
