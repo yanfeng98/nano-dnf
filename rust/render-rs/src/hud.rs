@@ -211,6 +211,7 @@ pub enum PanelAction {
     DeleteSelectedMail,
     CloseCharacterInfo,
     SelectCharacterInfoTab(usize),
+    ScrollQuest(isize),
 }
 
 /// Active mouse drag payload for skill quickbar & inventory drag-and-drop.
@@ -1652,6 +1653,20 @@ const GUI_SHOP_H: f32 = 306.0;
 const GUI_QUEST_H: f32 = 380.0;
 const GUI_INV_H: f32 = 410.0;
 
+/// Number of quest rows that fit cleanly in the upper list box of `questwindow.img`
+/// without overlapping the divider headers or reward section.
+pub const QUEST_VISIBLE_ROWS: usize = 5;
+
+/// Maximum top-row scroll index for the quest log list.
+pub fn quest_max_scroll() -> usize {
+    QUESTS.len().saturating_sub(QUEST_VISIBLE_ROWS)
+}
+
+pub fn quest_panel_origin_with_offset(offset: (f32, f32)) -> (f32, f32) {
+    let (bx, by) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
+    clamp_panel_origin(bx + offset.0, by + offset.1, GUI_WIN_W, GUI_QUEST_H)
+}
+
 // Native 7x7 grid directly below title bar inside 70-era newstyle shop window (`00006` Delilah & Town)
 const SHOP_GRID_X: f32 = 24.0;
 const SHOP_GRID_Y: f32 = 38.0;
@@ -2024,6 +2039,10 @@ pub fn hit_test_panel_title_bar(
             let (ox, oy) = status_panel_origin_with_offset(offset);
             point_in_rect(ax, ay, ox, oy, STATUS_WIN_W, 24.0)
         }
+        ProgressPanelKind::Quest => {
+            let (ox, oy) = quest_panel_origin_with_offset(offset);
+            point_in_rect(ax, ay, ox, oy, GUI_WIN_W, 28.0)
+        }
         _ => false,
     }
 }
@@ -2040,6 +2059,11 @@ pub fn clamp_panel_offset(panel: ProgressPanelKind, offset: (f32, f32)) -> (f32,
             let (bx, by) = panel_origin(STATUS_WIN_W, STATUS_WIN_H);
             let (cx, cy) =
                 clamp_panel_origin(bx + offset.0, by + offset.1, STATUS_WIN_W, STATUS_WIN_H);
+            (cx - bx, cy - by)
+        }
+        ProgressPanelKind::Quest => {
+            let (bx, by) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
+            let (cx, cy) = clamp_panel_origin(bx + offset.0, by + offset.1, GUI_WIN_W, GUI_QUEST_H);
             (cx - bx, cy - by)
         }
         _ => (0.0, 0.0),
@@ -2963,18 +2987,46 @@ pub fn hit_test_progress_panel_with_offset(
     ax: f32,
     ay: f32,
 ) -> Option<PanelAction> {
+    hit_test_progress_panel_with_quest_scroll(panel, progress, bag_tab, 0, offset, ax, ay)
+}
+
+pub fn hit_test_progress_panel_with_quest_scroll(
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    quest_scroll: usize,
+    offset: (f32, f32),
+    ax: f32,
+    ay: f32,
+) -> Option<PanelAction> {
     match panel {
         ProgressPanelKind::None => None,
         ProgressPanelKind::Bag => hit_test_inventory_at(panel, progress, bag_tab, offset, ax, ay),
         ProgressPanelKind::Equip => hit_test_character_info_at(offset, ax, ay),
         ProgressPanelKind::Quest => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
+            let (ox, oy) = quest_panel_origin_with_offset(offset);
             if point_in_rect(ax, ay, ox + 210.0, oy + 342.0, 56.0, 22.0) {
                 return Some(PanelAction::Close);
             }
-            for i in 0..QUESTS.len() {
+            let max_scroll = quest_max_scroll();
+            let scroll = quest_scroll.min(max_scroll);
+            if max_scroll > 0 && point_in_rect(ax, ay, ox + 252.0, oy + 32.0, 18.0, 150.0) {
+                if ay < oy + 52.0 {
+                    return Some(PanelAction::ScrollQuest(-1));
+                }
+                if ay >= oy + 162.0 {
+                    return Some(PanelAction::ScrollQuest(1));
+                }
+                let mid = oy + 107.0;
+                return Some(PanelAction::ScrollQuest(if ay < mid { -1 } else { 1 }));
+            }
+            for slot in 0..QUEST_VISIBLE_ROWS {
+                let i = scroll + slot;
+                if i >= QUESTS.len() {
+                    break;
+                }
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + i as f32 * 29.0;
+                let ry = oy + 32.0 + slot as f32 * 29.0;
                 if point_in_rect(ax, ay, rx, ry, 228.0, 26.0) {
                     return Some(PanelAction::InteractSlot(i));
                 }
@@ -4563,6 +4615,39 @@ pub fn draw_progress_panel_with_shop(
     hover_pos: Option<(f32, f32)>,
     player_level: u32,
 ) {
+    draw_progress_panel_with_quest_scroll(
+        c,
+        sprites,
+        panel,
+        progress,
+        bag_tab,
+        mail_selected,
+        0,
+        confirm_repair_all,
+        shop_view,
+        system_menu,
+        panel_offset,
+        hover_pos,
+        player_level,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_progress_panel_with_quest_scroll(
+    c: &mut Canvas<'_>,
+    sprites: &SpriteStore,
+    panel: ProgressPanelKind,
+    progress: &ProgressProfile,
+    bag_tab: usize,
+    mail_selected: usize,
+    quest_scroll: usize,
+    confirm_repair_all: bool,
+    shop_view: ShopView<'_>,
+    system_menu: SystemMenuState,
+    panel_offset: (f32, f32),
+    hover_pos: Option<(f32, f32)>,
+    player_level: u32,
+) {
     if panel == ProgressPanelKind::None {
         return;
     }
@@ -4587,13 +4672,21 @@ pub fn draw_progress_panel_with_shop(
             draw_character_info_panel(c, sprites, progress, hover_pos, panel_offset);
         }
         ProgressPanelKind::Quest => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
-            // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
+            let (ox, oy) = quest_panel_origin_with_offset(panel_offset);
+            // Opaque backing strictly inside the inner list & reward cavities (avoids leaking
+            // dark rectangles outside the rounded/stepped outer corners of `questwindow.img`).
             c.fill_rect(
-                ox + 2.0,
-                oy + 2.0,
-                GUI_WIN_W - 4.0,
-                GUI_QUEST_H - 4.0,
+                ox + 16.0,
+                oy + 28.0,
+                GUI_WIN_W - 32.0,
+                160.0,
+                Rgba::new(22, 20, 17, 255),
+            );
+            c.fill_rect(
+                ox + 16.0,
+                oy + 234.0,
+                GUI_WIN_W - 32.0,
+                104.0,
                 Rgba::new(22, 20, 17, 255),
             );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
@@ -4640,10 +4733,18 @@ pub fn draw_progress_panel_with_shop(
                 None,
             );
 
-            let mut detail_idx = 0usize;
-            for (i, q) in QUESTS.iter().enumerate() {
+            let max_scroll = quest_max_scroll();
+            let scroll = quest_scroll.min(max_scroll);
+            let mut detail_idx = scroll;
+            for (slot, (i, q)) in QUESTS
+                .iter()
+                .enumerate()
+                .skip(scroll)
+                .take(QUEST_VISIBLE_ROWS)
+                .enumerate()
+            {
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + i as f32 * 29.0;
+                let ry = oy + 32.0 + slot as f32 * 29.0;
                 let hov = is_hovered(rx, ry, 228.0, 26.0);
                 if hov {
                     detail_idx = i;
@@ -4701,6 +4802,84 @@ pub fn draw_progress_panel_with_shop(
                     Rgba::new(185, 195, 210, 220),
                     TextAlign::Left,
                     None,
+                );
+            }
+
+            // Right-side scrollbar inside the native track (`x = ox + 255..267`, `y = oy + 32..182`)
+            if max_scroll > 0 {
+                let sb_x = ox + 255.0;
+                let sb_w = 12.0;
+                // Up / down cap buttons
+                let up_hov = is_hovered(ox + 252.0, oy + 32.0, 18.0, 20.0);
+                let dn_hov = is_hovered(ox + 252.0, oy + 162.0, 18.0, 20.0);
+                c.fill_rect(
+                    sb_x,
+                    oy + 34.0,
+                    sb_w,
+                    14.0,
+                    if up_hov {
+                        Rgba::new(92, 82, 58, 235)
+                    } else {
+                        Rgba::new(56, 50, 38, 225)
+                    },
+                );
+                c.fill_text(
+                    "▲",
+                    sb_x + sb_w * 0.5,
+                    oy + 44.5,
+                    8.0,
+                    if scroll > 0 {
+                        Rgba::new(235, 218, 165, 240)
+                    } else {
+                        Rgba::new(110, 106, 98, 180)
+                    },
+                    TextAlign::Center,
+                    None,
+                );
+                c.fill_rect(
+                    sb_x,
+                    oy + 164.0,
+                    sb_w,
+                    14.0,
+                    if dn_hov {
+                        Rgba::new(92, 82, 58, 235)
+                    } else {
+                        Rgba::new(56, 50, 38, 225)
+                    },
+                );
+                c.fill_text(
+                    "▼",
+                    sb_x + sb_w * 0.5,
+                    oy + 174.5,
+                    8.0,
+                    if scroll < max_scroll {
+                        Rgba::new(235, 218, 165, 240)
+                    } else {
+                        Rgba::new(110, 106, 98, 180)
+                    },
+                    TextAlign::Center,
+                    None,
+                );
+                // Scrollbar thumb
+                let track_y = oy + 50.0;
+                let track_h = 112.0;
+                let thumb_h = (track_h * QUEST_VISIBLE_ROWS as f32 / QUESTS.len() as f32)
+                    .clamp(24.0, track_h);
+                let thumb_y = track_y + (track_h - thumb_h) * (scroll as f32 / max_scroll as f32);
+                c.fill_rect(
+                    sb_x + 1.0,
+                    thumb_y,
+                    sb_w - 2.0,
+                    thumb_h,
+                    Rgba::new(138, 122, 88, 230),
+                );
+                c.stroke_rect(
+                    sb_x + 1.0,
+                    thumb_y,
+                    sb_w - 2.0,
+                    thumb_h,
+                    Rgba::new(210, 190, 138, 220),
+                    1.0,
                 );
             }
 

@@ -95,7 +95,12 @@ def main() -> int:
     hm_plaza_floor_r = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplazawall02.img", 0)
     hm_plaza_pedestal = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmplazatest.img", 0)
     hm_pub = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/pub1.img", 0)
-    hm_pub_portal = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/pub.img", 0)
+    hm_pub_portals = [
+        extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/pub.img", i)
+        for i in range(4)
+    ]
+    wc_title = extract_frame("sprite_map_title(简体补丁).NPK", "sprite/map/title/westcoast.img", 0)
+    hm_title = extract_frame("sprite_map_title(简体补丁).NPK", "sprite/map/title/hendonmyre.img", 0)
     hm_green_pillar = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmpoll.img", 1)
     hm_red_pillar_l = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmpoll.img", 2)
     wc_goldencart = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/goldencart.img", 0)
@@ -123,7 +128,12 @@ def main() -> int:
         ("HM_CUTSCENE", hm_cutscene, 0, 1520),
         ("HM_PLAZA", hm_plaza, 810, 1520),
         ("HM_PUB", hm_pub, 1450, 1520),
-        ("HM_PUB_PORTAL", hm_pub_portal, 1790, 1520),
+        ("HM_PUB_PORTAL_0", hm_pub_portals[0], 1790, 1520),
+        ("HM_PUB_PORTAL_1", hm_pub_portals[1], 580, 2380),
+        ("HM_PUB_PORTAL_2", hm_pub_portals[2], 670, 2380),
+        ("HM_PUB_PORTAL_3", hm_pub_portals[3], 760, 2380),
+        ("WC_TITLE", wc_title, 0, 2380),
+        ("HM_TITLE", hm_title, 280, 2380),
         ("HM_PLAZA_PEDESTAL", hm_plaza_pedestal, 1790, 1580),
         ("HM_GREEN_PILLAR", hm_green_pillar, 1880, 1520),
         ("HM_RED_PILLAR_L", hm_red_pillar_l, 2060, 1520),

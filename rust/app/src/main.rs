@@ -238,8 +238,13 @@ struct AppState {
     prev_render_x: f64,
     prev_render_z: f64,
     prev_camera_x: f64,
+    prev_town_x: f64,
+    prev_town_z: f64,
+    prev_town_camera_x: f64,
     cursor_pos: (f32, f32),
     cursor_in_view: bool,
+    window_focused: bool,
+    os_cursor_visible: bool,
 }
 
 impl AppState {
@@ -269,11 +274,29 @@ impl AppState {
             prev_render_x: session.state.player.x,
             prev_render_z: session.state.player.z,
             prev_camera_x: session.state.camera_x,
+            prev_town_x: session.town.x,
+            prev_town_z: session.town.z,
+            prev_town_camera_x: session.town.camera_x,
             session,
             last_tick: Instant::now(),
             accumulator: 0.0,
             cursor_pos: (0.0, 0.0),
             cursor_in_view: false,
+            window_focused: true,
+            os_cursor_visible: true,
+        }
+    }
+
+    fn sync_os_cursor(&mut self) {
+        let custom_cursor_active = self.window_focused
+            && self.cursor_in_view
+            && self.session.progress_panel == render_rs::ProgressPanelKind::Shop;
+        let want_visible = !custom_cursor_active;
+        if want_visible != self.os_cursor_visible {
+            if let Some(ref win) = self.window {
+                win.set_cursor_visible(want_visible);
+            }
+            self.os_cursor_visible = want_visible;
         }
     }
 
@@ -326,7 +349,10 @@ impl AppState {
     }
 
     fn draw_and_present(&mut self) {
-        let hover_view = Some(render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1));
+        self.sync_os_cursor();
+        let hover_view = self
+            .cursor_in_view
+            .then(|| render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1));
         {
             let mut canvas = Canvas::new(&mut self.pixmap, &mut self.fonts);
             let s = &mut self.session;
@@ -356,24 +382,41 @@ impl AppState {
                     attract_state: &s.attract.state,
                     test_mode: s.test_mode,
                 },
-                ScreenMode::Town => SceneContent::Town {
-                    view: TownView {
-                        zone: s.town.zone,
-                        player_x: s.town.x,
-                        player_z: s.town.z,
-                        facing: s.town.facing,
-                        camera_x: s.town.camera_x,
-                        time: s.town_time,
-                        moving: s.town.moving,
-                        walk: s.town.walk,
-                        player_level: s.state.player.level.max(1),
-                        player_name: pname,
-                        zone_fade_alpha: s.town.zone_fade_alpha(),
-                        active_cutscene: s.town.active_cutscene,
-                        title_alpha: s.town.title_alpha(),
-                    },
-                    state: &s.state,
-                },
+                ScreenMode::Town => {
+                    let alpha = (self.accumulator / DT).clamp(0.0, 1.0);
+                    let dx = (s.town.x - self.prev_town_x).abs();
+                    let dz = (s.town.z - self.prev_town_z).abs();
+                    let dcam = (s.town.camera_x - self.prev_town_camera_x).abs();
+                    let (interp_x, interp_z, interp_cam) =
+                        if dx < 120.0 && dz < 120.0 && dcam < 160.0 {
+                            (
+                                self.prev_town_x + (s.town.x - self.prev_town_x) * alpha,
+                                self.prev_town_z + (s.town.z - self.prev_town_z) * alpha,
+                                self.prev_town_camera_x
+                                    + (s.town.camera_x - self.prev_town_camera_x) * alpha,
+                            )
+                        } else {
+                            (s.town.x, s.town.z, s.town.camera_x)
+                        };
+                    SceneContent::Town {
+                        view: TownView {
+                            zone: s.town.zone,
+                            player_x: interp_x,
+                            player_z: interp_z,
+                            facing: s.town.facing,
+                            camera_x: interp_cam,
+                            time: s.town_time,
+                            moving: s.town.moving,
+                            walk: s.town.walk,
+                            player_level: s.state.player.level.max(1),
+                            player_name: pname,
+                            zone_fade_alpha: s.town.zone_fade_alpha(),
+                            active_cutscene: s.town.active_cutscene,
+                            title_alpha: s.town.title_alpha(),
+                        },
+                        state: &s.state,
+                    }
+                }
                 ScreenMode::Region => SceneContent::Region {
                     selected_stage: &s.region_selected,
                     difficulty: s.region_difficulty,
@@ -414,6 +457,7 @@ impl AppState {
                     character_info_offset: s.character_info_offset,
                     bag_tab: s.bag_tab,
                     mail_selected: s.mail_selected,
+                    quest_scroll: s.quest_scroll,
                     confirm_repair_all: s.confirm_repair_all,
                     shop_view: s.shop_view(),
                     loadout_open: s.loadout_open,
@@ -509,8 +553,12 @@ impl ApplicationHandler for AppState {
                 self.persist_save();
                 event_loop.exit();
             }
-            WindowEvent::Focused(false) => {
-                self.session.on_focus_lost();
+            WindowEvent::Focused(focused) => {
+                self.window_focused = focused;
+                if !focused {
+                    self.session.on_focus_lost();
+                }
+                self.sync_os_cursor();
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some((rx, ry)) = self.map_window_cursor(position.x, position.y) {
@@ -522,10 +570,12 @@ impl ApplicationHandler for AppState {
                     self.cursor_in_view = false;
                     self.session.on_right_release();
                 }
+                self.sync_os_cursor();
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor_in_view = false;
                 self.session.on_right_release();
+                self.sync_os_cursor();
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
@@ -603,6 +653,9 @@ impl ApplicationHandler for AppState {
                     self.prev_render_x = self.session.state.player.x;
                     self.prev_render_z = self.session.state.player.z;
                     self.prev_camera_x = self.session.state.camera_x;
+                    self.prev_town_x = self.session.town.x;
+                    self.prev_town_z = self.session.town.z;
+                    self.prev_town_camera_x = self.session.town.camera_x;
                     let effects = self.session.tick(DT);
                     self.apply_effects(effects);
                     self.accumulator -= DT;

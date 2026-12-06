@@ -17,7 +17,8 @@ pub use hud::{
     character_info_panel_origin, character_info_tab_rect, clamp_character_info_offset,
     clamp_inventory_offset_side_by_side, clamp_panel_offset, draw_character_info_panel_full,
     draw_drag_ghost, draw_hint_bar, draw_loadout_panel, draw_progress_panel,
-    draw_progress_panel_full, draw_progress_panel_with_offset, draw_progress_panel_with_shop,
+    draw_progress_panel_full, draw_progress_panel_with_offset,
+    draw_progress_panel_with_quest_scroll, draw_progress_panel_with_shop,
     draw_progress_panel_with_state, draw_title_test_mode_toggle,
     hit_test_character_info_equip_slot, hit_test_character_info_panel,
     hit_test_character_info_title_bar, hit_test_inventory_bag_slot_for,
@@ -26,19 +27,21 @@ pub use hud::{
     hit_test_inventory_equip_slot_with_offset, hit_test_inventory_panel_side_by_side,
     hit_test_inventory_title_bar_side_by_side, hit_test_loadout_library, hit_test_loadout_panel,
     hit_test_loadout_slot, hit_test_minimap, hit_test_panel_title_bar, hit_test_progress_panel,
-    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_state, hit_test_shop_panel,
-    hit_test_title_test_mode, inventory_panel_origin, inventory_panel_origin_with_offset,
-    mail_panel_button_rect, mail_panel_row_rect, minimap_window_box, point_in_character_info_panel,
+    hit_test_progress_panel_with_offset, hit_test_progress_panel_with_quest_scroll,
+    hit_test_progress_panel_with_state, hit_test_shop_panel, hit_test_title_test_mode,
+    inventory_panel_origin, inventory_panel_origin_with_offset, mail_panel_button_rect,
+    mail_panel_row_rect, minimap_window_box, point_in_character_info_panel,
     point_in_inventory_bag_grid_for, point_in_inventory_bag_grid_side_by_side,
     point_in_inventory_bag_grid_with_offset, point_in_inventory_equip_area_for,
     point_in_inventory_equip_area_side_by_side, point_in_inventory_equip_area_with_offset,
-    point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, sell_confirm_button_rect, shop_button_rect, shop_buyback_slot_rect,
-    shop_panel_origin, status_panel_origin_with_offset, system_menu_button_rect, DragPayload,
-    MapMode, MapRect, PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, SellConfirmView,
-    ShopKind, ShopMode, ShopView, SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS,
-    CHARACTER_INFO_TAB_LABELS, DANJI_GREETING, DELILAH_STOCK_ITEM_ID, SHOP_TOWN_BUYBACK_ROW_START,
-    STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
+    point_in_shop_drop_area, quest_max_scroll, quest_panel_origin_with_offset, radar_button_box,
+    radar_disc_bounds, resolve_panel_slot, resolve_sell_bag_slot, sell_confirm_button_rect,
+    shop_button_rect, shop_buyback_slot_rect, shop_panel_origin, status_panel_origin_with_offset,
+    system_menu_button_rect, DragPayload, MapMode, MapRect, PanelAction, PanelSlotTarget,
+    ProgressPanelKind, RenderMeta, SellConfirmView, ShopKind, ShopMode, ShopView, SystemMenuState,
+    BAG_TAB_CATEGORIES, BAG_TAB_LABELS, CHARACTER_INFO_TAB_LABELS, DANJI_GREETING,
+    DELILAH_STOCK_ITEM_ID, QUEST_VISIBLE_ROWS, SHOP_TOWN_BUYBACK_ROW_START, STATUS_WIN_H,
+    STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
     hit_test_consumable_slot, hit_test_hud_bottom_button, hit_test_hud_skill_slot, HudBottomButton,
@@ -189,6 +192,7 @@ pub struct ModalOverlay<'a> {
     pub character_info_offset: (f32, f32),
     pub bag_tab: usize,
     pub mail_selected: usize,
+    pub quest_scroll: usize,
     pub confirm_repair_all: bool,
     pub shop_view: ShopView<'a>,
     pub loadout_open: bool,
@@ -278,12 +282,15 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
                 continue_hover: None,
                 reward_card_hover: None,
             };
-            world::draw_town_hud(c, state, sprites, &town_meta);
-            if ov.town_map_open {
-                world::draw_town_map_overlay(c, sprites, view.zone, view.player_x);
-            }
-            if let Some(hint_text) = ov.hint {
-                hud::draw_hint_bar(c, hint_text);
+            let cutscene_active = view.active_cutscene.is_some() && view.zone_fade_alpha > 0.05;
+            if !cutscene_active {
+                world::draw_town_hud(c, state, sprites, &town_meta);
+                if ov.town_map_open {
+                    world::draw_town_map_overlay(c, sprites, view.zone, view.player_x);
+                }
+                if let Some(hint_text) = ov.hint {
+                    hud::draw_hint_bar(c, hint_text);
+                }
             }
         }
         SceneContent::Region {
@@ -426,13 +433,14 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
     } else if ov.progress_panel != ProgressPanelKind::None
         && ov.progress_panel != ProgressPanelKind::Equip
     {
-        hud::draw_progress_panel_with_shop(
+        hud::draw_progress_panel_with_quest_scroll(
             c,
             sprites,
             ov.progress_panel,
             frame.progress,
             ov.bag_tab,
             ov.mail_selected,
+            ov.quest_scroll,
             ov.confirm_repair_all,
             ov.shop_view,
             ov.system_menu,
@@ -1995,6 +2003,7 @@ mod tests {
                     character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
+                    quest_scroll: 0,
                     confirm_repair_all: false,
                     shop_view: ShopView::default(),
                     loadout_open: false,
@@ -2290,6 +2299,7 @@ mod tests {
                 character_info_offset: (0.0, 0.0),
                 bag_tab: 0,
                 mail_selected: 0,
+                quest_scroll: 0,
                 confirm_repair_all: false,
                 shop_view: ShopView::default(),
                 loadout_open: false,
@@ -2373,6 +2383,7 @@ mod tests {
                     character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
+                    quest_scroll: 0,
                     confirm_repair_all: false,
                     shop_view: ShopView::default(),
                     loadout_open: false,
@@ -2568,6 +2579,7 @@ mod tests {
                     character_info_offset: (0.0, 0.0),
                     bag_tab: 0,
                     mail_selected: 0,
+                    quest_scroll: 0,
                     confirm_repair_all: false,
                     shop_view: ShopView::default(),
                     loadout_open: false,
@@ -2774,6 +2786,7 @@ mod tests {
                         character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
+                        quest_scroll: 0,
                         confirm_repair_all: false,
                         shop_view: ShopView::default(),
                         loadout_open: false,
@@ -2837,6 +2850,7 @@ mod tests {
                         character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
+                        quest_scroll: 0,
                         confirm_repair_all: false,
                         shop_view: ShopView::default(),
                         loadout_open: false,
@@ -2979,6 +2993,7 @@ mod tests {
                         character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
+                        quest_scroll: 0,
                         confirm_repair_all: false,
                         shop_view: ShopView::default(),
                         loadout_open: false,
@@ -3143,6 +3158,7 @@ mod tests {
                         character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
+                        quest_scroll: 0,
                         confirm_repair_all: false,
                         shop_view: ShopView::default(),
                         loadout_open: false,
@@ -3663,6 +3679,7 @@ mod tests {
                         character_info_offset: (0.0, 0.0),
                         bag_tab: 0,
                         mail_selected: 0,
+                        quest_scroll: 0,
                         confirm_repair_all: false,
                         shop_view: ShopView::default(),
                         loadout_open: false,

@@ -169,6 +169,7 @@ pub struct GameSession {
     pub character_info_offset: (f32, f32),
     pub bag_tab: usize,
     pub mail_selected: usize,
+    pub quest_scroll: usize,
     pub confirm_repair_all: bool,
     pub shop_kind: render_rs::ShopKind,
     pub shop_mode: render_rs::ShopMode,
@@ -234,6 +235,7 @@ impl GameSession {
             character_info_offset: (0.0, 0.0),
             bag_tab: 0,
             mail_selected: 0,
+            quest_scroll: 0,
             confirm_repair_all: false,
             shop_kind: render_rs::ShopKind::Town,
             shop_mode: render_rs::ShopMode::Browse,
@@ -571,10 +573,11 @@ impl GameSession {
             return effects;
         }
         if self.progress_panel != ProgressPanelKind::None {
-            if let Some(action) = render_rs::hit_test_progress_panel_with_offset(
+            if let Some(action) = render_rs::hit_test_progress_panel_with_quest_scroll(
                 self.progress_panel,
                 &self.progress,
                 self.bag_tab,
+                self.quest_scroll,
                 self.panel_offset,
                 ax,
                 ay,
@@ -839,6 +842,12 @@ impl GameSession {
     }
 
     pub fn on_mouse_wheel(&mut self, steps: f32) {
+        if self.progress_panel == ProgressPanelKind::Quest && steps.abs() > 0.01 {
+            let step: isize = if steps > 0.0 { -1 } else { 1 };
+            let max_scroll = render_rs::quest_max_scroll() as isize;
+            self.quest_scroll = (self.quest_scroll as isize + step).clamp(0, max_scroll) as usize;
+            return;
+        }
         if let Some(room) = &mut self.training {
             room.camera.zoom(steps);
         }
@@ -1251,7 +1260,13 @@ impl GameSession {
                         self.active_hint = None;
                     }
                 }
-                if self.loadout_open || self.progress_panel != ProgressPanelKind::None {
+                let panel_blocks_town_walk = matches!(
+                    self.progress_panel,
+                    ProgressPanelKind::Shop
+                        | ProgressPanelKind::DanjiMenu
+                        | ProgressPanelKind::NpcDialogue(_)
+                );
+                if self.loadout_open || panel_blocks_town_walk {
                     self.town.moving = false;
                     self.town.walk = 0.0;
                     return effects;
@@ -1986,6 +2001,11 @@ impl GameSession {
                 {
                     self.active_hint = Some(("请先领取附件后再删除邮件".to_string(), 2.2));
                 }
+            }
+            PanelAction::ScrollQuest(delta) => {
+                let max_scroll = render_rs::quest_max_scroll() as isize;
+                self.quest_scroll =
+                    (self.quest_scroll as isize + delta).clamp(0, max_scroll) as usize;
             }
         }
     }
@@ -4017,6 +4037,7 @@ mod tests {
                     character_info_offset: session.character_info_offset,
                     bag_tab: session.bag_tab,
                     mail_selected: session.mail_selected,
+                    quest_scroll: session.quest_scroll,
                     confirm_repair_all: session.confirm_repair_all,
                     shop_view: session.shop_view(),
                     loadout_open: session.loadout_open,
@@ -4863,6 +4884,7 @@ mod tests {
                         character_info_offset: session.character_info_offset,
                         bag_tab: session.bag_tab,
                         mail_selected: session.mail_selected,
+                        quest_scroll: session.quest_scroll,
                         confirm_repair_all: session.confirm_repair_all,
                         shop_view: session.shop_view(),
                         loadout_open: session.loadout_open,
@@ -5872,5 +5894,63 @@ mod tests {
             .active_hint
             .as_ref()
             .is_some_and(|(msg, _)| msg == "物品栏已整理"));
+    }
+
+    #[test]
+    fn test_quest_panel_allows_town_walk_drag_and_scroll() {
+        let mut s = GameSession::default_headless();
+        s.mode = ScreenMode::Town;
+        s.town.zone = TownZone::Plaza;
+        s.town.x = 600.0;
+
+        // Open quest log (`L`) and verify player can still walk in town
+        let _ = s.on_key(SessionKey::KeyL, true);
+        assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
+        let x0 = s.town.x;
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        for _ in 0..10 {
+            let _ = s.tick(1.0 / 60.0);
+        }
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        assert!(
+            s.town.x > x0 + 10.0,
+            "opening Quest log in town must not lock town walking (x0={x0}, x={})",
+            s.town.x
+        );
+
+        // Drag quest log by its title bar
+        let (ox0, oy0) = render_rs::quest_panel_origin_with_offset(s.panel_offset);
+        let _ = s.on_mouse_down(ox0 + 100.0, oy0 + 12.0);
+        s.on_mouse_move(ox0 + 160.0, oy0 + 42.0);
+        let _ = s.on_mouse_up(ox0 + 160.0, oy0 + 42.0);
+        assert!(
+            (s.panel_offset.0 - 60.0).abs() < 1.0 && (s.panel_offset.1 - 30.0).abs() < 1.0,
+            "quest log title bar drag must update panel_offset, got {:?}",
+            s.panel_offset
+        );
+
+        // Scroll quest log via wheel & clamp within 0..=quest_max_scroll()
+        assert_eq!(s.quest_scroll, 0);
+        s.on_mouse_wheel(-1.0);
+        assert_eq!(s.quest_scroll, 1);
+        for _ in 0..10 {
+            s.on_mouse_wheel(-1.0);
+        }
+        assert_eq!(s.quest_scroll, render_rs::quest_max_scroll());
+        s.on_mouse_wheel(1.0);
+        assert_eq!(s.quest_scroll, render_rs::quest_max_scroll() - 1);
+
+        // Modal shop panel still locks town walking
+        s.open_shop(render_rs::ShopKind::Town);
+        let x1 = s.town.x;
+        let _ = s.on_key(SessionKey::ArrowRight, true);
+        for _ in 0..10 {
+            let _ = s.tick(1.0 / 60.0);
+        }
+        let _ = s.on_key(SessionKey::ArrowRight, false);
+        assert!(
+            (s.town.x - x1).abs() < 1e-6,
+            "modal Shop panel must keep locking town walking"
+        );
     }
 }
