@@ -360,15 +360,15 @@ def player_walk(phase, running):
         # The free arm balances the step. Keep the sword-side elbow low and
         # let the blade lag slightly as the weight transfers onto the next foot.
         angles = with_stance({
-            "pelvis": (1, 2 * reach, 4 * reach),
-            "chest": (2 - 1.2 * transfer, -reach, -4.5 * reach),
+            "pelvis": (1, -2 + 2 * reach, 7 + 4 * reach),
+            "chest": (2 - 1.2 * transfer, -reach, -7 - 4.5 * reach),
             "head": (-1.5 + 0.8 * transfer, -reach, 1.5 * reach),
             "upper_arm.R": (22 - 2.5 * reach, -2, 5),
             "forearm.R": (24 + 2.8 * sin(cycle - 0.65), -1, 0),
             "upper_arm.L": (6 - 13 * reach, 0, 2),
             "forearm.L": (3 - 7 * max(0, reach), 0, 0),
         })
-        shift = (0.011 * sin(cycle), 0.0, -0.029 - 0.007 * transfer)
+        shift = (0.011 * sin(cycle), 0.0, -0.012 - 0.010 * transfer)
         blade = (-12 + 3 * sin(cycle - 0.65), -44 + 2.5 * sin(cycle - 0.90))
         return angles, shift, blade
 
@@ -396,10 +396,14 @@ def steer_bone(rig, name, axis, target):
     bone.rotation_quaternion = bone.rotation_quaternion @ orientation.inverted() @ delta @ orientation
 
 
-def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0):
+def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0, sole_pivot=None):
     thigh, shin, foot = (rig.pose.bones[f"{part}.{side}"] for part in ("thigh", "shin", "foot"))
     hip_rest, knee_rest, ankle_rest = (bone.bone.head_local for bone in (thigh, shin, foot))
+    heading = radians(turn)
+    rotation = Euler((radians(foot_angle), 0, heading)).to_quaternion()
     ankle = ankle_rest + Vector((width, -forward, lift))
+    if sole_pivot is not None:
+        ankle += sole_pivot - rotation @ sole_pivot
     bpy.context.view_layer.update()
     hip = thigh.head.copy()
     line = ankle - hip
@@ -409,7 +413,6 @@ def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0):
     upper, lower = femur.length, calf.length
     reach = min(line.length, upper + lower - 0.001)
     ankle = hip + direct * reach
-    heading = radians(turn)
     plane = Vector((sin(heading), -cos(heading), 0))
     pole = (plane - direct * direct.dot(plane)).normalized()
     along = (upper * upper + reach * reach - lower * lower) / (2.0 * reach)
@@ -420,9 +423,30 @@ def plant_leg(rig, side, forward, lift, width=0.0, foot_angle=0.0, turn=0.0):
     steer_bone(rig, shin.name, shin.bone.matrix_local.to_quaternion().inverted() @ calf, ankle - shin.head)
     bpy.context.view_layer.update()
     rest = foot.bone.matrix_local.to_quaternion()
-    rotation = Euler((radians(foot_angle), 0, heading)).to_quaternion()
     foot.rotation_quaternion = foot.rotation_quaternion @ foot.matrix.to_quaternion().inverted() @ rotation @ rest
     return line.length - reach
+
+
+def swordsman_steps(rig, phase, stride):
+    support = 0.61
+    for side, offset in (("L", 0.0), ("R", 0.5)):
+        t = (phase + offset) % 1.0
+        swing = max(0.0, (t - support) / (1.0 - support))
+        # The contact moves back at the game's ground speed. During swing the
+        # foot advances one stride in world space, easing in and out of contact.
+        forward = stride * (support * 0.5 - t + ease(swing))
+        lift = 0.024 * (4.0 * swing * (1.0 - swing)) ** 2
+        if t < support:
+            pitch = -11 * (1.0 - ramp(t, 0.0, 0.11)) + 22 * ramp(t, 0.40, support)
+        else:
+            pitch = 22 * (1.0 - ramp(swing, 0.0, 0.42)) - 11 * ramp(swing, 0.54, 1.0)
+        # Pivot about the actual sole height, using heel and toe positions from
+        # this model's boots. Both pivots produce the same ankle at flat contact.
+        boot = rig.data.bones[f"foot.{side}"].head_local
+        sole_pivot = Vector((0, (0.054 if pitch < 0 else -0.085) - boot.y, -boot.z))
+        width = (0.007 if side == "L" else -0.007) * sin(pi * swing)
+        error = plant_leg(rig, side, forward, lift, width, foot_angle=pitch, sole_pivot=sole_pivot)
+        assert error < 0.008, f"{side} boot beyond leg reach at {phase:.3f}: {error:.4f}"
 
 
 def walk_legs(rig, phase, stride, running):

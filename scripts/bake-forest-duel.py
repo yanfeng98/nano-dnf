@@ -25,7 +25,7 @@ MODEL_SPECS = (
         9_000,
         2.1,
         (
-            ("idle", 9), ("walk", 17), ("run", 17), ("slash", 41),
+            ("idle", 9), ("walk", 33), ("run", 17), ("slash", 41),
             ("reverse", 41), ("heavy", 41), ("up", 21), ("jump", 13),
             ("air_slash", 19), ("hurt", 13), ("fall", 15),
             ("skill_slash", 26), ("skill_reverse", 26), ("skill_heavy", 26),
@@ -147,10 +147,11 @@ def bake(name, source, limit, height, clips):
                 if clip == "idle":
                     motion.plant_leg(rig, "L", 0.042, 0.0, width=0.020, turn=8)
                     motion.plant_leg(rig, "R", -0.047, 0.0, width=-0.017, turn=-7)
-                elif clip in ("walk", "run"):
-                    # A full gait advances this many game units in motion.rs.
-                    cycle_distance = 118.0 if clip == "run" else 84.0
-                    motion.walk_legs(rig, phase, cycle_distance / (75.0 * scale), clip == "run")
+                elif clip == "walk":
+                    # Cycle distances match the walk and run values in motion.rs.
+                    motion.swordsman_steps(rig, phase, 84.0 / (75.0 * scale))
+                elif clip == "run":
+                    motion.walk_legs(rig, phase, 118.0 / (75.0 * scale), running=True)
                 elif clip in motion.COMBOS:
                     # The final hit travels 26 game units in core-rs training.
                     motion.combo_legs(rig, clip, phase, 26.0 / (75.0 * scale))
