@@ -10,15 +10,15 @@ use crate::constants::{DOOR_DWELL_DUR, VIEW_WIDTH};
 /// Horizontal width of Seria's Room (`赛丽亚的房间`, single-screen interior matching V1 @ 6s).
 pub const SERIA_ROOM_WIDTH: f64 = VIEW_WIDTH;
 /// Horizontal width of Hendon Myre Alley (`赫顿玛尔小巷`, upper street matching `00003-过去的城镇1.mp4`).
-pub const ALLEY_WIDTH: f64 = 1620.0;
+pub const ALLEY_WIDTH: f64 = 1680.0;
 /// Horizontal width of Hendon Myre Center Street (`赫顿玛尔中心街道`, middle street matching `00003-过去的城镇1.mp4`).
-pub const PLAZA_WIDTH: f64 = 1872.0;
+pub const PLAZA_WIDTH: f64 = 2160.0;
 /// Horizontal width of Hendon Myre South Plaza (`赫顿玛尔广场`, lower street with Grandis/Bucken/Albert matching `00003-过去的城镇1.mp4`).
-pub const SOUTH_PLAZA_WIDTH: f64 = 1620.0;
-/// Horizontal width of West Coast (`西海岸`, white-temple coastal hub east of Plaza).
-pub const WEST_COAST_WIDTH: f64 = 1600.0;
+pub const SOUTH_PLAZA_WIDTH: f64 = 2160.0;
+/// Horizontal width of West Coast (`西海岸`, coastal hub east of Plaza matching `00003-过去的城镇1.mp4`).
+pub const WEST_COAST_WIDTH: f64 = 1960.0;
 /// Horizontal width of West Coast North (`魔导师公会 / 海岸三番街`, north/west branch where Sharan stands).
-pub const WEST_COAST_NORTH_WIDTH: f64 = 1440.0;
+pub const WEST_COAST_NORTH_WIDTH: f64 = 1680.0;
 /// Total horizontal width of Hendon Myre Center Street (legacy alias).
 pub const TOWN_WIDTH: f64 = PLAZA_WIDTH;
 pub const TOWN_MIN_X: f64 = 80.0;
@@ -42,20 +42,22 @@ pub const TOWN_TITLE_DUR: f64 = 3.5;
 
 /// Walkable doorway centers (in logical x) for vertical (North/South) zone transitions.
 pub const SERIA_DOOR_X: f64 = 360.0;
-pub const ALLEY_SOUTH_ARCH_X: f64 = 508.0;
-pub const PLAZA_NORTH_ARCH_X: f64 = 508.0;
+/// South archway on `Alley` between Kanna and Sinda (`00003-过去的城镇1.mp4`).
+pub const ALLEY_SOUTH_ARCH_X: f64 = 830.0;
+/// North archway on `Plaza` between Norton and Seria's Gate (`00003-过去的城镇1.mp4`).
+pub const PLAZA_NORTH_ARCH_X: f64 = 1220.0;
 /// Glowing blue tree portal to Seria's Room on `Plaza` (`赫顿玛尔中心街道`, between Norton and Kiri).
-pub const PLAZA_SERIA_ARCH_X: f64 = 1200.0;
-/// South archway on `Plaza` leading down to `SouthPlaza` (`赫顿玛尔广场`).
-pub const PLAZA_SOUTH_ARCH_X: f64 = 820.0;
-/// North return archway on `SouthPlaza` leading back up to `Plaza` (`赫顿玛尔中心街道`).
-pub const SOUTH_PLAZA_NORTH_ARCH_X: f64 = 820.0;
-/// Glowing blue tree portal to Seria's Room on `WestCoast` (`西海岸主街`).
-pub const WEST_COAST_SERIA_ARCH_X: f64 = 360.0;
-/// North archway in West Coast main street leading into `WestCoastNorth` (魔导师公会 / 西海岸西段).
-pub const WEST_COAST_NORTH_ARCH_X: f64 = 960.0;
+pub const PLAZA_SERIA_ARCH_X: f64 = 1540.0;
+/// South archway on `Plaza` leading down to `SouthPlaza` (`赫顿玛尔广场`, aligned with north archway).
+pub const PLAZA_SOUTH_ARCH_X: f64 = 1220.0;
+/// North return archway on `SouthPlaza` between Grandis's basilica and Bucken's city hall.
+pub const SOUTH_PLAZA_NORTH_ARCH_X: f64 = 840.0;
+/// Glowing blue tree portal to Seria's Room on `WestCoast` (`西海岸主街`, west end).
+pub const WEST_COAST_SERIA_ARCH_X: f64 = 320.0;
+/// North archway in West Coast west section leading into `WestCoastNorth` (魔导师公会 / 海岸三番街).
+pub const WEST_COAST_NORTH_ARCH_X: f64 = 580.0;
 /// South return archway in `WestCoastNorth` leading back to West Coast main street.
-pub const WEST_COAST_NORTH_SOUTH_ARCH_X: f64 = 480.0;
+pub const WEST_COAST_NORTH_SOUTH_ARCH_X: f64 = 280.0;
 
 /// The connected zones of 赫顿玛尔 & 西海岸 unified to `00003-过去的城镇1.mp4`
 /// (`赛丽亚的房间` ↔ `赫顿玛尔中心街道` / `西海岸`; `赫顿玛尔小巷` ↔ `赫顿玛尔中心街道` ↔ `赫顿玛尔广场`; `赫顿玛尔中心街道` ↔ `西海岸` ↔ `魔导师公会`).
@@ -633,7 +635,7 @@ const SERIA_ROOM_NPCS: [TownNpcPlacement; 3] = [
 const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     TownNpcPlacement {
         id: "oran",
-        x: 340.0,
+        x: 260.0,
         z: 74.0,
         facing: -1,
         label: "奥兰",
@@ -641,7 +643,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "kanna",
-        x: 680.0,
+        x: 600.0,
         z: 74.0,
         facing: -1,
         label: "卡妮娜",
@@ -649,7 +651,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "sinda",
-        x: 1040.0,
+        x: 1120.0,
         z: 74.0,
         facing: -1,
         label: "辛达",
@@ -657,7 +659,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "gsd",
-        x: 1360.0,
+        x: 1480.0,
         z: 74.0,
         facing: -1,
         label: "G.S.D",
@@ -668,7 +670,7 @@ const ALLEY_NPCS: [TownNpcPlacement; 4] = [
 const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     TownNpcPlacement {
         id: "firepot",
-        x: 340.0,
+        x: 260.0,
         z: 74.0,
         facing: -1,
         label: "火罐",
@@ -676,7 +678,7 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "fengzhen",
-        x: 680.0,
+        x: 580.0,
         z: 74.0,
         facing: -1,
         label: "风振",
@@ -684,7 +686,7 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "norton",
-        x: 960.0,
+        x: 940.0,
         z: 74.0,
         facing: -1,
         label: "诺顿",
@@ -692,7 +694,7 @@ const PLAZA_NPCS: [TownNpcPlacement; 4] = [
     },
     TownNpcPlacement {
         id: "kiri",
-        x: 1480.0,
+        x: 1880.0,
         z: 74.0,
         facing: -1,
         label: "凯丽",
@@ -711,7 +713,7 @@ const SOUTH_PLAZA_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "birken",
-        x: 880.0,
+        x: 1320.0,
         z: 74.0,
         facing: -1,
         label: "博肯",
@@ -719,7 +721,7 @@ const SOUTH_PLAZA_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "albert",
-        x: 1320.0,
+        x: 1880.0,
         z: 74.0,
         facing: -1,
         label: "阿尔伯特",
@@ -730,7 +732,7 @@ const SOUTH_PLAZA_NPCS: [TownNpcPlacement; 3] = [
 const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     TownNpcPlacement {
         id: "lorian",
-        x: 640.0,
+        x: 840.0,
         z: 74.0,
         facing: 1,
         label: "罗莉安",
@@ -738,7 +740,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "kagon",
-        x: 820.0,
+        x: 1140.0,
         z: 74.0,
         facing: -1,
         label: "卡坤",
@@ -746,7 +748,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "roger",
-        x: 1140.0,
+        x: 1420.0,
         z: 74.0,
         facing: -1,
         label: "罗杰",
@@ -754,7 +756,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "daphne",
-        x: 1300.0,
+        x: 1520.0,
         z: 74.0,
         facing: 1,
         label: "达芙妮",
@@ -762,7 +764,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
     },
     TownNpcPlacement {
         id: "woodpot",
-        x: 1455.0,
+        x: 1720.0,
         z: 74.0,
         facing: -1,
         label: "木罐",
@@ -773,7 +775,7 @@ const WEST_COAST_NPCS: [TownNpcPlacement; 5] = [
 const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     TownNpcPlacement {
         id: "sharan",
-        x: 760.0,
+        x: 540.0,
         z: 74.0,
         facing: 1,
         label: "莎兰",
@@ -781,7 +783,7 @@ const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "iris",
-        x: 1045.0,
+        x: 940.0,
         z: 74.0,
         facing: -1,
         label: "艾丽丝",
@@ -789,7 +791,7 @@ const WEST_COAST_NORTH_NPCS: [TownNpcPlacement; 3] = [
     },
     TownNpcPlacement {
         id: "waterpot",
-        x: 1235.0,
+        x: 1240.0,
         z: 74.0,
         facing: -1,
         label: "水罐",
@@ -932,7 +934,7 @@ mod tests {
     #[test]
     fn test_danji_firepot_resolves_directly_to_danji_menu_and_zone_bgms() {
         assert_eq!(
-            town_interact_action(TownZone::Plaza, 340.0, 74.0),
+            town_interact_action(TownZone::Plaza, 260.0, 74.0),
             Some(TownNpcAction::DanjiMenu)
         );
         assert_eq!(town_interact_action(TownZone::Plaza, 820.0, 20.0), None);
