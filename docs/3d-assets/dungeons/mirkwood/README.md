@@ -25,6 +25,8 @@
 
 [幽暗密林深处木宝箱八视图](scenes/wooden-chest/README.md)包含同一箱体的闭合、开启及破损状态。
 
+[幽暗密林深处苔石碑八视图](scenes/stone-marker/README.md)包含同一石碑的完整与破损状态。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
