@@ -81,7 +81,7 @@ pub struct ItemSpec {
     pub note: &'static str,
 }
 
-pub const ITEMS: [ItemSpec; 21] = [
+pub const ITEMS: [ItemSpec; 23] = [
     ItemSpec {
         id: "hpPotion",
         name: "HP 药水",
@@ -481,6 +481,44 @@ pub const ITEMS: [ItemSpec; 21] = [
         icon: None,
         note: "猛毒雷鸣废墟草药，回复 65 HP / 20 MP",
     },
+    ItemSpec {
+        id: "fenrirPoisonBag",
+        name: "毒猫王的毒药袋",
+        category: ItemCategory::Quest,
+        price: 0,
+        hp: 0,
+        mp: 0,
+        phys_atk: 0,
+        mag_atk: 0,
+        phys_def: 0,
+        max_durability: 0,
+        weapon_kind: WeaponKind::None,
+        grade: "任务",
+        slot: None,
+        min_level: None,
+        jobs: &[],
+        icon: None,
+        note: "任务材料：在猛毒雷鸣废墟击败领主毒猫王获得",
+    },
+    ItemSpec {
+        id: "strawNecklace",
+        name: "强韧的稻草项链",
+        category: ItemCategory::Equipment,
+        price: 820,
+        hp: 25,
+        mp: 20,
+        phys_atk: 0,
+        mag_atk: 4,
+        phys_def: 12,
+        max_durability: 28,
+        weapon_kind: WeaponKind::None,
+        grade: "中级",
+        slot: Some("necklace"),
+        min_level: Some(8),
+        jobs: &[],
+        icon: None,
+        note: "Lv.8 项链，猛毒雷鸣废墟主线《毒香》奖励（防+12 / HP+25 / MP+20）",
+    },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -506,11 +544,12 @@ pub struct QuestSpec {
     pub kind: QuestKind,
     pub stage: Option<&'static str>,
     pub target: Option<&'static str>,
+    pub min_difficulty: Option<u8>,
     pub goal: u32,
     pub reward: QuestReward,
 }
 
-pub const QUESTS: [QuestSpec; 4] = [
+pub const QUESTS: [QuestSpec; 7] = [
     QuestSpec {
         id: "main",
         title: "通关幽暗密林深处",
@@ -518,6 +557,7 @@ pub const QUESTS: [QuestSpec; 4] = [
         kind: QuestKind::Clear,
         stage: Some("mirkwooddeep"),
         target: None,
+        min_difficulty: None,
         goal: 1,
         reward: QuestReward {
             gold: 500,
@@ -532,6 +572,7 @@ pub const QUESTS: [QuestSpec; 4] = [
         kind: QuestKind::Kill,
         stage: None,
         target: Some("cat"),
+        min_difficulty: None,
         goal: 10,
         reward: QuestReward {
             gold: 200,
@@ -546,6 +587,7 @@ pub const QUESTS: [QuestSpec; 4] = [
         kind: QuestKind::Break,
         stage: None,
         target: None,
+        min_difficulty: None,
         goal: 5,
         reward: QuestReward {
             gold: 200,
@@ -560,11 +602,57 @@ pub const QUESTS: [QuestSpec; 4] = [
         kind: QuestKind::Collect,
         stage: Some("sunderland"),
         target: None,
+        min_difficulty: None,
         goal: 6,
         reward: QuestReward {
             gold: 500,
             xp: 775,
             item: Some("ironGreatsword"),
+        },
+    },
+    QuestSpec {
+        id: "poisonFragrance",
+        title: "[主线] 毒香",
+        npc: "gsd",
+        kind: QuestKind::Collect,
+        stage: Some("sunderlandpoison"),
+        target: Some("penrilBoss"),
+        min_difficulty: None,
+        goal: 1,
+        reward: QuestReward {
+            gold: 600,
+            xp: 1200,
+            item: Some("strawNecklace"),
+        },
+    },
+    QuestSpec {
+        id: "slayerRoad4",
+        title: "[主线] 鬼剑士之路 - 第四次修炼",
+        npc: "gsd",
+        kind: QuestKind::Kill,
+        stage: Some("sunderlandpoison"),
+        target: Some("kurogaru"),
+        min_difficulty: None,
+        goal: 6,
+        reward: QuestReward {
+            gold: 500,
+            xp: 900,
+            item: Some("steelKatana"),
+        },
+    },
+    QuestSpec {
+        id: "strongerEnemy",
+        title: "[主线] 更强的敌人",
+        npc: "gsd",
+        kind: QuestKind::Clear,
+        stage: Some("sunderlandpoison"),
+        target: None,
+        min_difficulty: Some(2),
+        goal: 1,
+        reward: QuestReward {
+            gold: 600,
+            xp: 1100,
+            item: None,
         },
     },
 ];
@@ -1057,7 +1145,27 @@ pub fn salvage(profile: &mut ProgressProfile, id: &str) -> Option<SalvageResult>
     Some(SalvageResult { material: 2, gold })
 }
 
+/// Returns whether `id` is unlocked for acceptance by the player's current progression.
+///
+/// `sunderlandpoison` (`猛毒雷鸣废墟`) quests unlock once `sunderland` (`雷鸣废墟`) or
+/// `mirkwoodice` / `sunderlandpoison` has been cleared (matching dungeon unlock order).
+pub fn is_quest_unlocked(profile: &ProgressProfile, id: &str) -> bool {
+    let Some(spec) = quest_spec(id) else {
+        return false;
+    };
+    if spec.stage == Some("sunderlandpoison") {
+        return profile
+            .cleared
+            .iter()
+            .any(|s| s == "sunderland" || s == "mirkwoodice" || s == "sunderlandpoison");
+    }
+    true
+}
+
 pub fn accept(profile: &mut ProgressProfile, id: &str) -> bool {
+    if !is_quest_unlocked(profile, id) {
+        return false;
+    }
     let Some(q) = profile.quests.get_mut(id) else {
         return false;
     };
@@ -1070,7 +1178,7 @@ pub fn accept(profile: &mut ProgressProfile, id: &str) -> bool {
 
 pub fn note_kill(profile: &mut ProgressProfile, target: &str, count: u32) {
     for spec in QUESTS {
-        if spec.kind != QuestKind::Kill || spec.target != Some(target) {
+        if spec.kind != QuestKind::Kill || spec.stage.is_some() || spec.target != Some(target) {
             continue;
         }
         if let Some(q) = profile.quests.get_mut(spec.id) {
@@ -1126,6 +1234,11 @@ pub fn record_stage_difficulty_clear(
         }
         if let Some(req_stage) = spec.stage {
             if req_stage != stage_id {
+                continue;
+            }
+        }
+        if let Some(min_diff) = spec.min_difficulty {
+            if difficulty_tier < min_diff {
                 continue;
             }
         }
@@ -1630,7 +1743,7 @@ impl ProgressProfile {
     }
 }
 
-/// Sync Sharan's 《修补大魔法阵的材料》 collect-quest progress from current quest-tab item stacks.
+/// Sync active collect-quest progress from current quest-tab item stacks.
 pub fn sync_collect_quests(profile: &mut ProgressProfile) {
     let frost = profile
         .items
@@ -1645,6 +1758,18 @@ pub fn sync_collect_quests(profile: &mut ProgressProfile) {
         if q.state == QuestState::Active {
             q.progress = total;
             q.done = frost >= 2 && glue >= 2 && fluid >= 2;
+        }
+    }
+    let poison_bags = profile
+        .items
+        .get("fenrirPoisonBag")
+        .copied()
+        .unwrap_or(0)
+        .min(1);
+    if let Some(q) = profile.quests.get_mut("poisonFragrance") {
+        if q.state == QuestState::Active {
+            q.progress = poison_bags;
+            q.done = poison_bags >= 1;
         }
     }
 }
@@ -1725,6 +1850,24 @@ pub fn note_stage_kill(
             add_item(profile, mat_id, count);
             sync_collect_quests(profile);
         }
+    } else if stage_id == "sunderlandpoison" {
+        if enemy_type == "penrilBoss"
+            && profile
+                .quests
+                .get("poisonFragrance")
+                .is_some_and(|q| q.state == QuestState::Active && !q.done)
+        {
+            add_item(profile, "fenrirPoisonBag", 1);
+            sync_collect_quests(profile);
+        }
+        if matches!(enemy_type, "kurogaru" | "kurogaruChampion") {
+            if let Some(q) = profile.quests.get_mut("slayerRoad4") {
+                if q.state == QuestState::Active {
+                    q.progress = (q.progress + count).min(6);
+                    q.done = q.progress >= 6;
+                }
+            }
+        }
     }
 }
 
@@ -1759,12 +1902,23 @@ impl RunWearTracker {
 }
 
 pub fn turn_in(profile: &mut ProgressProfile, id: &str) -> Option<QuestReward> {
+    if id == "poisonFragrance" {
+        sync_collect_quests(profile);
+    }
     let spec = quest_spec(id)?;
     let q = profile.quests.get_mut(id)?;
     if q.state != QuestState::Active || !q.done {
         return None;
     }
     q.state = QuestState::TurnedIn;
+    if id == "poisonFragrance" {
+        let cur = profile.items.get("fenrirPoisonBag").copied().unwrap_or(0);
+        if cur <= 1 {
+            profile.items.shift_remove("fenrirPoisonBag");
+        } else {
+            profile.items.insert("fenrirPoisonBag".to_string(), cur - 1);
+        }
+    }
     add_gold(profile, i64::from(spec.reward.gold));
     if let Some(item_id) = spec.reward.item {
         add_item(profile, item_id, 1);
@@ -2322,5 +2476,54 @@ mod tests {
             !p.sort_inventory(),
             "sorting an already-sorted bag must be idempotent (changed=false)"
         );
+    }
+
+    #[test]
+    fn test_sunderlandpoison_quest_chain_unlock_drop_difficulty_and_turn_in() {
+        let mut p = defaults();
+        // 1. Locked before clearing sunderland; cannot accept or silently drop
+        assert!(!is_quest_unlocked(&p, "poisonFragrance"));
+        assert!(!accept(&mut p, "poisonFragrance"));
+        assert!(!accept(&mut p, "slayerRoad4"));
+        assert!(!accept(&mut p, "strongerEnemy"));
+        note_stage_kill(&mut p, "sunderlandpoison", "penrilBoss", 1);
+        assert_eq!(p.items.get("fenrirPoisonBag").copied().unwrap_or(0), 0);
+
+        // 2. Clearing sunderland unlocks all 3 Poison Sunderland main quests
+        record_stage_difficulty_clear(&mut p, "sunderland", 1);
+        assert!(is_quest_unlocked(&p, "poisonFragrance"));
+        assert!(accept(&mut p, "poisonFragrance"));
+        assert!(accept(&mut p, "slayerRoad4"));
+        assert!(accept(&mut p, "strongerEnemy"));
+
+        // 3. `毒香`: killing penrilBoss drops 毒猫王的毒药袋 x1 (unsellable), turning in consumes it and grants 强韧的稻草项链
+        note_stage_kill(&mut p, "sunderlandpoison", "penrilBoss", 1);
+        assert_eq!(p.items.get("fenrirPoisonBag").copied(), Some(1));
+        assert_eq!(
+            can_sell_item("fenrirPoisonBag").err(),
+            Some(SellError::UnsellableQuestItem)
+        );
+        assert!(p.quests["poisonFragrance"].done);
+        let rw = turn_in(&mut p, "poisonFragrance").expect("turn in poisonFragrance");
+        assert_eq!(rw.gold, 600);
+        assert_eq!(rw.xp, 1200);
+        assert_eq!(rw.item, Some("strawNecklace"));
+        assert_eq!(p.items.get("fenrirPoisonBag").copied().unwrap_or(0), 0);
+        assert_eq!(p.items.get("strawNecklace").copied(), Some(1));
+
+        // 4. `鬼剑士之路 - 第四次修炼`: 6 kurogaru kills in sunderlandpoison
+        note_stage_kill(&mut p, "sunderlandpoison", "kurogaru", 4);
+        note_stage_kill(&mut p, "sunderlandpoison", "kurogaruChampion", 2);
+        assert!(p.quests["slayerRoad4"].done);
+        let rw2 = turn_in(&mut p, "slayerRoad4").expect("turn in slayerRoad4");
+        assert_eq!(rw2.item, Some("steelKatana"));
+
+        // 5. `更强的敌人`: Normal (tier 1) does NOT complete it; Adventure (tier 2) DOES
+        record_stage_difficulty_clear(&mut p, "sunderlandpoison", 1);
+        assert!(!p.quests["strongerEnemy"].done);
+        record_stage_difficulty_clear(&mut p, "sunderlandpoison", 2);
+        assert!(p.quests["strongerEnemy"].done);
+        let rw3 = turn_in(&mut p, "strongerEnemy").expect("turn in strongerEnemy");
+        assert_eq!(rw3.gold, 600);
     }
 }

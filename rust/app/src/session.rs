@@ -37,6 +37,14 @@ use reward_rs::{
 };
 use std::collections::HashSet;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSellConfirm {
+    pub item_id: String,
+    pub item_name: String,
+    pub qty: u32,
+    pub total_gold: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenMode {
     Title,
@@ -164,6 +172,7 @@ pub struct GameSession {
     pub shop_kind: render_rs::ShopKind,
     pub shop_mode: render_rs::ShopMode,
     pub shop_buyback: Vec<progress_rs::BuybackEntry>,
+    pub pending_sell_confirm: Option<PendingSellConfirm>,
     pub bgm_enabled: bool,
     pub sfx_enabled: bool,
     pub map_mode: MapMode,
@@ -228,6 +237,7 @@ impl GameSession {
             shop_kind: render_rs::ShopKind::Town,
             shop_mode: render_rs::ShopMode::Browse,
             shop_buyback: Vec::new(),
+            pending_sell_confirm: None,
             bgm_enabled: true,
             sfx_enabled: true,
             map_mode: MapMode::Radar,
@@ -272,6 +282,14 @@ impl GameSession {
             kind: self.shop_kind,
             mode: self.shop_mode,
             buyback: &self.shop_buyback,
+            sell_confirm: self
+                .pending_sell_confirm
+                .as_ref()
+                .map(|p| render_rs::SellConfirmView {
+                    item_name: &p.item_name,
+                    qty: p.qty,
+                    total_gold: p.total_gold,
+                }),
         }
     }
 
@@ -284,12 +302,14 @@ impl GameSession {
         self.shop_mode = render_rs::ShopMode::Browse;
         self.confirm_repair_all = false;
         self.shop_buyback.clear();
+        self.pending_sell_confirm = None;
     }
 
     fn open_shop(&mut self, kind: render_rs::ShopKind) {
         if self.progress_panel != ProgressPanelKind::Shop || self.shop_kind != kind {
             self.shop_buyback.clear();
         }
+        self.pending_sell_confirm = None;
         self.loadout_open = false;
         self.town_map_open = false;
         self.character_info_open = false;
@@ -424,6 +444,18 @@ impl GameSession {
             self.panel_drag_anchor = Some((ax - self.panel_offset.0, ay - self.panel_offset.1));
             return effects;
         }
+        if self.progress_panel == ProgressPanelKind::Shop && self.pending_sell_confirm.is_some() {
+            if let Some(action) = render_rs::hit_test_shop_panel(
+                self.shop_view(),
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
+                self.apply_panel_action(action, &mut effects);
+            }
+            return effects;
+        }
         if matches!(
             self.progress_panel,
             ProgressPanelKind::Bag | ProgressPanelKind::Shop
@@ -492,7 +524,7 @@ impl GameSession {
                                 } else {
                                     1
                                 };
-                                self.try_sell_bag_item_qty(&id_str, qty, &mut effects);
+                                self.request_sell_confirm(&id_str, qty);
                                 return effects;
                             }
                             render_rs::ShopMode::RepairSingle => {
@@ -829,6 +861,18 @@ impl GameSession {
                 return effects;
             }
         }
+        if self.progress_panel == ProgressPanelKind::Shop && self.pending_sell_confirm.is_some() {
+            if let Some(action) = render_rs::hit_test_shop_panel(
+                self.shop_view(),
+                &self.progress,
+                self.bag_tab,
+                ax,
+                ay,
+            ) {
+                self.apply_panel_action(action, &mut effects);
+            }
+            return effects;
+        }
         if matches!(
             self.progress_panel,
             ProgressPanelKind::Bag | ProgressPanelKind::Shop
@@ -910,6 +954,20 @@ impl GameSession {
                     self.pending_tap_right = self.pending_tap_right.saturating_add(1);
                 }
                 _ => {}
+            }
+        }
+
+        if newly_pressed && self.pending_sell_confirm.is_some() {
+            match key {
+                SessionKey::Enter | SessionKey::Space => {
+                    self.confirm_pending_sell(&mut effects);
+                    return effects;
+                }
+                SessionKey::Escape => {
+                    self.pending_sell_confirm = None;
+                    return effects;
+                }
+                _ => return effects,
             }
         }
 
@@ -1628,14 +1686,36 @@ impl GameSession {
             }
             PanelAction::InteractSlot(idx) => {
                 self.confirm_repair_all = false;
-                if self.progress_panel == ProgressPanelKind::Shop
-                    && (self.shop_mode != render_rs::ShopMode::Browse
-                        || self.shop_kind != render_rs::ShopKind::Town)
-                {
-                    return;
+                if self.progress_panel == ProgressPanelKind::Shop {
+                    if self.shop_mode != render_rs::ShopMode::Browse {
+                        return;
+                    }
+                    if self.shop_kind == render_rs::ShopKind::Delilah {
+                        if idx == 0 {
+                            if let Some(it) =
+                                progress_rs::item_spec(render_rs::DELILAH_STOCK_ITEM_ID)
+                            {
+                                if self.progress.gold >= it.price {
+                                    progress_rs::add_gold(&mut self.progress, -i64::from(it.price));
+                                    progress_rs::add_item(&mut self.progress, it.id, 1);
+                                    self.active_hint = Some((format!("已购买 {}", it.name), 1.8));
+                                    effects.push(SessionEffect::Save);
+                                } else {
+                                    self.active_hint = Some(("金币不足".to_string(), 1.8));
+                                }
+                            }
+                        }
+                        return;
+                    }
                 }
                 self.interact_panel_slot(idx, effects);
                 self.sync_equipment_to_player();
+            }
+            PanelAction::ConfirmSell => {
+                self.confirm_pending_sell(effects);
+            }
+            PanelAction::CancelSell => {
+                self.pending_sell_confirm = None;
             }
             PanelAction::ToggleShopSellMode => {
                 self.confirm_repair_all = false;
@@ -1919,6 +1999,38 @@ impl GameSession {
         }
     }
 
+    fn request_sell_confirm(&mut self, item_id: &str, qty: u32) {
+        let Some(spec) = progress_rs::item_spec(item_id) else {
+            return;
+        };
+        if item_id == "resurrectCoin" {
+            self.active_hint = Some(("复活币不可出售".to_string(), 2.2));
+            return;
+        }
+        if spec.category == progress_rs::ItemCategory::Quest {
+            self.active_hint = Some((format!("任务物品 {} 不可出售", spec.name), 2.2));
+            return;
+        }
+        let owned = self.progress.items.get(item_id).copied().unwrap_or(0);
+        if owned == 0 {
+            return;
+        }
+        let actual_qty = qty.clamp(1, owned);
+        let unit = progress_rs::sell_unit_price(spec);
+        self.pending_sell_confirm = Some(PendingSellConfirm {
+            item_id: item_id.to_string(),
+            item_name: spec.name.to_string(),
+            qty: actual_qty,
+            total_gold: unit.saturating_mul(actual_qty),
+        });
+    }
+
+    fn confirm_pending_sell(&mut self, effects: &mut Vec<SessionEffect>) {
+        if let Some(pending) = self.pending_sell_confirm.take() {
+            self.try_sell_bag_item_qty(&pending.item_id, pending.qty, effects);
+        }
+    }
+
     fn try_sell_bag_item(&mut self, item_id: &str, effects: &mut Vec<SessionEffect>) {
         self.try_sell_bag_item_qty(item_id, 1, effects);
     }
@@ -2100,6 +2212,13 @@ impl GameSession {
                 let Some(q) = progress_rs::quest_spec(quest_id) else {
                     return;
                 };
+                if !progress_rs::is_quest_unlocked(&self.progress, q.id) {
+                    self.active_hint = Some((
+                        "需先通关[雷鸣废墟]解锁猛毒雷鸣废墟后再接取".to_string(),
+                        2.4,
+                    ));
+                    return;
+                }
                 if progress_rs::accept(&mut self.progress, q.id) {
                     progress_rs::sync_collect_quests(&mut self.progress);
                     self.active_hint = Some((format!("已接受任务：{}", q.title), 2.2));
@@ -2928,7 +3047,7 @@ mod tests {
         }
 
         // 3. Interact with Sharan -> opens Quest panel
-        s.town.x = 760.0;
+        s.town.x = 540.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
@@ -2971,8 +3090,8 @@ mod tests {
 
         // 1. Plaza (Center Street): left-click Kiri -> opens flavor dialogue; click Close -> closes
         s.town.zone = TownZone::Plaza;
-        s.town.camera_x = 1100.0;
-        let kiri_ax = VIEW_LEFT as f32 + (1480.0 - 1100.0);
+        s.town.camera_x = 1440.0;
+        let kiri_ax = VIEW_LEFT as f32 + (1880.0 - 1440.0);
         let npc_ay = 425.0 - 74.0 - 45.0;
         s.on_mouse_down(kiri_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
@@ -2981,7 +3100,7 @@ mod tests {
 
         // 2. Plaza: Firepot DanjiMenu stays intact
         s.town.camera_x = 0.0;
-        let firepot_ax = VIEW_LEFT as f32 + 340.0;
+        let firepot_ax = VIEW_LEFT as f32 + 260.0;
         s.on_mouse_down(firepot_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
         s.on_key(SessionKey::Escape, true);
@@ -2989,8 +3108,8 @@ mod tests {
 
         // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
         s.town.zone = TownZone::WestCoast;
-        s.town.camera_x = 300.0;
-        let lorian_ax = VIEW_LEFT as f32 + (640.0 - 300.0);
+        s.town.camera_x = 500.0;
+        let lorian_ax = VIEW_LEFT as f32 + (840.0 - 500.0);
         s.on_mouse_down(lorian_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
         s.on_key(SessionKey::Escape, true);
@@ -2998,8 +3117,8 @@ mod tests {
 
         // 4. SouthPlaza: left-click Birken -> flavor dialogue
         s.town.zone = TownZone::SouthPlaza;
-        s.town.camera_x = 520.0;
-        let birken_ax = VIEW_LEFT as f32 + (880.0 - 520.0);
+        s.town.camera_x = 960.0;
+        let birken_ax = VIEW_LEFT as f32 + (1320.0 - 960.0);
         s.on_mouse_down(birken_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("birken"));
         s.on_key(SessionKey::Escape, true);
@@ -3007,14 +3126,14 @@ mod tests {
 
         // 5. Alley: Kanna Shop & Space at G.S.D -> Loadout
         s.town.zone = TownZone::Alley;
-        s.town.camera_x = 360.0;
-        let kanna_ax = VIEW_LEFT as f32 + (680.0 - 360.0);
+        s.town.camera_x = 280.0;
+        let kanna_ax = VIEW_LEFT as f32 + (600.0 - 280.0);
         s.on_mouse_down(kanna_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        s.town.x = 1360.0;
+        s.town.x = 1480.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert!(s.loadout_open, "G.S.D must still open skill loadout");
@@ -3237,7 +3356,7 @@ mod tests {
 
         // Near Kanna in Alley -> Enter opens Shop
         s.town.zone = TownZone::Alley;
-        s.town.x = 680.0;
+        s.town.x = 600.0;
         s.town.z = 74.0;
         let _ = s.on_key(SessionKey::Enter, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
@@ -4385,9 +4504,9 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         s.town_map_open = false;
 
-        // 5. Outdoor NPC click: Alley Kanna (x=680, z=74) with camera_x=353 -> sx=327 -> ax=447.
+        // 5. Outdoor NPC click: Alley Kanna (x=600, z=74) with camera_x=273 -> sx=327 -> ax=447.
         s.town.zone = TownZone::Alley;
-        s.town.camera_x = 353.0;
+        s.town.camera_x = 273.0;
         let _ = s.on_mouse_down(447.0, 315.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
     }
@@ -5101,11 +5220,29 @@ mod tests {
         click_btn(&mut s, PanelAction::ToggleShopSellMode);
         assert_eq!(s.shop_mode, render_rs::ShopMode::Sell);
 
-        // 2a. Single equipment
+        // 2a. Single equipment: opens native `公告` confirmation modal; clicking [确认] sells it
         s.bag_tab = 0;
         let (gx, gy) = bag_cell_pos(&s, "ironGreatsword");
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(gx, gy);
+        assert!(
+            s.pending_sell_confirm.is_some(),
+            "clicking sellable item in Sell mode must open `公告` confirmation modal"
+        );
+        // Clicking [取消] aborts without selling
+        let cancel_r = render_rs::sell_confirm_button_rect(PanelAction::CancelSell).unwrap();
+        s.on_mouse_down(cancel_r.x + cancel_r.w * 0.5, cancel_r.y + cancel_r.h * 0.5);
+        assert!(s.pending_sell_confirm.is_none());
+        assert_eq!(s.progress.items.get("ironGreatsword").copied(), Some(1));
+        // Re-click and confirm via [确认] button
+        s.on_mouse_down(gx, gy);
+        s.on_mouse_up(gx, gy);
+        let confirm_r = render_rs::sell_confirm_button_rect(PanelAction::ConfirmSell).unwrap();
+        s.on_mouse_down(
+            confirm_r.x + confirm_r.w * 0.5,
+            confirm_r.y + confirm_r.h * 0.5,
+        );
+        assert!(s.pending_sell_confirm.is_none());
         assert_eq!(
             s.progress.items.get("ironGreatsword").copied().unwrap_or(0),
             0
@@ -5114,21 +5251,27 @@ mod tests {
         let sword_sell_gold = s.shop_buyback[0].total_gold;
         assert_eq!(s.progress.gold, 500 + sword_sell_gold);
 
-        // 2b. Stackable material: plain left-click sells 1 unit
+        // 2b. Stackable material: plain left-click opens modal for 1 unit, Enter confirms
         s.bag_tab = 2;
         let (gx, gy) = bag_cell_pos(&s, "material");
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(gx, gy);
+        assert_eq!(s.pending_sell_confirm.as_ref().map(|p| p.qty), Some(1));
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
         assert_eq!(s.progress.items.get("material").copied(), Some(3));
         assert_eq!(s.shop_buyback.len(), 2);
         assert_eq!(s.shop_buyback[1].count, 1);
 
-        // 2c. Stackable material: Shift + left-click sells remaining full stack (3 units)
+        // 2c. Stackable material: Shift + left-click opens modal for remaining full stack (3 units), Enter confirms
         s.on_key(SessionKey::ShiftLeft, true);
         let (gx, gy) = bag_cell_pos(&s, "material");
         s.on_mouse_down(gx, gy);
         s.on_mouse_up(gx, gy);
         s.on_key(SessionKey::ShiftLeft, false);
+        assert_eq!(s.pending_sell_confirm.as_ref().map(|p| p.qty), Some(3));
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
         assert_eq!(s.progress.items.get("material").copied().unwrap_or(0), 0);
         assert_eq!(s.shop_buyback.len(), 3);
         assert_eq!(s.shop_buyback[2].count, 3);
@@ -5260,6 +5403,9 @@ mod tests {
         let gx = inv_ox + 19.0 + (idx % 8) as f32 * 32.0 + 14.0;
         let gy = inv_oy + 176.0 + (idx / 8) as f32 * 32.0 + 14.0;
         s.on_mouse_down(gx, gy);
+        assert!(s.pending_sell_confirm.is_some());
+        s.on_key(SessionKey::Enter, true);
+        s.on_key(SessionKey::Enter, false);
         assert_eq!(s.shop_buyback.len(), 1);
         let sold_gold = s.shop_buyback[0].total_gold;
         assert_eq!(s.progress.gold, 200 + sold_gold);

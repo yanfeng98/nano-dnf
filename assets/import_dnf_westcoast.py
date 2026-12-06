@@ -22,8 +22,8 @@ from import_dnf_hendonmyre import build_localized_signpost  # noqa: E402
 CLIENT = pathlib.Path("/mnt/c/dnf/地下城与勇士")
 OUT = ROOT / "assets" / "westcoast.png"
 
-ATLAS_W = 1700
-ATLAS_H = 1010
+ATLAS_W = 1900
+ATLAS_H = 1600
 
 
 def locate_npk(filename: str) -> pathlib.Path:
@@ -44,7 +44,9 @@ def extract_frame(pack: str, entry_name: str, frame_idx: int = 0) -> Image.Image
             raise SystemExit(f"missing {entry_name} in {npk_path}")
         img = IMGFactory.open(io.BytesIO(target.data))
         clamped = min(frame_idx, len(img.images) - 1)
-        return img.build(img.images[clamped]).convert("RGBA")
+        pil = img.build(img.images[clamped]).convert("RGBA")
+        bbox = pil.getbbox()
+        return pil.crop(bbox) if bbox else pil
 
 
 def main() -> int:
@@ -54,7 +56,11 @@ def main() -> int:
     far = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmfar01.img", 0)
     mid = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmmid01.img", 0)
     basilica = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/basilica.img", 0)
-    tile0 = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmtile.img", 0)
+    mage_guild = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmobj01.img", 22)
+    harbor_far = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westfar00.img", 0)
+    harbor_mid = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westmid00.img", 0)
+    harbor_ship = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westnearship.img", 0)
+    tile_coast = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/westtile00.img", 0)
     wall = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/hmwall.img", 0)
     raw_sign = extract_frame("sprite_map_hendonmyre.NPK", "sprite/map/hendonmyre/signs.img", 2)
     sign = build_localized_signpost(
@@ -77,7 +83,11 @@ def main() -> int:
         ("WC_MID", mid, 800, 340),
         ("WC_BASILICA", basilica, 0, 600),
         ("WC_WALL", wall, 680, 600),
-        ("WC_TILE0", tile0, 920, 600),
+        ("WC_TILE_COAST", tile_coast, 920, 600),
+        ("WC_MAGE_GUILD", mage_guild, 1450, 600),
+        ("WC_HARBOR_FAR", harbor_far, 0, 1020),
+        ("WC_HARBOR_MID", harbor_mid, 900, 1020),
+        ("WC_HARBOR_SHIP", harbor_ship, 900, 1220),
     ]
     for label, pic, x, y in items:
         sheet.alpha_composite(pic, (x, y))

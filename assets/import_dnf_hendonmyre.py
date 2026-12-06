@@ -56,6 +56,13 @@ PIECES = [
     ("sindaHouse", "hmsindahouse.img", 0),
     ("albertHouse", "hmalberthouse.img", 0),
     ("blueWindowHouse", "hmobj01.img", 15),
+    ("kiriHouse", "hmobj01.img", 16),
+    ("gsdWall", "hmobj01.img", 18),
+    ("rothonHouse", "hmrothonhouse.img", 0),
+    ("basilica", "basilica.img", 0),
+    ("cityHall1", "hmcityhall1.img", 0),
+    ("cityHall2", "hmcityhall2.img", 0),
+    ("board", "board.img", 0),
     ("seriaHouse", "hmseriahouse.img", 0),
 ]
 
@@ -178,7 +185,7 @@ def bake_hendonmyre(client: pathlib.Path) -> None:
     for key, filename, frame_idx in PIECES:
         art.append((key, decode_piece(entries, filename, frame_idx)))
 
-    # West Square signpost (matches V1 @ 12s & 18s)
+    # Alley signpost (matches `00003-过去的城镇1.mp4`: Alley has Oran/Kanna/Sinda/G.S.D; Seria's Gate is south in Center Street)
     west_base = decode_piece(entries, "asigns.img", 0)
     sign_west = build_localized_signpost(
         west_base,
@@ -186,7 +193,7 @@ def bake_hendonmyre(client: pathlib.Path) -> None:
         planks=[
             ("后街", "left_up", (245, 242, 232, 255), None),
             ("斯顿雪域", "left_left", (210, 238, 108, 255), None),
-            ("赛丽亚旅馆", "right_right", (248, 244, 235, 255), "seria"),
+            ("赛丽亚旅馆", "right_down", (248, 244, 235, 255), "seria"),
             ("赫顿玛尔市区", "right_down", (245, 242, 232, 255), None),
         ],
         start_y=43,
