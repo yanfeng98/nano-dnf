@@ -406,7 +406,7 @@ def player_walk(phase, running):
         rise = (0.0067 if phase % 1.0 < 0.5 else 0.0059) * midstance
         early_support = (0.0070 + 0.0017 * reach) * loading
         hip_height = -0.012 - 0.010 * transfer + rise + 0.0055 * landing + early_support
-        shift = (0.011 * sin(cycle), 0.009 * landing, hip_height)
+        shift = (0.014 * sin(cycle), 0.009 * landing, hip_height)
         blade = (5 + 1.4 * sin(cycle - 0.65), -34 + 1.25 * sin(cycle - 0.90))
         return angles, shift, blade
 
@@ -491,13 +491,12 @@ def swordsman_steps(rig, phase, stride):
         # this model's boots. Both pivots produce the same ankle at flat contact.
         boot = rig.data.bones[f"foot.{side}"].head_local
         sole_pivot = Vector((0, (0.054 if pitch < 0 else -0.085) - boot.y, -boot.z))
-        # The neutral GLB has a wide, externally rotated stance. Put each
-        # boot on a track beneath its hip and let the swinging boot pass
-        # slightly inward while the support boot stays on its track.
+        # Place each foot just inside its hip. The swinging boot passes a
+        # little closer to the center, while the grounded boot stays put.
         left = side == "L"
         side_sign = 1 if left else -1
         hip_x = rig.data.bones[f"thigh.{side}"].head_local.x
-        width = hip_x - boot.x + side_sign * (0.018 - 0.005 * sin(pi * swing))
+        width = hip_x - boot.x - side_sign * (0.012 + 0.0025 * sin(pi * swing))
         error = plant_leg(
             rig, side, forward, lift, width, foot_angle=pitch, turn=-10 if left else 9,
             sole_pivot=sole_pivot, knee_turn=side_sign * 4,

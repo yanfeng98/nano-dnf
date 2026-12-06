@@ -146,8 +146,8 @@ def bake(name, source, limit, height, clips):
                     blade = motion.combo_blade(clip, phase)
                 motion.set_pose(rig, angles, shift)
                 if clip == "idle":
-                    motion.plant_leg(rig, "L", 0.078, 0.0, width=-0.022, turn=-7, knee_turn=5)
-                    motion.plant_leg(rig, "R", -0.065, 0.0, width=0.022, turn=6, knee_turn=-5)
+                    motion.plant_leg(rig, "L", 0.078, 0.0, width=-0.058, turn=-7, knee_turn=5)
+                    motion.plant_leg(rig, "R", -0.065, 0.0, width=0.050, turn=6, knee_turn=-5)
                 elif clip == "walk":
                     # Cycle distances match the walk and run values in motion.rs.
                     motion.swordsman_steps(rig, phase, 84.0 / (75.0 * scale))
