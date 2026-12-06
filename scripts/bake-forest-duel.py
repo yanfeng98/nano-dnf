@@ -166,6 +166,7 @@ def bake(name, source, limit, height, clips):
                         hip = rig.pose.bones["pelvis"].head
                         offset = ((hand.matrix @ palm) - hip) * scale
                         assert offset.z < -0.15 and offset.y > -0.075, "left hand rose out of the walking swing"
+                        assert offset.x < 0.38, "left hand swung too far sideways"
                 else:
                     motion.aim_blade(rig, blade_axis, *blade)
                 if clip in motion.COMBOS:

@@ -394,8 +394,8 @@ def player_walk(phase, running):
             "head": (-1.3 + 0.45 * transfer, -0.5 * reach, 1.0 * reach),
             "upper_arm.R": (22 - 1.2 * reach, -2, 5),
             "forearm.R": (24 + 1.35 * sin(cycle - 0.65), -1, 0),
-            "upper_arm.L": (20 + 5 * free_arm, 0, -2),
-            "forearm.L": (19 - 2.5 * max(0, -free_arm), 0, 0),
+            "upper_arm.L": (20 + 5 * free_arm, 13, -2),
+            "forearm.L": (19 - 2.5 * max(0, -free_arm), 1, 0),
         })
         # Let the lead heel reach out ahead of the hips. Keep the front knee
         # open through the transfer while the rear heel is still lifting.
@@ -942,8 +942,8 @@ def player_pose(clip, phase):
         "chest": (3 + 1.8 * breath, 3, -4),
         "upper_arm.R": (21, -2, 5),
         "forearm.R": (23 + 1.6 * breath, -1, 0),
-        "upper_arm.L": (7, 0, 4),
-        "forearm.L": (7 - 1.2 * breath, 0, 0),
+        "upper_arm.L": (7, 13, 4),
+        "forearm.L": (7 - 1.2 * breath, 1, 0),
         "head": (-1.0 * breath, 0, 2),
     }), (0, 0, -0.020 + 0.004 * breath), (-11 + breath, -42 + 1.5 * breath)
 
