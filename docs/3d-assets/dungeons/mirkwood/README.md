@@ -15,6 +15,8 @@
 
 [林道道具八视图](scenes/trailside-props/README.md)包括花草丛、路边小石和阔叶幼树。
 
+[草丛与断柱碎件八视图](scenes/ground-details/README.md)包括无花低草丛、弧面残片和细长石片。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
