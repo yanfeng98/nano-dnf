@@ -282,13 +282,14 @@ impl GameSession {
             kind: self.shop_kind,
             mode: self.shop_mode,
             buyback: &self.shop_buyback,
-            sell_confirm: self.pending_sell_confirm.as_ref().map(|p| {
-                render_rs::SellConfirmView {
+            sell_confirm: self
+                .pending_sell_confirm
+                .as_ref()
+                .map(|p| render_rs::SellConfirmView {
                     item_name: &p.item_name,
                     qty: p.qty,
                     total_gold: p.total_gold,
-                }
-            }),
+                }),
         }
     }
 
@@ -2211,6 +2212,13 @@ impl GameSession {
                 let Some(q) = progress_rs::quest_spec(quest_id) else {
                     return;
                 };
+                if !progress_rs::is_quest_unlocked(&self.progress, q.id) {
+                    self.active_hint = Some((
+                        "需先通关[雷鸣废墟]解锁猛毒雷鸣废墟后再接取".to_string(),
+                        2.4,
+                    ));
+                    return;
+                }
                 if progress_rs::accept(&mut self.progress, q.id) {
                     progress_rs::sync_collect_quests(&mut self.progress);
                     self.active_hint = Some((format!("已接受任务：{}", q.title), 2.2));
@@ -3039,7 +3047,7 @@ mod tests {
         }
 
         // 3. Interact with Sharan -> opens Quest panel
-        s.town.x = 760.0;
+        s.town.x = 540.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Quest);
@@ -3082,8 +3090,8 @@ mod tests {
 
         // 1. Plaza (Center Street): left-click Kiri -> opens flavor dialogue; click Close -> closes
         s.town.zone = TownZone::Plaza;
-        s.town.camera_x = 1100.0;
-        let kiri_ax = VIEW_LEFT as f32 + (1480.0 - 1100.0);
+        s.town.camera_x = 1440.0;
+        let kiri_ax = VIEW_LEFT as f32 + (1880.0 - 1440.0);
         let npc_ay = 425.0 - 74.0 - 45.0;
         s.on_mouse_down(kiri_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("kiri"));
@@ -3092,7 +3100,7 @@ mod tests {
 
         // 2. Plaza: Firepot DanjiMenu stays intact
         s.town.camera_x = 0.0;
-        let firepot_ax = VIEW_LEFT as f32 + 340.0;
+        let firepot_ax = VIEW_LEFT as f32 + 260.0;
         s.on_mouse_down(firepot_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::DanjiMenu);
         s.on_key(SessionKey::Escape, true);
@@ -3100,8 +3108,8 @@ mod tests {
 
         // 3. WestCoast: left-click Lorian -> opens flavor dialogue; Esc closes
         s.town.zone = TownZone::WestCoast;
-        s.town.camera_x = 300.0;
-        let lorian_ax = VIEW_LEFT as f32 + (640.0 - 300.0);
+        s.town.camera_x = 500.0;
+        let lorian_ax = VIEW_LEFT as f32 + (840.0 - 500.0);
         s.on_mouse_down(lorian_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("lorian"));
         s.on_key(SessionKey::Escape, true);
@@ -3109,8 +3117,8 @@ mod tests {
 
         // 4. SouthPlaza: left-click Birken -> flavor dialogue
         s.town.zone = TownZone::SouthPlaza;
-        s.town.camera_x = 520.0;
-        let birken_ax = VIEW_LEFT as f32 + (880.0 - 520.0);
+        s.town.camera_x = 960.0;
+        let birken_ax = VIEW_LEFT as f32 + (1320.0 - 960.0);
         s.on_mouse_down(birken_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::NpcDialogue("birken"));
         s.on_key(SessionKey::Escape, true);
@@ -3118,14 +3126,14 @@ mod tests {
 
         // 5. Alley: Kanna Shop & Space at G.S.D -> Loadout
         s.town.zone = TownZone::Alley;
-        s.town.camera_x = 360.0;
-        let kanna_ax = VIEW_LEFT as f32 + (680.0 - 360.0);
+        s.town.camera_x = 280.0;
+        let kanna_ax = VIEW_LEFT as f32 + (600.0 - 280.0);
         s.on_mouse_down(kanna_ax, npc_ay);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
         s.on_key(SessionKey::Escape, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
 
-        s.town.x = 1360.0;
+        s.town.x = 1480.0;
         s.town.z = 74.0;
         s.on_key(SessionKey::Space, true);
         assert!(s.loadout_open, "G.S.D must still open skill loadout");
@@ -3348,7 +3356,7 @@ mod tests {
 
         // Near Kanna in Alley -> Enter opens Shop
         s.town.zone = TownZone::Alley;
-        s.town.x = 680.0;
+        s.town.x = 600.0;
         s.town.z = 74.0;
         let _ = s.on_key(SessionKey::Enter, true);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
@@ -4496,9 +4504,9 @@ mod tests {
         assert_eq!(s.progress_panel, ProgressPanelKind::None);
         s.town_map_open = false;
 
-        // 5. Outdoor NPC click: Alley Kanna (x=680, z=74) with camera_x=353 -> sx=327 -> ax=447.
+        // 5. Outdoor NPC click: Alley Kanna (x=600, z=74) with camera_x=273 -> sx=327 -> ax=447.
         s.town.zone = TownZone::Alley;
-        s.town.camera_x = 353.0;
+        s.town.camera_x = 273.0;
         let _ = s.on_mouse_down(447.0, 315.0);
         assert_eq!(s.progress_panel, ProgressPanelKind::Shop);
     }

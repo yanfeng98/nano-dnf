@@ -6081,15 +6081,7 @@ pub fn draw_town_view_with_weapon_and_dwell(
                                     0.95,
                                     1.0,
                                 );
-                                draw_hm_piece(
-                                    c,
-                                    wc,
-                                    WC_HARBOR_SHIP,
-                                    1350.0 - cam,
-                                    10.0,
-                                    0.95,
-                                    1.0,
-                                );
+                                draw_hm_piece(c, wc, WC_HARBOR_SHIP, 1350.0 - cam, 10.0, 0.95, 1.0);
                             }
                             let mut tx = -cam.rem_euclid(TILE_W);
                             while tx < vw {

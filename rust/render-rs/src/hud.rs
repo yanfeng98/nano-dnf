@@ -1649,6 +1649,7 @@ const GUI_ICON_WEAPON0: [u32; 4] = [1120, 410, 28, 28];
 const GUI_WIN_W: f32 = 291.0;
 /// 70-era newstyle shop height (shorter than 410px inventory, bottom-aligned above HUD matching `00006`).
 const GUI_SHOP_H: f32 = 306.0;
+const GUI_QUEST_H: f32 = 380.0;
 const GUI_INV_H: f32 = 410.0;
 
 // Native 7x7 grid directly below title bar inside 70-era newstyle shop window (`00006` Delilah & Town)
@@ -1656,6 +1657,11 @@ const SHOP_GRID_X: f32 = 24.0;
 const SHOP_GRID_Y: f32 = 38.0;
 const SHOP_GRID_COLS: usize = 7;
 const SHOP_GRID_ROWS: usize = 7;
+// Native 7x6 grid inside the skill loadout panel
+const LOADOUT_GRID_X: f32 = 27.0;
+const LOADOUT_GRID_Y: f32 = 134.0;
+const LOADOUT_GRID_COLS: usize = 7;
+const LOADOUT_GRID_ROWS: usize = 6;
 const GRID_PITCH: f32 = 32.0;
 const GRID_CELL_W: f32 = 28.0;
 const GRID_CELL_H: f32 = 30.0;
@@ -1749,7 +1755,7 @@ const SYS_MENU_KEYBIND_LINES: [&str; 5] = [
 
 /// Logical 720x540 view-space rectangle for a System Menu button.
 pub fn system_menu_button_rect(action: PanelAction) -> Option<MapRect> {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     let rel_y = match action {
         PanelAction::ToggleBgm => SYS_MENU_BGM_Y,
         PanelAction::ToggleSfx => SYS_MENU_SFX_Y,
@@ -1776,7 +1782,7 @@ const MAIL_BTN_H: f32 = 22.0;
 
 /// Logical 720x540 view-space rectangle for a Mail panel action button.
 pub fn mail_panel_button_rect(action: PanelAction) -> Option<MapRect> {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     let (rel_x, w) = match action {
         PanelAction::ClaimMailAttachment => (22.0, 80.0),
         PanelAction::DeleteSelectedMail => (112.0, 60.0),
@@ -1796,7 +1802,7 @@ pub fn mail_panel_row_rect(index: usize) -> Option<MapRect> {
     if index >= MAIL_VISIBLE_ROWS {
         return None;
     }
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     Some(MapRect {
         x: ox + MAIL_LIST_X,
         y: oy + MAIL_LIST_Y + index as f32 * MAIL_ROW_PITCH,
@@ -2962,14 +2968,14 @@ pub fn hit_test_progress_panel_with_offset(
         ProgressPanelKind::Bag => hit_test_inventory_at(panel, progress, bag_tab, offset, ax, ay),
         ProgressPanelKind::Equip => hit_test_character_info_at(offset, ax, ay),
         ProgressPanelKind::Quest => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
             if point_in_rect(ax, ay, ox + 210.0, oy + 342.0, 56.0, 22.0) {
                 return Some(PanelAction::Close);
             }
             for i in 0..QUESTS.len() {
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + i as f32 * 38.0;
-                if point_in_rect(ax, ay, rx, ry, 228.0, 34.0) {
+                let ry = oy + 32.0 + i as f32 * 29.0;
+                if point_in_rect(ax, ay, rx, ry, 228.0, 26.0) {
                     return Some(PanelAction::InteractSlot(i));
                 }
             }
@@ -3057,7 +3063,7 @@ fn loadout_panel_slot_rect(ox: f32, oy: f32, slot_idx: usize) -> [f32; 4] {
 }
 
 pub fn hit_test_loadout_slot(ax: f32, ay: f32) -> Option<usize> {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     for i in 0..loadout_rs::SLOT_COUNT {
         let r = loadout_panel_slot_rect(ox, oy, i);
         if point_in_rect(ax, ay, r[0], r[1], r[2], r[3]) {
@@ -3068,16 +3074,16 @@ pub fn hit_test_loadout_slot(ax: f32, ay: f32) -> Option<usize> {
 }
 
 pub fn hit_test_loadout_library(ax: f32, ay: f32) -> Option<usize> {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     let skill_count = core_rs::TABLES
         .skill_order
         .len()
-        .min(SHOP_GRID_COLS * SHOP_GRID_ROWS);
+        .min(LOADOUT_GRID_COLS * LOADOUT_GRID_ROWS);
     for idx in 0..skill_count {
-        let col = idx % SHOP_GRID_COLS;
-        let row = idx / SHOP_GRID_COLS;
-        let gx = ox + SHOP_GRID_X + col as f32 * GRID_PITCH;
-        let gy = oy + SHOP_GRID_Y + row as f32 * GRID_PITCH;
+        let col = idx % LOADOUT_GRID_COLS;
+        let row = idx / LOADOUT_GRID_COLS;
+        let gx = ox + LOADOUT_GRID_X + col as f32 * GRID_PITCH;
+        let gy = oy + LOADOUT_GRID_Y + row as f32 * GRID_PITCH;
         if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
             return Some(idx);
         }
@@ -3280,7 +3286,7 @@ pub fn draw_drag_ghost(
 }
 
 pub fn hit_test_loadout_panel(ax: f32, ay: f32) -> Option<PanelAction> {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     if point_in_rect(ax, ay, ox + 138.0, oy + 331.0, 46.0, 22.0) {
         return Some(PanelAction::Close);
     }
@@ -3299,12 +3305,12 @@ pub fn hit_test_loadout_panel(ax: f32, ay: f32) -> Option<PanelAction> {
     let skill_count = core_rs::TABLES
         .skill_order
         .len()
-        .min(SHOP_GRID_COLS * SHOP_GRID_ROWS);
+        .min(LOADOUT_GRID_COLS * LOADOUT_GRID_ROWS);
     for idx in 0..skill_count {
-        let col = idx % SHOP_GRID_COLS;
-        let row = idx / SHOP_GRID_COLS;
-        let gx = ox + SHOP_GRID_X + col as f32 * GRID_PITCH;
-        let gy = oy + SHOP_GRID_Y + row as f32 * GRID_PITCH;
+        let col = idx % LOADOUT_GRID_COLS;
+        let row = idx / LOADOUT_GRID_COLS;
+        let gx = ox + LOADOUT_GRID_X + col as f32 * GRID_PITCH;
+        let gy = oy + LOADOUT_GRID_Y + row as f32 * GRID_PITCH;
         if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
             return Some(PanelAction::AssignLoadoutSkill(idx));
         }
@@ -4581,13 +4587,13 @@ pub fn draw_progress_panel_with_shop(
             draw_character_info_panel(c, sprites, progress, hover_pos, panel_offset);
         }
         ProgressPanelKind::Quest => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
             // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
             c.fill_rect(
                 ox + 2.0,
                 oy + 2.0,
                 GUI_WIN_W - 4.0,
-                GUI_SHOP_H - 4.0,
+                GUI_QUEST_H - 4.0,
                 Rgba::new(22, 20, 17, 255),
             );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
@@ -4637,53 +4643,62 @@ pub fn draw_progress_panel_with_shop(
             let mut detail_idx = 0usize;
             for (i, q) in QUESTS.iter().enumerate() {
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + i as f32 * 38.0;
-                let hov = is_hovered(rx, ry, 228.0, 34.0);
+                let ry = oy + 32.0 + i as f32 * 29.0;
+                let hov = is_hovered(rx, ry, 228.0, 26.0);
                 if hov {
                     detail_idx = i;
                 }
+                let unlocked = progress_rs::is_quest_unlocked(progress, q.id);
                 let qp = progress.quests.get(q.id);
                 let prog = qp.map(|p| p.progress).unwrap_or(0);
-                let (tag, tag_col) = match qp.map(|p| (&p.state, p.done)) {
-                    Some((progress_rs::QuestState::TurnedIn, _)) => {
-                        ("[已完成]", Rgba::new(150, 160, 175, 220))
+                let (tag, tag_col) = if !unlocked {
+                    ("[未解锁]", Rgba::new(130, 136, 148, 200))
+                } else {
+                    match qp.map(|p| (&p.state, p.done)) {
+                        Some((progress_rs::QuestState::TurnedIn, _)) => {
+                            ("[已完成]", Rgba::new(150, 160, 175, 220))
+                        }
+                        Some((progress_rs::QuestState::Active, true)) => {
+                            ("[可交付]", Rgba::new(115, 235, 130, 255))
+                        }
+                        Some((progress_rs::QuestState::Active, false)) => {
+                            ("[进行中]", Rgba::new(125, 200, 255, 255))
+                        }
+                        _ => ("[可接]", Rgba::new(255, 215, 110, 255)),
                     }
-                    Some((progress_rs::QuestState::Active, true)) => {
-                        ("[可交付]", Rgba::new(115, 235, 130, 255))
-                    }
-                    Some((progress_rs::QuestState::Active, false)) => {
-                        ("[进行中]", Rgba::new(125, 200, 255, 255))
-                    }
-                    _ => ("[可接]", Rgba::new(255, 215, 110, 255)),
                 };
                 if hov {
-                    c.fill_rect(rx, ry, 228.0, 34.0, Rgba::new(72, 62, 40, 160));
-                    c.stroke_rect(rx, ry, 228.0, 34.0, Rgba::new(245, 210, 120, 230), 1.0);
+                    c.fill_rect(rx, ry, 228.0, 26.0, Rgba::new(72, 62, 40, 160));
+                    c.stroke_rect(rx, ry, 228.0, 26.0, Rgba::new(245, 210, 120, 230), 1.0);
                 }
                 c.fill_text(
                     &format!("[{}] {tag}", i + 1),
-                    rx + 6.0,
-                    ry + 14.0,
-                    10.5,
+                    rx + 4.0,
+                    ry + 11.0,
+                    9.5,
                     tag_col,
                     TextAlign::Left,
                     None,
                 );
                 c.fill_text(
                     q.title,
-                    rx + 74.0,
-                    ry + 14.0,
-                    10.5,
-                    Rgba::new(238, 242, 250, 245),
+                    rx + 68.0,
+                    ry + 11.0,
+                    9.5,
+                    if unlocked {
+                        Rgba::new(238, 242, 250, 245)
+                    } else {
+                        Rgba::new(145, 150, 160, 210)
+                    },
                     TextAlign::Left,
                     None,
                 );
                 c.fill_text(
                     &format!("进度: {prog}/{}  (点击或按 {} 交互)", q.goal, i + 1),
-                    rx + 6.0,
-                    ry + 28.0,
-                    9.5,
-                    Rgba::new(185, 195, 210, 225),
+                    rx + 4.0,
+                    ry + 22.0,
+                    8.5,
+                    Rgba::new(185, 195, 210, 220),
                     TextAlign::Left,
                     None,
                 );
@@ -4899,8 +4914,7 @@ pub fn draw_progress_panel_with_shop(
                         Some(Rgba::new(0, 0, 0, 220)),
                     );
                 }
-                let hovered =
-                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h);
+                let hovered = shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h);
                 if hovered {
                     let spec = progress_rs::item_spec(&entry.item_id);
                     let name = spec.map(|s| s.name).unwrap_or(entry.item_id.as_str());
@@ -5007,8 +5021,7 @@ pub fn draw_progress_panel_with_shop(
             );
 
             // Floating dark hover tooltip for hovered shop stock / buyback item (replaces removed top preview box)
-            if let (Some((title, price_line, note)), Some((hx, hy))) =
-                (hovered_tooltip, hover_pos)
+            if let (Some((title, price_line, note)), Some((hx, hy))) = (hovered_tooltip, hover_pos)
             {
                 let tw = 196.0f32;
                 let th = if note.is_empty() { 42.0 } else { 58.0 };
@@ -5284,13 +5297,13 @@ pub fn draw_progress_panel_with_shop(
             );
         }
         ProgressPanelKind::SystemMenu => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
             // Solid opaque backing behind `assets/gui.png` frame
             c.fill_rect(
                 ox + 2.0,
                 oy + 2.0,
                 GUI_WIN_W - 4.0,
-                GUI_SHOP_H - 4.0,
+                GUI_QUEST_H - 4.0,
                 Rgba::new(22, 20, 17, 255),
             );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
@@ -5299,7 +5312,7 @@ pub fn draw_progress_panel_with_shop(
                 ox + 14.0,
                 oy + 26.0,
                 GUI_WIN_W - 28.0,
-                GUI_SHOP_H - 40.0,
+                GUI_QUEST_H - 40.0,
                 3.0,
                 Rgba::new(18, 17, 15, 252),
             );
@@ -5307,7 +5320,7 @@ pub fn draw_progress_panel_with_shop(
                 ox + 14.0,
                 oy + 26.0,
                 GUI_WIN_W - 28.0,
-                GUI_SHOP_H - 40.0,
+                GUI_QUEST_H - 40.0,
                 3.0,
                 Rgba::new(104, 86, 52, 210),
                 1.0,
@@ -5463,13 +5476,13 @@ pub fn draw_progress_panel_with_shop(
             }
         }
         ProgressPanelKind::Mail => {
-            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+            let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
             // Solid opaque backing behind `questwindow.img` so scrollbar & footer cutouts never leak background
             c.fill_rect(
                 ox + 2.0,
                 oy + 2.0,
                 GUI_WIN_W - 4.0,
-                GUI_SHOP_H - 4.0,
+                GUI_QUEST_H - 4.0,
                 Rgba::new(22, 20, 17, 255),
             );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
@@ -5724,13 +5737,13 @@ pub fn draw_loadout_panel(
     selected_slot: usize,
     hover_pos: Option<(f32, f32)>,
 ) {
-    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_SHOP_H);
+    let (ox, oy) = panel_origin(GUI_WIN_W, GUI_QUEST_H);
     // Solid opaque backing behind `stackableshopwindow.img` so scrollbar & footer cutouts never leak background
     c.fill_rect(
         ox + 2.0,
         oy + 2.0,
         GUI_WIN_W - 4.0,
-        GUI_SHOP_H - 4.0,
+        GUI_QUEST_H - 4.0,
         Rgba::new(22, 20, 17, 255),
     );
     draw_gui_window(c, sprites, GUI_SHOP_RECT, ox, oy);
@@ -5862,13 +5875,13 @@ pub fn draw_loadout_panel(
     for (idx, skill_id) in core_rs::TABLES
         .skill_order
         .iter()
-        .take(SHOP_GRID_COLS * SHOP_GRID_ROWS)
+        .take(LOADOUT_GRID_COLS * LOADOUT_GRID_ROWS)
         .enumerate()
     {
-        let col = idx % SHOP_GRID_COLS;
-        let row = idx / SHOP_GRID_COLS;
-        let gx = ox + SHOP_GRID_X + col as f32 * GRID_PITCH;
-        let gy = oy + SHOP_GRID_Y + row as f32 * GRID_PITCH;
+        let col = idx % LOADOUT_GRID_COLS;
+        let row = idx / LOADOUT_GRID_COLS;
+        let gx = ox + LOADOUT_GRID_X + col as f32 * GRID_PITCH;
+        let gy = oy + LOADOUT_GRID_Y + row as f32 * GRID_PITCH;
         if let Some(sheet) = sprites.get("skills") {
             c.draw_image(
                 sheet,
