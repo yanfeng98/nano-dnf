@@ -13,6 +13,8 @@
 
 [后排树八视图](scenes/background-trees/README.md)包括弯干树、阔冠苔树和高直树，供林墙拆件与混排使用。
 
+[林道道具八视图](scenes/trailside-props/README.md)包括花草丛、路边小石和阔叶幼树。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
