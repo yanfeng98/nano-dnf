@@ -3010,14 +3010,14 @@ pub fn hit_test_progress_panel_with_quest_scroll(
             }
             let max_scroll = quest_max_scroll();
             let scroll = quest_scroll.min(max_scroll);
-            if max_scroll > 0 && point_in_rect(ax, ay, ox + 252.0, oy + 32.0, 18.0, 150.0) {
+            if max_scroll > 0 && point_in_rect(ax, ay, ox + 252.0, oy + 36.0, 18.0, 140.0) {
                 if ay < oy + 52.0 {
                     return Some(PanelAction::ScrollQuest(-1));
                 }
-                if ay >= oy + 162.0 {
+                if ay >= oy + 160.0 {
                     return Some(PanelAction::ScrollQuest(1));
                 }
-                let mid = oy + 107.0;
+                let mid = oy + 106.0;
                 return Some(PanelAction::ScrollQuest(if ay < mid { -1 } else { 1 }));
             }
             for slot in 0..QUEST_VISIBLE_ROWS {
@@ -3026,8 +3026,8 @@ pub fn hit_test_progress_panel_with_quest_scroll(
                     break;
                 }
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + slot as f32 * 29.0;
-                if point_in_rect(ax, ay, rx, ry, 228.0, 26.0) {
+                let ry = oy + 37.0 + slot as f32 * 27.0;
+                if point_in_rect(ax, ay, rx, ry, 228.0, 25.0) {
                     return Some(PanelAction::InteractSlot(i));
                 }
             }
@@ -4690,43 +4690,46 @@ pub fn draw_progress_panel_with_quest_scroll(
                 Rgba::new(22, 20, 17, 255),
             );
             draw_gui_window(c, sprites, GUI_QUEST_RECT, ox, oy);
-            // Replace baked Korean labels on `questwindow.img` with clean Chinese headers
+            // Replace baked Korean labels on `questwindow.img` with clean Chinese headers:
+            // - Top Korean bar sits at `y = 181..201` (between `y=178` & `y=202` borders)
+            // - Lower Korean tab sits at `y = 221..237` (between `y=220` & `y=238` borders)
             c.fill_rect(
                 ox + 20.0,
-                oy + 190.0,
-                250.0,
-                19.0,
+                oy + 181.0,
+                251.0,
+                20.0,
                 Rgba::new(26, 24, 21, 255),
             );
             c.fill_text(
                 "仅显示符合等级的任务",
                 ox + 145.0,
-                oy + 203.0,
+                oy + 194.5,
                 9.5,
                 Rgba::new(210, 215, 224, 235),
                 TextAlign::Center,
                 None,
             );
             c.fill_rect(
-                ox + 34.0,
-                oy + 216.0,
-                222.0,
-                18.0,
+                ox + 36.0,
+                oy + 221.0,
+                219.0,
+                16.0,
                 Rgba::new(40, 36, 30, 255),
             );
             c.fill_text(
                 "我接取的任务",
                 ox + 145.0,
-                oy + 229.0,
+                oy + 232.5,
                 10.0,
                 Rgba::new(235, 222, 185, 245),
                 TextAlign::Center,
                 None,
             );
+            // Top title cavity spans `y = 16..31` (centered baseline at `oy + 27.0`)
             c.fill_text(
                 "任务日志 (L)",
                 ox + 145.0,
-                oy + 20.0,
+                oy + 27.0,
                 11.0,
                 Rgba::new(245, 218, 140, 255),
                 TextAlign::Center,
@@ -4744,8 +4747,8 @@ pub fn draw_progress_panel_with_quest_scroll(
                 .enumerate()
             {
                 let rx = ox + 22.0;
-                let ry = oy + 32.0 + slot as f32 * 29.0;
-                let hov = is_hovered(rx, ry, 228.0, 26.0);
+                let ry = oy + 37.0 + slot as f32 * 27.0;
+                let hov = is_hovered(rx, ry, 228.0, 25.0);
                 if hov {
                     detail_idx = i;
                 }
@@ -4769,13 +4772,13 @@ pub fn draw_progress_panel_with_quest_scroll(
                     }
                 };
                 if hov {
-                    c.fill_rect(rx, ry, 228.0, 26.0, Rgba::new(72, 62, 40, 160));
-                    c.stroke_rect(rx, ry, 228.0, 26.0, Rgba::new(245, 210, 120, 230), 1.0);
+                    c.fill_rect(rx, ry, 228.0, 25.0, Rgba::new(72, 62, 40, 160));
+                    c.stroke_rect(rx, ry, 228.0, 25.0, Rgba::new(245, 210, 120, 230), 1.0);
                 }
                 c.fill_text(
                     &format!("[{}] {tag}", i + 1),
                     rx + 4.0,
-                    ry + 11.0,
+                    ry + 10.5,
                     9.5,
                     tag_col,
                     TextAlign::Left,
@@ -4784,7 +4787,7 @@ pub fn draw_progress_panel_with_quest_scroll(
                 c.fill_text(
                     q.title,
                     rx + 68.0,
-                    ry + 11.0,
+                    ry + 10.5,
                     9.5,
                     if unlocked {
                         Rgba::new(238, 242, 250, 245)
@@ -4797,7 +4800,7 @@ pub fn draw_progress_panel_with_quest_scroll(
                 c.fill_text(
                     &format!("进度: {prog}/{}  (点击或按 {} 交互)", q.goal, i + 1),
                     rx + 4.0,
-                    ry + 22.0,
+                    ry + 21.5,
                     8.5,
                     Rgba::new(185, 195, 210, 220),
                     TextAlign::Left,
@@ -4805,18 +4808,17 @@ pub fn draw_progress_panel_with_quest_scroll(
                 );
             }
 
-            // Right-side scrollbar inside the native track (`x = ox + 255..267`, `y = oy + 32..182`)
+            // Right-side scrollbar inside the native track (`x = ox + 255..267`, `y = oy + 36..176`)
             if max_scroll > 0 {
                 let sb_x = ox + 255.0;
                 let sb_w = 12.0;
-                // Up / down cap buttons
-                let up_hov = is_hovered(ox + 252.0, oy + 32.0, 18.0, 20.0);
-                let dn_hov = is_hovered(ox + 252.0, oy + 162.0, 18.0, 20.0);
+                let up_hov = is_hovered(ox + 252.0, oy + 36.0, 18.0, 16.0);
+                let dn_hov = is_hovered(ox + 252.0, oy + 160.0, 18.0, 16.0);
                 c.fill_rect(
                     sb_x,
-                    oy + 34.0,
+                    oy + 38.0,
                     sb_w,
-                    14.0,
+                    12.0,
                     if up_hov {
                         Rgba::new(92, 82, 58, 235)
                     } else {
@@ -4826,7 +4828,7 @@ pub fn draw_progress_panel_with_quest_scroll(
                 c.fill_text(
                     "▲",
                     sb_x + sb_w * 0.5,
-                    oy + 44.5,
+                    oy + 47.0,
                     8.0,
                     if scroll > 0 {
                         Rgba::new(235, 218, 165, 240)
@@ -4838,9 +4840,9 @@ pub fn draw_progress_panel_with_quest_scroll(
                 );
                 c.fill_rect(
                     sb_x,
-                    oy + 164.0,
+                    oy + 162.0,
                     sb_w,
-                    14.0,
+                    12.0,
                     if dn_hov {
                         Rgba::new(92, 82, 58, 235)
                     } else {
@@ -4850,7 +4852,7 @@ pub fn draw_progress_panel_with_quest_scroll(
                 c.fill_text(
                     "▼",
                     sb_x + sb_w * 0.5,
-                    oy + 174.5,
+                    oy + 171.0,
                     8.0,
                     if scroll < max_scroll {
                         Rgba::new(235, 218, 165, 240)
@@ -4860,9 +4862,8 @@ pub fn draw_progress_panel_with_quest_scroll(
                     TextAlign::Center,
                     None,
                 );
-                // Scrollbar thumb
-                let track_y = oy + 50.0;
-                let track_h = 112.0;
+                let track_y = oy + 52.0;
+                let track_h = 108.0;
                 let thumb_h = (track_h * QUEST_VISIBLE_ROWS as f32 / QUESTS.len() as f32)
                     .clamp(24.0, track_h);
                 let thumb_y = track_y + (track_h - thumb_h) * (scroll as f32 / max_scroll as f32);
@@ -4883,12 +4884,12 @@ pub fn draw_progress_panel_with_quest_scroll(
                 );
             }
 
-            // Bottom detail / reward area
+            // Bottom detail / reward area (interior spans `y = 244..332`, safely below `y=242` border)
             if let Some(q) = QUESTS.get(detail_idx) {
                 c.fill_text(
                     &format!("任务奖励 · {}", q.title),
                     ox + 26.0,
-                    oy + 242.0,
+                    oy + 258.0,
                     11.0,
                     Rgba::new(245, 216, 130, 255),
                     TextAlign::Left,
@@ -4902,7 +4903,7 @@ pub fn draw_progress_panel_with_quest_scroll(
                         GUI_GOLD_RECT[2],
                         GUI_GOLD_RECT[3],
                         ox + 28.0,
-                        oy + 256.0,
+                        oy + 272.0,
                         17.0,
                         21.0,
                         false,
@@ -4913,21 +4914,21 @@ pub fn draw_progress_panel_with_quest_scroll(
                 c.fill_text(
                     &format!("{} 金币", q.reward.gold),
                     ox + 50.0,
-                    oy + 271.0,
+                    oy + 287.0,
                     11.0,
                     Rgba::new(255, 220, 110, 255),
                     TextAlign::Left,
                     None,
                 );
                 if let Some(item_id) = q.reward.item {
-                    draw_item_icon(c, sprites, item_id, ox + 132.0, oy + 252.0, 28.0);
+                    draw_item_icon(c, sprites, item_id, ox + 132.0, oy + 268.0, 28.0);
                     let iname = progress_rs::item_spec(item_id)
                         .map(|s| s.name)
                         .unwrap_or(item_id);
                     c.fill_text(
                         iname,
                         ox + 166.0,
-                        oy + 271.0,
+                        oy + 287.0,
                         11.0,
                         Rgba::new(235, 240, 250, 245),
                         TextAlign::Left,
