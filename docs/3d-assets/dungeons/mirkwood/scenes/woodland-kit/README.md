@@ -13,7 +13,7 @@
 | 苔石与断桩 | 低宽苔石 | [总览](rocks-and-stump/moss-boulder/overview.png) · [八张](rocks-and-stump/moss-boulder/views/) | 矮宽岩体，一侧长苔。 |
 | 苔石与断桩 | 高低碎石组 | [总览](rocks-and-stump/rock-cluster/overview.png) · [八张](rocks-and-stump/rock-cluster/views/) | 一高两低，方便放在跑路线边缘。 |
 | 苔石与断桩 | 短断树桩 | [总览](rocks-and-stump/broken-stump/overview.png) · [八张](rocks-and-stump/broken-stump/views/) | 断口和外露根系独立可辨。 |
-| 高草与蕨丛 | 高蕨丛 | [总览](ground-cover/tall-fern/overview.png) · [八张](ground-cover/tall-fern/views/) | 可作前景遮挡。 |
+| 高草与蕨丛 | 高蕨丛 | [总览](ground-cover/tall-fern/overview.png) · [八张](ground-cover/tall-fern/views/) · [3D 模型](ground-cover/tall-fern/model/README.md) | 可作前景遮挡。 |
 | 高草与蕨丛 | 低蕨落叶丛 | [总览](ground-cover/low-fern-litter/overview.png) · [八张](ground-cover/low-fern-litter/views/) · [3D 模型](ground-cover/low-fern-litter/model/README.md) | 可铺在地面边沿和林下。 |
 
 建模时让四种地块共用正方形尺寸、地面高度和路宽，以顶图确定边界和路口位置。树冠、苔藓、蕨叶与碎石的细部会随生成视角略有变化，用正侧视图确定整体形体。

@@ -35,6 +35,7 @@
 | 石拱关卡门（闭合） | [总览](scenes/forest-gate/overview.png) | [8 张](scenes/forest-gate/views/) | [原件、低模与 Blender 工程](scenes/forest-gate/model/README.md) · [分件八视图](scenes/forest-gate/parts/README.md) |
 | 疏林墙 | [总览](scenes/woodland-kit/forest-edge/forest-screen-sparse/overview.png) | [8 张](scenes/woodland-kit/forest-edge/forest-screen-sparse/views/) | [原件、减面模型与 Blender 工程](scenes/woodland-kit/forest-edge/forest-screen-sparse/model/README.md) |
 | 低蕨落叶丛 | [总览](scenes/woodland-kit/ground-cover/low-fern-litter/overview.png) | [8 张](scenes/woodland-kit/ground-cover/low-fern-litter/views/) | [原件、减面模型与 Blender 工程](scenes/woodland-kit/ground-cover/low-fern-litter/model/README.md) |
+| 高蕨丛 | [总览](scenes/woodland-kit/ground-cover/tall-fern/overview.png) | [8 张](scenes/woodland-kit/ground-cover/tall-fern/views/) | [原件、减面模型与 Blender 工程](scenes/woodland-kit/ground-cover/tall-fern/model/README.md) |
 | 密林墙 | [总览](scenes/woodland-kit/forest-edge/forest-screen-dense/overview.png) | [8 张](scenes/woodland-kit/forest-edge/forest-screen-dense/views/) | [原件、减面模型与 Blender 工程](scenes/woodland-kit/forest-edge/forest-screen-dense/model/README.md) |
 | 木桶（完整） | [总览](scenes/wooden-barrel/overview.png) | [8 张](scenes/wooden-barrel/views/) | [原件、减面模型与 Blender 工程](scenes/wooden-barrel/model/README.md) |
 
