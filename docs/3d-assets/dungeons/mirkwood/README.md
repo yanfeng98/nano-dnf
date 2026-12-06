@@ -21,6 +21,8 @@
 
 [林墙边界八视图](scenes/forest-boundaries/README.md)补充林墙内角和门旁收边，可与直林墙和石拱门拼装。
 
+[地面拾取物八视图](scenes/ground-pickups/README.md)包含散落金币堆、林地树果和亚麻材料袋。
+
 [房间布局八视图](scenes/room-layouts/README.md)用于拼装入口林道、普通战斗空地、领主空地、分岔房、贯通房和尽头房。
 
 | 道具 | 八视图总览 | 独立 PNG | 3D 模型 |
