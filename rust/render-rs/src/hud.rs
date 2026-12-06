@@ -163,11 +163,19 @@ pub enum ShopKind {
     Delilah,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SellConfirmView<'a> {
+    pub item_name: &'a str,
+    pub qty: u32,
+    pub total_gold: u32,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ShopView<'a> {
     pub kind: ShopKind,
     pub mode: ShopMode,
     pub buyback: &'a [progress_rs::BuybackEntry],
+    pub sell_confirm: Option<SellConfirmView<'a>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +190,8 @@ pub enum PanelAction {
     ShopBuy,
     ToggleShopRepairMode,
     BuybackSlot(usize),
+    ConfirmSell,
+    CancelSell,
     BuyDanjiPot,
     DanjiDialog,
     DanjiOpenShop,
@@ -1637,14 +1647,15 @@ const GUI_ICON_MAT0: [u32; 4] = [1064, 410, 28, 28];
 const GUI_ICON_WEAPON0: [u32; 4] = [1120, 410, 28, 28];
 
 const GUI_WIN_W: f32 = 291.0;
-const GUI_SHOP_H: f32 = 380.0;
+/// 70-era newstyle shop height (shorter than 410px inventory, bottom-aligned above HUD matching `00006`).
+const GUI_SHOP_H: f32 = 306.0;
 const GUI_INV_H: f32 = 410.0;
 
-// Native 7x6 grid inside `stackableshopwindow.img` (`shop` & `loadout`)
-const SHOP_GRID_X: f32 = 27.0;
-const SHOP_GRID_Y: f32 = 134.0;
+// Native 7x7 grid directly below title bar inside 70-era newstyle shop window (`00006` Delilah & Town)
+const SHOP_GRID_X: f32 = 24.0;
+const SHOP_GRID_Y: f32 = 38.0;
 const SHOP_GRID_COLS: usize = 7;
-const SHOP_GRID_ROWS: usize = 6;
+const SHOP_GRID_ROWS: usize = 7;
 const GRID_PITCH: f32 = 32.0;
 const GRID_CELL_W: f32 = 28.0;
 const GRID_CELL_H: f32 = 30.0;
@@ -1824,9 +1835,10 @@ fn clamp_panel_origin(ox: f32, oy: f32, w: f32, h: f32) -> (f32, f32) {
 
 pub fn shop_panel_origin() -> (f32, f32) {
     let total_w = GUI_WIN_W * 2.0 + SHOP_SIDE_GAP;
+    let inv_oy = ((ARENA_HEIGHT as f32 - GUI_INV_H) * 0.5).floor();
     (
         ((ARENA_WIDTH as f32 - total_w) * 0.5).floor(),
-        ((ARENA_HEIGHT as f32 - GUI_SHOP_H) * 0.5).floor(),
+        inv_oy + GUI_INV_H - GUI_SHOP_H,
     )
 }
 
@@ -2033,12 +2045,44 @@ pub fn point_in_shop_drop_area(ax: f32, ay: f32) -> bool {
     point_in_rect(ax, ay, ox, oy, GUI_WIN_W, GUI_SHOP_H)
 }
 
-/// First grid row reserved for session buyback items in town shops (rows 0..3 hold town stock).
-pub const SHOP_TOWN_BUYBACK_ROW_START: usize = 3;
+/// First grid row reserved for session buyback items in town shops (rows 0..4 hold town stock).
+pub const SHOP_TOWN_BUYBACK_ROW_START: usize = 4;
+
+/// Delilah's single emergency consumable stocked at slot `(0, 0)` (matches `00005` / `00006`).
+pub const DELILAH_STOCK_ITEM_ID: &str = "hpPotion";
+
+/// Exact arena/view rect for the centered `公告` sell confirmation modal (`[确认]` / `[取消]` / `X`).
+pub fn sell_confirm_button_rect(action: PanelAction) -> Option<MapRect> {
+    const MODAL_W: f32 = 276.0;
+    const MODAL_H: f32 = 114.0;
+    let (mx, my) = panel_origin(MODAL_W, MODAL_H);
+    match action {
+        PanelAction::ConfirmSell => Some(MapRect {
+            x: mx + 68.0,
+            y: my + 80.0,
+            w: 56.0,
+            h: 23.0,
+        }),
+        PanelAction::CancelSell => Some(MapRect {
+            x: mx + 152.0,
+            y: my + 80.0,
+            w: 56.0,
+            h: 23.0,
+        }),
+        PanelAction::Close => Some(MapRect {
+            x: mx + MODAL_W - 24.0,
+            y: my + 6.0,
+            w: 18.0,
+            h: 18.0,
+        }),
+        _ => None,
+    }
+}
 
 /// Exact arena/view rect for each interactive button in the shop window (single source of truth).
 pub fn shop_button_rect(action: PanelAction) -> Option<MapRect> {
     let (ox, oy) = shop_panel_origin();
+    let btn_y = oy + 271.0;
     match action {
         PanelAction::Close => Some(MapRect {
             x: ox + 260.0,
@@ -2048,38 +2092,41 @@ pub fn shop_button_rect(action: PanelAction) -> Option<MapRect> {
         }),
         PanelAction::ToggleShopSellMode => Some(MapRect {
             x: ox + 16.0,
-            y: oy + 331.0,
+            y: btn_y,
             w: 56.0,
-            h: 22.0,
+            h: 23.0,
         }),
         PanelAction::ShopBuy => Some(MapRect {
             x: ox + 76.0,
-            y: oy + 331.0,
+            y: btn_y,
             w: 56.0,
-            h: 22.0,
+            h: 23.0,
         }),
         PanelAction::ToggleShopRepairMode => Some(MapRect {
             x: ox + 136.0,
-            y: oy + 331.0,
+            y: btn_y,
             w: 56.0,
-            h: 22.0,
+            h: 23.0,
         }),
         PanelAction::RepairAll => Some(MapRect {
             x: ox + 196.0,
-            y: oy + 331.0,
-            w: 78.0,
-            h: 22.0,
+            y: btn_y,
+            w: 77.0,
+            h: 23.0,
         }),
         _ => None,
     }
 }
 
 /// Exact arena/view rect for session buyback entry `idx` inside the shop grid.
+///
+/// For `ShopKind::Delilah`, slot `(0, 0)` holds Delilah's 1 emergency consumable, so buyback
+/// starts at slot `1` (`idx + 1`). For `ShopKind::Town`, buyback starts at `SHOP_TOWN_BUYBACK_ROW_START`.
 pub fn shop_buyback_slot_rect(kind: ShopKind, idx: usize) -> Option<MapRect> {
-    let (row_start, max_slots) = match kind {
-        ShopKind::Delilah => (0usize, SHOP_GRID_COLS * SHOP_GRID_ROWS),
+    let (slot_offset, max_slots) = match kind {
+        ShopKind::Delilah => (1usize, SHOP_GRID_COLS * SHOP_GRID_ROWS - 1),
         ShopKind::Town => (
-            SHOP_TOWN_BUYBACK_ROW_START,
+            SHOP_TOWN_BUYBACK_ROW_START * SHOP_GRID_COLS,
             SHOP_GRID_COLS * (SHOP_GRID_ROWS - SHOP_TOWN_BUYBACK_ROW_START),
         ),
     };
@@ -2087,8 +2134,9 @@ pub fn shop_buyback_slot_rect(kind: ShopKind, idx: usize) -> Option<MapRect> {
         return None;
     }
     let (ox, oy) = shop_panel_origin();
-    let col = idx % SHOP_GRID_COLS;
-    let row = row_start + idx / SHOP_GRID_COLS;
+    let slot = slot_offset + idx;
+    let col = slot % SHOP_GRID_COLS;
+    let row = slot / SHOP_GRID_COLS;
     Some(MapRect {
         x: ox + SHOP_GRID_X + col as f32 * GRID_PITCH,
         y: oy + SHOP_GRID_Y + row as f32 * GRID_PITCH,
@@ -2105,6 +2153,24 @@ pub fn hit_test_shop_panel(
     ax: f32,
     ay: f32,
 ) -> Option<PanelAction> {
+    if shop.sell_confirm.is_some() {
+        if let Some(r) = sell_confirm_button_rect(PanelAction::ConfirmSell) {
+            if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                return Some(PanelAction::ConfirmSell);
+            }
+        }
+        if let Some(r) = sell_confirm_button_rect(PanelAction::CancelSell) {
+            if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                return Some(PanelAction::CancelSell);
+            }
+        }
+        if let Some(r) = sell_confirm_button_rect(PanelAction::Close) {
+            if point_in_rect(ax, ay, r.x, r.y, r.w, r.h) {
+                return Some(PanelAction::CancelSell);
+            }
+        }
+        return None;
+    }
     for action in [
         PanelAction::Close,
         PanelAction::ToggleShopSellMode,
@@ -2126,7 +2192,14 @@ pub fn hit_test_shop_panel(
             return Some(PanelAction::BuybackSlot(idx));
         }
     }
-    if shop.kind == ShopKind::Town {
+    if shop.kind == ShopKind::Delilah {
+        let (ox, oy) = shop_panel_origin();
+        let gx = ox + SHOP_GRID_X;
+        let gy = oy + SHOP_GRID_Y;
+        if point_in_rect(ax, ay, gx, gy, GRID_CELL_W, GRID_CELL_H) {
+            return Some(PanelAction::InteractSlot(0));
+        }
+    } else if shop.kind == ShopKind::Town {
         let (ox, oy) = shop_panel_origin();
         let items = shop_items();
         let max_stock = SHOP_GRID_COLS * SHOP_TOWN_BUYBACK_ROW_START;
@@ -2487,34 +2560,39 @@ const SHOP_UI_TITLE_R: [u32; 4] = [361, 0, 68, 31];
 const SHOP_UI_BTN_NORM: [u32; 4] = [429, 0, 56, 23];
 const SHOP_UI_BTN_HOVER: [u32; 4] = [0, 32, 56, 23];
 const SHOP_UI_BTN_DOWN: [u32; 4] = [56, 32, 56, 23];
-const SHOP_UI_TAB_OFF: [u32; 4] = [112, 32, 60, 20];
-const SHOP_UI_TAB_HOVER: [u32; 4] = [172, 32, 60, 20];
-const SHOP_UI_TAB_ON: [u32; 4] = [232, 32, 60, 21];
-const SHOP_UI_CLOSE_OFF: [u32; 4] = [292, 32, 10, 9];
-const SHOP_UI_CLOSE_HOVER: [u32; 4] = [302, 32, 10, 9];
-const SHOP_UI_MEDALLION_BAG: [u32; 4] = [312, 32, 30, 30];
-const SHOP_UI_MEDALLION_SHOP: [u32; 4] = [342, 32, 30, 30];
-const SHOP_UI_INV_ARCH_BG: [u32; 4] = [0, 62, 246, 140];
-const SHOP_UI_WEIGHT_FILL: [u32; 4] = [246, 62, 149, 8];
-const SHOP_UI_WEIGHT_TRACK: [u32; 4] = [0, 202, 151, 10];
-const SHOP_UI_ICON_CERA: [u32; 4] = [151, 202, 23, 23];
-const SHOP_UI_ICON_GOLD: [u32; 4] = [174, 202, 23, 23];
-const SHOP_UI_CURRENCY_BAR: [u32; 4] = [197, 202, 246, 49];
-const SHOP_UI_MAGIC_CIRCLE: [u32; 4] = [0, 251, 109, 45];
+const SHOP_UI_BTN_WIDE_NORM: [u32; 4] = [112, 32, 77, 23];
+const SHOP_UI_BTN_WIDE_HOVER: [u32; 4] = [189, 32, 77, 23];
+const SHOP_UI_BTN_WIDE_DOWN: [u32; 4] = [266, 32, 77, 23];
+const SHOP_UI_SCROLL_UP: [u32; 4] = [343, 32, 9, 13];
+const SHOP_UI_SCROLL_DOWN: [u32; 4] = [352, 32, 9, 13];
+const SHOP_UI_TAB_OFF: [u32; 4] = [361, 32, 60, 20];
+const SHOP_UI_TAB_HOVER: [u32; 4] = [421, 32, 60, 20];
+const SHOP_UI_TAB_ON: [u32; 4] = [0, 55, 60, 21];
+const SHOP_UI_CLOSE_OFF: [u32; 4] = [60, 55, 10, 9];
+const SHOP_UI_CLOSE_HOVER: [u32; 4] = [70, 55, 10, 9];
+const SHOP_UI_MEDALLION_BAG: [u32; 4] = [80, 55, 30, 30];
+const SHOP_UI_MEDALLION_SHOP: [u32; 4] = [110, 55, 30, 30];
+const SHOP_UI_INV_ARCH_BG: [u32; 4] = [140, 55, 246, 140];
+const SHOP_UI_WEIGHT_FILL: [u32; 4] = [0, 195, 149, 8];
+const SHOP_UI_WEIGHT_TRACK: [u32; 4] = [149, 195, 151, 10];
+const SHOP_UI_ICON_CERA: [u32; 4] = [300, 195, 23, 23];
+const SHOP_UI_ICON_GOLD: [u32; 4] = [323, 195, 23, 23];
+const SHOP_UI_CURRENCY_BAR: [u32; 4] = [0, 218, 246, 49];
+const SHOP_UI_MAGIC_CIRCLE: [u32; 4] = [246, 218, 109, 45];
 /// Per-slot 32x32 native `.NPK` equipment sockets sliced from `SHOP_UI_EQUIP_SOCKETS`
-/// (`inventory.img` f21 at `[109, 251, 242, 100]`) in `progress_rs::EQUIP_SLOTS` order:
+/// (`inventory.img` f21 at `[0, 267, 242, 100]`) in `progress_rs::EQUIP_SLOTS` order:
 /// weapon, top, bottom, shoulder, belt, shoes, necklace, bracelet, ring, support.
 const SHOP_UI_EQUIP_SOCKET_SLICES: [[u32; 4]; 10] = [
-    [283, 251, 32, 32], // weapon
-    [143, 251, 32, 32], // top
-    [109, 285, 32, 32], // bottom
-    [109, 251, 32, 32], // shoulder
-    [143, 285, 32, 32], // belt
-    [109, 319, 32, 32], // shoes
-    [317, 285, 32, 32], // necklace
-    [283, 285, 32, 32], // bracelet
-    [317, 319, 32, 32], // ring
-    [317, 251, 32, 32], // support
+    [174, 267, 32, 32], // weapon
+    [34, 267, 32, 32],  // top
+    [0, 301, 32, 32],   // bottom
+    [0, 267, 32, 32],   // shoulder
+    [34, 301, 32, 32],  // belt
+    [0, 335, 32, 32],   // shoes
+    [208, 301, 32, 32], // necklace
+    [174, 301, 32, 32], // bracelet
+    [208, 335, 32, 32], // ring
+    [208, 267, 32, 32], // support
 ];
 
 fn draw_shop_ui_slice(
@@ -2677,7 +2755,15 @@ fn draw_newstyle_button(
     hovered: bool,
     active: bool,
 ) {
-    let slice = if active {
+    let slice = if w >= 70.0 {
+        if active {
+            SHOP_UI_BTN_WIDE_DOWN
+        } else if hovered {
+            SHOP_UI_BTN_WIDE_HOVER
+        } else {
+            SHOP_UI_BTN_WIDE_NORM
+        }
+    } else if active {
         SHOP_UI_BTN_DOWN
     } else if hovered {
         SHOP_UI_BTN_HOVER
@@ -4672,9 +4758,11 @@ pub fn draw_progress_panel_with_shop(
                 ShopKind::Delilah => "修理商德利拉",
                 ShopKind::Town => "商店",
             };
-            let close_hovered = shop_button_rect(PanelAction::Close)
-                .is_some_and(|r| is_hovered(r.x, r.y, r.w, r.h));
-            // Left pane: authentic 60/70 dark-blue `windowcommon.img` frame + scroll medallion + gold `X`
+            let close_hovered = shop_view.sell_confirm.is_none()
+                && shop_button_rect(PanelAction::Close)
+                    .is_some_and(|r| is_hovered(r.x, r.y, r.w, r.h));
+            // Left pane: authentic 70-era dark-blue `windowcommon.img` frame + scroll medallion + gold `X`
+            // No fabricated top preview card — 7x7 grid starts immediately below title bar (`00006`).
             draw_newstyle_window(
                 c,
                 sprites,
@@ -4687,34 +4775,7 @@ pub fn draw_progress_panel_with_shop(
                 close_hovered,
             );
 
-            // Top preview header box (dark-blue recessed card)
-            c.fill_rect(
-                ox + 16.0,
-                oy + 34.0,
-                GUI_WIN_W - 32.0,
-                86.0,
-                Rgba::new(10, 17, 29, 255),
-            );
-            c.stroke_rect(
-                ox + 16.0,
-                oy + 34.0,
-                GUI_WIN_W - 32.0,
-                86.0,
-                Rgba::new(56, 90, 132, 220),
-                1.0,
-            );
-            // Preview icon socket on left of header
-            c.fill_rect(ox + 28.0, oy + 44.0, 62.0, 64.0, Rgba::new(14, 23, 38, 255));
-            c.stroke_rect(
-                ox + 28.0,
-                oy + 44.0,
-                62.0,
-                64.0,
-                Rgba::new(66, 102, 146, 220),
-                1.0,
-            );
-
-            // Dark-blue recessed 7x6 shop/buyback grid + right scrollbar track
+            // Dark-blue recessed 7x7 shop/buyback grid + native scrollbar track with up/down arrows
             draw_recessed_item_grid(
                 c,
                 ox + SHOP_GRID_X,
@@ -4723,33 +4784,54 @@ pub fn draw_progress_panel_with_shop(
                 SHOP_GRID_ROWS,
                 6.0,
                 5.0,
-                18.0,
+                19.0,
                 6.0,
             );
-            // Subtle scrollbar track on right edge of shop grid
-            let sb_x = ox + SHOP_GRID_X + SHOP_GRID_COLS as f32 * GRID_PITCH + 1.0;
-            c.fill_rect(
+            let sb_x = ox + SHOP_GRID_X + SHOP_GRID_COLS as f32 * GRID_PITCH + 2.0;
+            let sb_y = oy + SHOP_GRID_Y;
+            let sb_h = SHOP_GRID_ROWS as f32 * GRID_PITCH - 2.0;
+            c.fill_rect(sb_x, sb_y, 9.0, sb_h, Rgba::new(11, 18, 30, 255));
+            c.stroke_rect(sb_x, sb_y, 9.0, sb_h, Rgba::new(52, 82, 118, 210), 1.0);
+            draw_shop_ui_slice(c, sprites, SHOP_UI_SCROLL_UP, sb_x, sb_y, 9.0, 13.0);
+            draw_shop_ui_slice(
+                c,
+                sprites,
+                SHOP_UI_SCROLL_DOWN,
                 sb_x,
-                oy + SHOP_GRID_Y,
-                8.0,
-                SHOP_GRID_ROWS as f32 * GRID_PITCH - 2.0,
-                Rgba::new(11, 18, 30, 255),
-            );
-            c.stroke_rect(
-                sb_x,
-                oy + SHOP_GRID_Y,
-                8.0,
-                SHOP_GRID_ROWS as f32 * GRID_PITCH - 2.0,
-                Rgba::new(52, 82, 118, 210),
-                1.0,
+                sb_y + sb_h - 13.0,
+                9.0,
+                13.0,
             );
 
             let items = shop_items();
-            let mut hovered_stock_idx: Option<usize> = None;
-            let mut hovered_buyback_idx: Option<usize> = None;
+            let mut hovered_tooltip: Option<(String, String, String)> = None;
 
-            // Town shop stock occupies rows 0..SHOP_TOWN_BUYBACK_ROW_START
-            if shop_view.kind == ShopKind::Town {
+            if shop_view.kind == ShopKind::Delilah {
+                // Slot (0, 0): Delilah's 1 emergency consumable matching `00005` / `00006`
+                if let Some(it) = progress_rs::item_spec(DELILAH_STOCK_ITEM_ID) {
+                    let gx = ox + SHOP_GRID_X;
+                    let gy = oy + SHOP_GRID_Y;
+                    draw_item_icon(c, sprites, it.id, gx, gy + 1.0, 28.0);
+                    if shop_view.sell_confirm.is_none()
+                        && is_hovered(gx, gy, GRID_CELL_W, GRID_CELL_H)
+                    {
+                        c.stroke_rect(
+                            gx,
+                            gy,
+                            GRID_CELL_W,
+                            GRID_CELL_H,
+                            Rgba::new(255, 226, 130, 255),
+                            1.5,
+                        );
+                        hovered_tooltip = Some((
+                            it.name.to_string(),
+                            format!("购买价格: {}G", it.price),
+                            it.note.to_string(),
+                        ));
+                    }
+                }
+            } else {
+                // Town shop stock occupies rows 0..SHOP_TOWN_BUYBACK_ROW_START
                 let max_stock = SHOP_GRID_COLS * SHOP_TOWN_BUYBACK_ROW_START;
                 for (idx, it) in items.iter().take(max_stock).enumerate() {
                     let col = idx % SHOP_GRID_COLS;
@@ -4768,8 +4850,9 @@ pub fn draw_progress_panel_with_shop(
                             None,
                         );
                     }
-                    if is_hovered(gx, gy, GRID_CELL_W, GRID_CELL_H) {
-                        hovered_stock_idx = Some(idx);
+                    if shop_view.sell_confirm.is_none()
+                        && is_hovered(gx, gy, GRID_CELL_W, GRID_CELL_H)
+                    {
                         c.stroke_rect(
                             gx,
                             gy,
@@ -4778,11 +4861,16 @@ pub fn draw_progress_panel_with_shop(
                             Rgba::new(255, 226, 130, 255),
                             1.5,
                         );
+                        hovered_tooltip = Some((
+                            it.name.to_string(),
+                            format!("购买价格: {}G", it.price),
+                            it.note.to_string(),
+                        ));
                     }
                 }
             }
 
-            // Session buyback entries (Delilah: from slot 0; Town: from row 3)
+            // Session buyback entries (Delilah: from slot 1; Town: from row 4)
             if shop_view.kind == ShopKind::Town && !shop_view.buyback.is_empty() {
                 let sep_y =
                     oy + SHOP_GRID_Y + SHOP_TOWN_BUYBACK_ROW_START as f32 * GRID_PITCH - 2.0;
@@ -4811,9 +4899,16 @@ pub fn draw_progress_panel_with_shop(
                         Some(Rgba::new(0, 0, 0, 220)),
                     );
                 }
-                let hovered = is_hovered(r.x, r.y, r.w, r.h);
+                let hovered =
+                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h);
                 if hovered {
-                    hovered_buyback_idx = Some(b_idx);
+                    let spec = progress_rs::item_spec(&entry.item_id);
+                    let name = spec.map(|s| s.name).unwrap_or(entry.item_id.as_str());
+                    hovered_tooltip = Some((
+                        format!("{name} x{} (回购)", entry.count),
+                        format!("回购价格: {}G", entry.total_gold),
+                        spec.map(|s| s.note.to_string()).unwrap_or_default(),
+                    ));
                 }
                 c.stroke_rect(
                     r.x,
@@ -4829,138 +4924,6 @@ pub fn draw_progress_panel_with_shop(
                 );
             }
 
-            let repair_cost = progress_rs::repair_all_cost(progress);
-            // Top preview box (hovered buyback item, or hovered/default stock item, or Delilah summary)
-            if let Some(entry) = hovered_buyback_idx
-                .and_then(|i| shop_view.buyback.get(i))
-                .or_else(|| {
-                    (shop_view.kind == ShopKind::Delilah)
-                        .then(|| shop_view.buyback.first())
-                        .flatten()
-                })
-            {
-                let spec = progress_rs::item_spec(&entry.item_id);
-                let name = spec.map(|s| s.name).unwrap_or(entry.item_id.as_str());
-                draw_item_icon(c, sprites, &entry.item_id, ox + 46.0, oy + 44.0, 36.0);
-                c.fill_text(
-                    &format!("{name} x{} (回购)", entry.count),
-                    ox + 108.0,
-                    oy + 44.0,
-                    11.5,
-                    Rgba::new(146, 226, 255, 255),
-                    TextAlign::Left,
-                    None,
-                );
-                c.fill_text(
-                    &format!("回购价: {}G  (金币: {}G)", entry.total_gold, progress.gold),
-                    ox + 108.0,
-                    oy + 62.0,
-                    10.0,
-                    Rgba::new(240, 210, 120, 255),
-                    TextAlign::Left,
-                    None,
-                );
-                if let Some(sp) = spec {
-                    c.fill_text(
-                        sp.note,
-                        ox + 108.0,
-                        oy + 78.0,
-                        9.5,
-                        Rgba::new(205, 215, 230, 255),
-                        TextAlign::Left,
-                        None,
-                    );
-                }
-            } else if shop_view.kind == ShopKind::Town {
-                let preview_idx = hovered_stock_idx.unwrap_or(0);
-                if let Some(it) = items.get(preview_idx) {
-                    draw_item_icon(c, sprites, it.id, ox + 46.0, oy + 44.0, 36.0);
-                    c.fill_text(
-                        it.name,
-                        ox + 108.0,
-                        oy + 44.0,
-                        12.0,
-                        Rgba::new(255, 226, 130, 255),
-                        TextAlign::Left,
-                        None,
-                    );
-                    c.fill_text(
-                        &format!("价格: {}G  (金币: {}G)", it.price, progress.gold),
-                        ox + 108.0,
-                        oy + 62.0,
-                        10.0,
-                        Rgba::new(240, 210, 120, 255),
-                        TextAlign::Left,
-                        None,
-                    );
-                    c.fill_text(
-                        it.note,
-                        ox + 108.0,
-                        oy + 78.0,
-                        9.5,
-                        Rgba::new(205, 215, 230, 255),
-                        TextAlign::Left,
-                        None,
-                    );
-                }
-            } else {
-                c.fill_text(
-                    "修理商德利拉",
-                    ox + 108.0,
-                    oy + 44.0,
-                    12.0,
-                    Rgba::new(255, 226, 130, 255),
-                    TextAlign::Left,
-                    None,
-                );
-                c.fill_text(
-                    &format!("金币: {}G  全修: {}G", progress.gold, repair_cost),
-                    ox + 108.0,
-                    oy + 62.0,
-                    10.0,
-                    Rgba::new(240, 210, 120, 255),
-                    TextAlign::Left,
-                    None,
-                );
-                c.fill_text(
-                    "卖出的物品可在本会话内原价回购",
-                    ox + 108.0,
-                    oy + 78.0,
-                    9.0,
-                    Rgba::new(205, 215, 230, 255),
-                    TextAlign::Left,
-                    None,
-                );
-            }
-
-            let (footer_line, footer_col) = match shop_view.mode {
-                ShopMode::Sell => (
-                    "出售模式：左键背包出售(Shift整组) · 右键/Esc退出".to_string(),
-                    Rgba::new(255, 214, 102, 255),
-                ),
-                ShopMode::RepairSingle => (
-                    "修理模式：左键受损装备单修 · 右键/Esc退出".to_string(),
-                    Rgba::new(130, 228, 255, 255),
-                ),
-                ShopMode::Browse if confirm_repair_all && repair_cost > 0 => (
-                    format!("再次点击[确认修?]扣除 {repair_cost}G 全修"),
-                    Rgba::new(255, 192, 92, 255),
-                ),
-                ShopMode::Browse => (
-                    format!("点选出售/购买回购 · 全修 {repair_cost}G"),
-                    Rgba::new(150, 220, 165, 255),
-                ),
-            };
-            c.fill_text(
-                &footer_line,
-                ox + 108.0,
-                oy + 94.0,
-                8.2,
-                footer_col,
-                TextAlign::Left,
-                None,
-            );
-
             // 4 classic bottom buttons (`出售` / `购买` / `修理` / `全部修理`) using native blue `windowcommon.img` buttons
             if let Some(r) = shop_button_rect(PanelAction::ToggleShopSellMode) {
                 draw_newstyle_button(
@@ -4975,7 +4938,7 @@ pub fn draw_progress_panel_with_shop(
                     } else {
                         "出售"
                     },
-                    is_hovered(r.x, r.y, r.w, r.h),
+                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h),
                     shop_view.mode == ShopMode::Sell,
                 );
             }
@@ -4988,7 +4951,7 @@ pub fn draw_progress_panel_with_shop(
                     r.w,
                     r.h,
                     "购买",
-                    is_hovered(r.x, r.y, r.w, r.h),
+                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h),
                     false,
                 );
             }
@@ -5005,7 +4968,7 @@ pub fn draw_progress_panel_with_shop(
                     } else {
                         "修理"
                     },
-                    is_hovered(r.x, r.y, r.w, r.h),
+                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h),
                     shop_view.mode == ShopMode::RepairSingle,
                 );
             }
@@ -5022,7 +4985,7 @@ pub fn draw_progress_panel_with_shop(
                     } else {
                         "全部修理"
                     },
-                    is_hovered(r.x, r.y, r.w, r.h),
+                    shop_view.sell_confirm.is_none() && is_hovered(r.x, r.y, r.w, r.h),
                     confirm_repair_all,
                 );
             }
@@ -5033,11 +4996,133 @@ pub fn draw_progress_panel_with_shop(
                 sprites,
                 progress,
                 bag_tab,
-                hover_pos,
+                if shop_view.sell_confirm.is_some() {
+                    None
+                } else {
+                    hover_pos
+                },
                 true,
                 (0.0, 0.0),
                 player_level,
             );
+
+            // Floating dark hover tooltip for hovered shop stock / buyback item (replaces removed top preview box)
+            if let (Some((title, price_line, note)), Some((hx, hy))) =
+                (hovered_tooltip, hover_pos)
+            {
+                let tw = 196.0f32;
+                let th = if note.is_empty() { 42.0 } else { 58.0 };
+                let tx = (hx + 14.0).min(ARENA_WIDTH as f32 - tw - 8.0);
+                let ty = (hy + 12.0).min(ARENA_HEIGHT as f32 - th - 8.0);
+                c.fill_rect(tx, ty, tw, th, Rgba::new(8, 12, 20, 236));
+                c.stroke_rect(tx, ty, tw, th, Rgba::new(112, 166, 220, 230), 1.0);
+                c.fill_text(
+                    &title,
+                    tx + 8.0,
+                    ty + 15.0,
+                    10.5,
+                    Rgba::new(255, 226, 130, 255),
+                    TextAlign::Left,
+                    None,
+                );
+                c.fill_text(
+                    &price_line,
+                    tx + 8.0,
+                    ty + 31.0,
+                    9.5,
+                    Rgba::new(240, 210, 120, 255),
+                    TextAlign::Left,
+                    None,
+                );
+                if !note.is_empty() {
+                    c.fill_text(
+                        &note,
+                        tx + 8.0,
+                        ty + 47.0,
+                        8.8,
+                        Rgba::new(205, 215, 230, 255),
+                        TextAlign::Left,
+                        None,
+                    );
+                }
+            }
+
+            // Native `公告` sell confirmation modal (`00006` @ 363s)
+            if let Some(sc) = shop_view.sell_confirm {
+                const MODAL_W: f32 = 276.0;
+                const MODAL_H: f32 = 114.0;
+                let (mx, my) = panel_origin(MODAL_W, MODAL_H);
+                c.fill_rect(
+                    0.0,
+                    0.0,
+                    ARENA_WIDTH as f32,
+                    ARENA_HEIGHT as f32,
+                    Rgba::new(0, 0, 0, 110),
+                );
+                let mclose_hov = sell_confirm_button_rect(PanelAction::Close)
+                    .is_some_and(|r| is_hovered(r.x, r.y, r.w, r.h));
+                draw_newstyle_window(
+                    c,
+                    sprites,
+                    mx,
+                    my,
+                    MODAL_W,
+                    MODAL_H,
+                    "公告",
+                    SHOP_UI_MEDALLION_SHOP,
+                    mclose_hov,
+                );
+                let line1 = if sc.qty > 1 {
+                    format!("出售[{} x{}]", sc.item_name, sc.qty)
+                } else {
+                    format!("出售[{}]", sc.item_name)
+                };
+                let line2 = format!("总出售价为 {} 金币，确定要出售吗？", sc.total_gold);
+                c.fill_text(
+                    &line1,
+                    mx + MODAL_W * 0.5,
+                    my + 49.0,
+                    10.5,
+                    Rgba::new(255, 226, 130, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 220)),
+                );
+                c.fill_text(
+                    &line2,
+                    mx + MODAL_W * 0.5,
+                    my + 67.0,
+                    9.8,
+                    Rgba::new(228, 236, 246, 255),
+                    TextAlign::Center,
+                    Some(Rgba::new(0, 0, 0, 220)),
+                );
+                if let Some(r) = sell_confirm_button_rect(PanelAction::ConfirmSell) {
+                    draw_newstyle_button(
+                        c,
+                        sprites,
+                        r.x,
+                        r.y,
+                        r.w,
+                        r.h,
+                        "确认",
+                        is_hovered(r.x, r.y, r.w, r.h),
+                        false,
+                    );
+                }
+                if let Some(r) = sell_confirm_button_rect(PanelAction::CancelSell) {
+                    draw_newstyle_button(
+                        c,
+                        sprites,
+                        r.x,
+                        r.y,
+                        r.w,
+                        r.h,
+                        "取消",
+                        is_hovered(r.x, r.y, r.w, r.h),
+                        false,
+                    );
+                }
+            }
 
             // Native 60/70 gloved pointer / sell / repair cursor from `cursor.img`
             if let Some((hx, hy)) = hover_pos {

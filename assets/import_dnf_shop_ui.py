@@ -67,6 +67,12 @@ PIECES = [
     ("btn_norm", WIN_COMMON, WIN_COMMON_IMG, 12, "原生蓝色按钮常态 56x23"),
     ("btn_hover", WIN_COMMON, WIN_COMMON_IMG, 13, "原生蓝色按钮悬停 56x23"),
     ("btn_down", WIN_COMMON, WIN_COMMON_IMG, 14, "原生蓝色按钮激活 56x23"),
+    ("btn_wide_norm", WIN_COMMON, WIN_COMMON_IMG, 90, "原生宽蓝色按钮常态 77x23"),
+    ("btn_wide_hover", WIN_COMMON, WIN_COMMON_IMG, 91, "原生宽蓝色按钮悬停 77x23"),
+    ("btn_wide_down", WIN_COMMON, WIN_COMMON_IMG, 92, "原生宽蓝色按钮激活 77x23"),
+    # Native scrollbar arrows
+    ("scroll_up", WIN_COMMON, WIN_COMMON_IMG, 16, "原生滚动条上箭头 9x13"),
+    ("scroll_down", WIN_COMMON, WIN_COMMON_IMG, 22, "原生滚动条下箭头 9x13"),
     # Native dark-blue tabs
     ("tab_off", WIN_COMMON, WIN_COMMON_IMG, 29, "原生分页未选中 60x20"),
     ("tab_hover", WIN_COMMON, WIN_COMMON_IMG, 30, "原生分页悬停 60x20"),

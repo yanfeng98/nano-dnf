@@ -33,10 +33,11 @@ pub use hud::{
     point_in_inventory_bag_grid_with_offset, point_in_inventory_equip_area_for,
     point_in_inventory_equip_area_side_by_side, point_in_inventory_equip_area_with_offset,
     point_in_shop_drop_area, radar_button_box, radar_disc_bounds, resolve_panel_slot,
-    resolve_sell_bag_slot, shop_button_rect, shop_buyback_slot_rect, shop_panel_origin,
-    status_panel_origin_with_offset, system_menu_button_rect, DragPayload, MapMode, MapRect,
-    PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta, ShopKind, ShopMode, ShopView,
-    SystemMenuState, BAG_TAB_CATEGORIES, BAG_TAB_LABELS, CHARACTER_INFO_TAB_LABELS, DANJI_GREETING,
+    resolve_sell_bag_slot, sell_confirm_button_rect, shop_button_rect, shop_buyback_slot_rect,
+    shop_panel_origin, status_panel_origin_with_offset, system_menu_button_rect, DragPayload,
+    MapMode, MapRect, PanelAction, PanelSlotTarget, ProgressPanelKind, RenderMeta,
+    SellConfirmView, ShopKind, ShopMode, ShopView, SystemMenuState, BAG_TAB_CATEGORIES,
+    BAG_TAB_LABELS, CHARACTER_INFO_TAB_LABELS, DANJI_GREETING, DELILAH_STOCK_ITEM_ID,
     SHOP_TOWN_BUYBACK_ROW_START, STATUS_WIN_H, STATUS_WIN_W, TITLE_TEST_MODE_RECT,
 };
 pub use hud_classic::{
@@ -1337,6 +1338,7 @@ mod tests {
             kind: ShopKind::Delilah,
             mode: ShopMode::Browse,
             buyback: &buyback,
+            sell_confirm: None,
         };
         let delilah_r = shop_buyback_slot_rect(ShopKind::Delilah, 0).expect("delilah buyback 0");
         assert_eq!(
@@ -1353,6 +1355,7 @@ mod tests {
             kind: ShopKind::Town,
             mode: ShopMode::Browse,
             buyback: &buyback,
+            sell_confirm: None,
         };
         let town_r = shop_buyback_slot_rect(ShopKind::Town, 0).expect("town buyback 0");
         assert!(town_r.y > delilah_r.y);
@@ -1393,6 +1396,7 @@ mod tests {
                 kind: ShopKind::Delilah,
                 mode: ShopMode::Browse,
                 buyback: &[],
+                sell_confirm: None,
             },
             None,
         );
@@ -1402,6 +1406,7 @@ mod tests {
                 kind: ShopKind::Delilah,
                 mode: ShopMode::Sell,
                 buyback: &buyback,
+                sell_confirm: None,
             },
             Some((500.0, 300.0)),
         );
@@ -1410,6 +1415,7 @@ mod tests {
                 kind: ShopKind::Delilah,
                 mode: ShopMode::RepairSingle,
                 buyback: &buyback,
+                sell_confirm: None,
             },
             Some((500.0, 300.0)),
         );
@@ -2075,8 +2081,8 @@ mod tests {
                 ProgressPanelKind::Shop,
                 &progress,
                 0,
-                shop_ox + 27.0 + 10.0,
-                shop_oy + 134.0 + 10.0,
+                shop_ox + 24.0 + 10.0,
+                shop_oy + 38.0 + 10.0,
             ),
             Some(PanelAction::InteractSlot(0))
         );
@@ -2129,6 +2135,7 @@ mod tests {
                     kind: ShopKind::Delilah,
                     mode,
                     buyback: &[],
+                    sell_confirm: None,
                 },
                 SystemMenuState::default(),
                 (0.0, 0.0),
