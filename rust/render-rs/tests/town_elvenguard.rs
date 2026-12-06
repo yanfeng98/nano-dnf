@@ -1,5 +1,6 @@
 use core_rs::constants::VIEW_WIDTH;
 use core_rs::create_state;
+use core_rs::town::{town_npcs_for_zone, TownNpcPlacement, ALLEY_SOUTH_ARCH_X, PLAZA_NORTH_ARCH_X};
 use core_rs::types::CreateStateOptions;
 use render_rs::{
     draw_town_hud, draw_town_view, step_town_motion, town_interact_action, Canvas, GlyphCache,
@@ -11,6 +12,13 @@ use render_rs::{
 };
 use std::path::Path;
 use tiny_skia::Pixmap;
+
+fn npc_placement(zone: TownZone, id: &str) -> &'static TownNpcPlacement {
+    town_npcs_for_zone(zone)
+        .iter()
+        .find(|npc| npc.id == id)
+        .unwrap_or_else(|| panic!("missing NPC {id} in {zone:?}"))
+}
 
 #[test]
 fn town_movement_depth_speed_ratio_is_0_56() {
@@ -171,7 +179,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
 
     // 3. Walk SOUTH through Alley bottom archway -> fade -> Plaza
     let mut m_alley = TownMotion::enter_alley();
-    m_alley.x = 508.0;
+    m_alley.x = ALLEY_SOUTH_ARCH_X;
     m_alley.z = 2.0;
     let mut entered_plaza_from_alley = false;
     for _ in 0..45 {
@@ -191,7 +199,7 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
     }
 
     // 4. Walk NORTH through Plaza north archway -> fade -> back to Alley
-    m_alley.x = 508.0;
+    m_alley.x = PLAZA_NORTH_ARCH_X;
     m_alley.z = 96.0;
     let mut back_to_alley = false;
     for _ in 0..45 {
@@ -258,67 +266,54 @@ fn hendonmyre_three_tier_doorways_and_gran_floris_exit_work_end_to_end() {
         "walking west off Plaza must trigger OpenRegion"
     );
 
-    // 7. Verify authentic NPC interaction mappings across all zones (and None on empty ground)
-    assert_eq!(
-        town_interact_action(TownZone::SeriaRoom, 360.0, 102.0),
-        Some(TownNpcAction::Quest)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::SeriaRoom, 185.0, 92.0),
-        Some(TownNpcAction::Bag)
-    );
-    assert_eq!(town_interact_action(TownZone::SeriaRoom, 520.0, 20.0), None);
-    assert_eq!(
-        town_interact_action(TownZone::Alley, 340.0, 74.0),
-        Some(TownNpcAction::Quest)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::Alley, 680.0, 74.0),
-        Some(TownNpcAction::Shop)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::Alley, 1040.0, 74.0),
-        Some(TownNpcAction::Bag)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::Alley, 1360.0, 74.0),
-        Some(TownNpcAction::Loadout)
-    );
-    assert_eq!(town_interact_action(TownZone::Alley, 700.0, 20.0), None);
-    assert_eq!(
-        town_interact_action(TownZone::Plaza, 340.0, 74.0),
-        Some(TownNpcAction::DanjiMenu)
-    );
-    assert_eq!(
-        town_interact_action(TownZone::Plaza, 680.0, 74.0),
-        Some(TownNpcAction::Quest)
-    );
+    // 7. Verify NPC actions at the current placements and on empty ground.
+    let interactions = [
+        (TownZone::SeriaRoom, "seria", TownNpcAction::Quest),
+        (TownZone::SeriaRoom, "storage", TownNpcAction::Bag),
+        (TownZone::Alley, "oran", TownNpcAction::Quest),
+        (TownZone::Alley, "kanna", TownNpcAction::Shop),
+        (TownZone::Alley, "sinda", TownNpcAction::Bag),
+        (TownZone::Alley, "gsd", TownNpcAction::Loadout),
+        (TownZone::Plaza, "firepot", TownNpcAction::DanjiMenu),
+        (TownZone::Plaza, "fengzhen", TownNpcAction::Quest),
+        (
+            TownZone::SouthPlaza,
+            "grandis",
+            TownNpcAction::Dialogue("grandis"),
+        ),
+        (
+            TownZone::SouthPlaza,
+            "birken",
+            TownNpcAction::Dialogue("birken"),
+        ),
+        (
+            TownZone::SouthPlaza,
+            "albert",
+            TownNpcAction::Dialogue("albert"),
+        ),
+        (TownZone::WestCoastNorth, "sharan", TownNpcAction::Quest),
+    ];
+    for (zone, id, expected) in interactions {
+        let npc = npc_placement(zone, id);
+        assert_eq!(
+            town_interact_action(zone, npc.x, npc.z),
+            Some(expected),
+            "interacting with {id} in {zone:?}",
+        );
+    }
     assert_eq!(
         town_interact_action(TownZone::Plaza, 100.0, 30.0),
         Some(TownNpcAction::Region)
     );
-    assert_eq!(town_interact_action(TownZone::Plaza, 820.0, 20.0), None);
-    assert_eq!(
-        town_interact_action(TownZone::SouthPlaza, 420.0, 74.0),
-        Some(TownNpcAction::Dialogue("grandis"))
-    );
-    assert_eq!(
-        town_interact_action(TownZone::SouthPlaza, 880.0, 74.0),
-        Some(TownNpcAction::Dialogue("birken"))
-    );
-    assert_eq!(
-        town_interact_action(TownZone::SouthPlaza, 1320.0, 74.0),
-        Some(TownNpcAction::Dialogue("albert"))
-    );
-    assert_eq!(
-        town_interact_action(TownZone::SouthPlaza, 650.0, 20.0),
-        None
-    );
-    assert_eq!(
-        town_interact_action(TownZone::WestCoastNorth, 760.0, 74.0),
-        Some(TownNpcAction::Quest)
-    );
-    assert_eq!(town_interact_action(TownZone::WestCoast, 300.0, 20.0), None);
+    for (zone, x) in [
+        (TownZone::SeriaRoom, 520.0),
+        (TownZone::Alley, 700.0),
+        (TownZone::Plaza, 820.0),
+        (TownZone::SouthPlaza, 650.0),
+        (TownZone::WestCoast, 300.0),
+    ] {
+        assert_eq!(town_interact_action(zone, x, 20.0), None, "{zone:?}");
+    }
 
     // 8. Plaza -> WestCoast -> WestCoastNorth (Sharan) -> WestCoast -> Plaza round trip
     let mut m_wc = TownMotion::enter_alley();
@@ -975,24 +970,26 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
         "assets/hendonmyre-npcs.png must be loaded into SpriteStore as 'hendonmyreNpcs'"
     );
 
-    // Hit-test added NPCs across all outdoor zones (in arena view coords)
+    // Hit-test each NPC's torso at its current position in the outdoor scene.
     let cases = [
-        (TownZone::SouthPlaza, 520.0, 880.0, "birken"),
-        (TownZone::Plaza, 1100.0, 1480.0, "kiri"),
-        (TownZone::WestCoast, 300.0, 640.0, "lorian"),
-        (TownZone::WestCoastNorth, 600.0, 1045.0, "iris"),
+        (TownZone::SouthPlaza, "birken"),
+        (TownZone::Plaza, "kiri"),
+        (TownZone::WestCoast, "lorian"),
+        (TownZone::WestCoastNorth, "iris"),
     ];
-    for (zone, cam, npc_x, expected_id) in cases {
-        let ax = core_rs::constants::VIEW_LEFT as f32 + (npc_x as f32 - cam as f32);
-        let ay = 425.0 - 74.0 - 45.0; // mid-torso of NPC standing at z=74
+    for (zone, expected_id) in cases {
+        let npc = npc_placement(zone, expected_id);
+        let cam = (npc.x - VIEW_WIDTH * 0.5).clamp(0.0, zone.width() - VIEW_WIDTH);
+        let ax = core_rs::constants::VIEW_LEFT as f32 + (npc.x - cam) as f32;
+        let ay = 425.0 - npc.z as f32 - 45.0;
         assert_eq!(
             render_rs::hit_test_town_npc(zone, cam, ax, ay),
             Some(TownNpcAction::Dialogue(expected_id)),
-            "clicking {expected_id} in {zone:?} must return Dialogue(\"{expected_id}\")"
+            "clicking {expected_id} in {zone:?} must open their dialogue",
         );
     }
 
-    // Offscreen render of Plaza with Kiri + Norton visible and WestCoast with Lorian + Kagon
+    // Offscreen render with Kiri visible in Plaza and Lorian and Kagon in West Coast.
     let mut glyphs = GlyphCache::new(None);
     let mut pm_plaza = Pixmap::new(
         core_rs::constants::ARENA_WIDTH as u32,
@@ -1003,10 +1000,10 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
         let mut c = Canvas::new(&mut pm_plaza, &mut glyphs);
         let view = TownView {
             zone: TownZone::Plaza,
-            player_x: 1055.0,
+            player_x: 1800.0,
             player_z: 20.0,
             facing: 1,
-            camera_x: 695.0,
+            camera_x: PLAZA_WIDTH - VIEW_WIDTH,
             time: 0.5,
             moving: false,
             walk: 0.0,
@@ -1026,10 +1023,10 @@ fn test_hendonmyre_added_npcs_hit_test_native_render_and_dialogue_panel() {
         let mut c = Canvas::new(&mut pm_wc, &mut glyphs);
         let view = TownView {
             zone: TownZone::WestCoast,
-            player_x: 665.0,
+            player_x: 900.0,
             player_z: 20.0,
             facing: 1,
-            camera_x: 305.0,
+            camera_x: 540.0,
             time: 0.5,
             moving: false,
             walk: 0.0,
