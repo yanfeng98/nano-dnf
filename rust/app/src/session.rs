@@ -75,6 +75,7 @@ pub enum SessionKey {
     F3,
     F4,
     F6,
+    F7,
     KeyA,
     KeyB,
     KeyC,
@@ -709,6 +710,10 @@ impl GameSession {
 
     /// Handle pointer movement (updates draggable window position when title bar is held).
     pub fn on_mouse_move(&mut self, ax: f32, ay: f32) {
+        if let Some(room) = &mut self.training {
+            room.drag_camera(ax, ay);
+            return;
+        }
         if let Some((anchor_x, anchor_y)) = self.panel_drag_anchor {
             let proposed = (ax - anchor_x, ay - anchor_y);
             let side_by_side_bag =
@@ -827,9 +832,25 @@ impl GameSession {
         effects
     }
 
+    pub fn on_right_release(&mut self) {
+        if let Some(room) = &mut self.training {
+            room.end_camera_drag();
+        }
+    }
+
+    pub fn on_mouse_wheel(&mut self, steps: f32) {
+        if let Some(room) = &mut self.training {
+            room.camera.zoom(steps);
+        }
+    }
+
     /// Handle right mouse button click (exit shop sell/repair mode, quick equip/unequip/use in inventory, clear slot in loadout).
     pub fn on_right_click(&mut self, ax: f32, ay: f32) -> Vec<SessionEffect> {
         let mut effects = Vec::new();
+        if let Some(room) = &mut self.training {
+            room.start_camera_drag(ax, ay);
+            return effects;
+        }
         self.drag_payload = None;
         if self.progress_panel == ProgressPanelKind::Shop
             && self.shop_mode != render_rs::ShopMode::Browse
@@ -928,6 +949,13 @@ impl GameSession {
         let newly_pressed = self.held_keys.insert(key);
         let training = self.mode == ScreenMode::Training;
 
+        if key == SessionKey::F7 {
+            if let Some(room) = self.training.as_mut().filter(|_| newly_pressed) {
+                room.end_camera_drag();
+                room.camera.toggle_side_view();
+            }
+            return effects;
+        }
         if is_fullscreen_toggle(key, &self.held_keys) {
             effects.push(SessionEffect::ToggleFullscreen);
             return effects;

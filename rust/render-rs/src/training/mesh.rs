@@ -223,6 +223,7 @@ pub(super) struct View {
     forward: Vec3,
     right: Vec3,
     up: Vec3,
+    orthographic_scale: Option<f32>,
 }
 
 impl View {
@@ -237,6 +238,15 @@ impl View {
             forward,
             right,
             up,
+            orthographic_scale: None,
+        }
+    }
+
+    pub fn orthographic(target: Vec3, yaw: f32, pitch: f32, zoom_distance: f32) -> Self {
+        // Use a fixed eye distance for clipping while zoom changes only scale.
+        Self {
+            orthographic_scale: Some(zoom_distance.recip()),
+            ..Self::orbit(target, yaw, pitch, 9.5)
         }
     }
 
@@ -258,7 +268,7 @@ impl View {
 struct Pixel {
     x: f32,
     y: f32,
-    inv_z: f32,
+    depth: f32,
 }
 
 const NEAR_PLANE: f32 = 0.16;
@@ -277,7 +287,7 @@ impl<'a> Rasterizer<'a> {
         let width = pixmap.width() as usize;
         let height = pixmap.height() as usize;
         let pixels = pixmap.data_mut();
-        depth.fill(0.0);
+        depth.fill(f32::NEG_INFINITY);
         for (y, row) in pixels.chunks_exact_mut(width * 4).enumerate() {
             let t = y as f32 / height as f32;
             let rgba = [
@@ -312,7 +322,12 @@ impl<'a> Rasterizer<'a> {
     pub fn render_triangle(&mut self, local: [Vec3; 3], material: Material, pose: Pose) {
         let [a, b, c] = local.map(|point| pose.world(point));
         let mut normal = (b - a).cross(c - a).normalized();
-        if normal.dot(self.view.eye - a) < 0.0 {
+        let toward_eye = if self.view.orthographic_scale.is_some() {
+            self.view.forward * -1.0
+        } else {
+            self.view.eye - a
+        };
+        if normal.dot(toward_eye) < 0.0 {
             normal = normal * -1.0;
         }
         let forward = [a, b, c].map(|point| self.view.local(point));
@@ -359,12 +374,17 @@ impl<'a> Rasterizer<'a> {
     }
 
     fn project(&self, point: Vec3) -> Pixel {
-        let inv_z = point.z.recip();
+        let (factor, depth) = if let Some(scale) = self.view.orthographic_scale {
+            (scale, -point.z)
+        } else {
+            let inverse_z = point.z.recip();
+            (inverse_z, inverse_z)
+        };
         let scale = self.height as f32 * 0.94;
         Pixel {
-            x: self.width as f32 * 0.5 + point.x * scale * inv_z,
-            y: self.height as f32 * 0.52 - point.y * scale * inv_z,
-            inv_z,
+            x: self.width as f32 * 0.5 + point.x * scale * factor,
+            y: self.height as f32 * 0.52 - point.y * scale * factor,
+            depth,
         }
     }
 
@@ -386,12 +406,14 @@ impl<'a> Rasterizer<'a> {
         let dx = pairs.map(|(from, to)| (from.y - to.y) * winding);
         let dy = pairs.map(|(from, to)| (to.x - from.x) * winding);
         let inverse_area = area.recip();
-        let weights = [
-            a.inv_z * inverse_area,
-            b.inv_z * inverse_area,
-            c.inv_z * inverse_area,
-        ];
-        let depth_step = dot(dx, weights);
+        let depth_weights = [a, b, c].map(|point| point.depth * inverse_area);
+        let orthographic = self.view.orthographic_scale.is_some();
+        let shade_weights = if orthographic {
+            [inverse_area; 3]
+        } else {
+            depth_weights
+        };
+        let depth_step = dot(dx, depth_weights);
         let slopes = dx.map(f32::recip);
         let mut row =
             pairs.map(|(from, to)| edge(from, to, x0 as f32 + 0.5, y0 as f32 + 0.5) * winding);
@@ -411,16 +433,18 @@ impl<'a> Rasterizer<'a> {
             }
             if first <= last {
                 let stride = y * self.width + x0;
-                let mut inv_z = dot(row, weights) + depth_step * first as f32;
+                let mut depth = dot(row, depth_weights) + depth_step * first as f32;
                 for index in stride + first as usize..=stride + last as usize {
-                    if inv_z > self.depth[index] {
+                    if depth > self.depth[index] {
                         let column = (index - stride) as f32;
-                        let weighted =
-                            std::array::from_fn(|i| (row[i] + dx[i] * column) * weights[i] / inv_z);
+                        let normalization = if orthographic { 1.0 } else { depth.recip() };
+                        let weighted = std::array::from_fn(|i| {
+                            (row[i] + dx[i] * column) * shade_weights[i] * normalization
+                        });
                         let rgba = shade(weighted);
                         let pixel = &mut self.pixels[4 * index..4 * index + 4];
                         if rgba[3] == 255 {
-                            self.depth[index] = inv_z;
+                            self.depth[index] = depth;
                             pixel.copy_from_slice(&rgba);
                         } else {
                             let alpha = u16::from(rgba[3]);
@@ -431,7 +455,7 @@ impl<'a> Rasterizer<'a> {
                             }
                         }
                     }
-                    inv_z += depth_step;
+                    depth += depth_step;
                 }
             }
             for i in 0..3 {
@@ -447,4 +471,26 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 fn edge(from: Pixel, to: Pixel, x: f32, y: f32) -> f32 {
     (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orthographic_projection_keeps_actors_the_same_size_at_different_depths() {
+        let mut pixmap = tiny_skia::Pixmap::new(100, 100).unwrap();
+        let mut depth = vec![0.0; 100 * 100];
+        let view = View::orthographic(v(0.0, 0.0, 0.0), 0.0, 0.3, 6.4);
+        let raster = Rasterizer::new(&mut pixmap, &mut depth, view);
+        let near = raster.project(v(1.0, 0.5, 2.0));
+        let far = raster.project(v(1.0, 0.5, 8.0));
+        assert_eq!((near.x, near.y), (far.x, far.y));
+        assert!(near.depth > far.depth);
+
+        let west = raster.project(raster.view.local(v(-1.0, 0.0, 0.0)));
+        let east = raster.project(raster.view.local(v(1.0, 0.0, 0.0)));
+        assert!(east.x > west.x);
+        assert_eq!(east.y, west.y);
+    }
 }

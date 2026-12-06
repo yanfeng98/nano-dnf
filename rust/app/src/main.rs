@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
@@ -144,6 +144,7 @@ fn map_winit_key(code: KeyCode) -> Option<SessionKey> {
         KeyCode::F3 => SessionKey::F3,
         KeyCode::F4 => SessionKey::F4,
         KeyCode::F6 => SessionKey::F6,
+        KeyCode::F7 => SessionKey::F7,
         KeyCode::KeyA => SessionKey::KeyA,
         KeyCode::KeyB => SessionKey::KeyB,
         KeyCode::KeyC => SessionKey::KeyC,
@@ -238,6 +239,7 @@ struct AppState {
     prev_render_z: f64,
     prev_camera_x: f64,
     cursor_pos: (f32, f32),
+    cursor_in_view: bool,
 }
 
 impl AppState {
@@ -271,6 +273,7 @@ impl AppState {
             last_tick: Instant::now(),
             accumulator: 0.0,
             cursor_pos: (0.0, 0.0),
+            cursor_in_view: false,
         }
     }
 
@@ -381,11 +384,15 @@ impl AppState {
                     test_mode: s.test_mode,
                     abyss: s.region_abyss,
                 },
-                ScreenMode::Training => SceneContent::Training {
-                    state: &s.state,
-                    motion: s.training.as_ref().expect("active training room").motion,
-                    paused: s.paused,
-                },
+                ScreenMode::Training => {
+                    let room = s.training.as_ref().expect("active training room");
+                    SceneContent::Training {
+                        state: &s.state,
+                        motion: room.motion,
+                        camera: room.camera,
+                        paused: s.paused,
+                    }
+                }
                 ScreenMode::Playing => SceneContent::Dungeon {
                     state: &s.state,
                     paused: s.paused,
@@ -507,10 +514,18 @@ impl ApplicationHandler for AppState {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some((rx, ry)) = self.map_window_cursor(position.x, position.y) {
+                    self.cursor_in_view = true;
                     self.cursor_pos = (rx, ry);
                     let (ax, ay) = render_to_view_coords(rx, ry);
                     self.session.on_mouse_move(ax, ay);
+                } else {
+                    self.cursor_in_view = false;
+                    self.session.on_right_release();
                 }
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.cursor_in_view = false;
+                self.session.on_right_release();
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
@@ -535,9 +550,30 @@ impl ApplicationHandler for AppState {
                 button: winit::event::MouseButton::Right,
                 ..
             } => {
+                if self.session.mode == ScreenMode::Training && !self.cursor_in_view {
+                    return;
+                }
                 let (ax, ay) = render_to_view_coords(self.cursor_pos.0, self.cursor_pos.1);
                 let effects = self.session.on_right_click(ax, ay);
                 self.apply_effects(effects);
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: winit::event::MouseButton::Right,
+                ..
+            } => self.session.on_right_release(),
+            WindowEvent::MouseWheel { delta, .. } => {
+                let steps = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(delta) => {
+                        let scale = self
+                            .window
+                            .as_ref()
+                            .map_or(1.0, |window| window.scale_factor());
+                        (delta.y / (40.0 * scale)) as f32
+                    }
+                };
+                self.session.on_mouse_wheel(steps);
             }
             WindowEvent::KeyboardInput {
                 event:
@@ -610,6 +646,7 @@ mod tests {
     fn forest_is_the_only_training_entry_on_the_title_screen() {
         assert_eq!(map_winit_key(KeyCode::F5), None);
         assert_eq!(map_winit_key(KeyCode::F6), Some(SessionKey::F6));
+        assert_eq!(map_winit_key(KeyCode::F7), Some(SessionKey::F7));
         assert!(render_rs::training::hit_test_training_entry(740.0, 480.0));
         assert!(!render_rs::training::hit_test_training_entry(740.0, 520.0));
     }

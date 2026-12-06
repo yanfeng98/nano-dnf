@@ -45,6 +45,60 @@ pub fn draw_training_entry(canvas: &mut Canvas<'_>, hovered: bool) {
     );
 }
 
+/// The forest camera follows the player and stores viewing choices separately from combat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrainingCamera {
+    side_view: bool,
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+}
+
+impl Default for TrainingCamera {
+    fn default() -> Self {
+        Self {
+            side_view: false,
+            yaw: -0.75,
+            pitch: 0.44,
+            distance: 5.6,
+        }
+    }
+}
+
+impl TrainingCamera {
+    pub fn toggle_side_view(&mut self) {
+        *self = if self.side_view {
+            Self::default()
+        } else {
+            Self {
+                side_view: true,
+                yaw: 0.0,
+                pitch: 0.30,
+                distance: 6.4,
+            }
+        };
+    }
+
+    pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.yaw = (self.yaw - dx * 0.009).rem_euclid(std::f32::consts::TAU);
+        self.pitch = (self.pitch + dy * 0.007).clamp(0.04, 1.18);
+    }
+
+    pub fn zoom(&mut self, wheel_steps: f32) {
+        self.distance = (self.distance * (-0.14 * wheel_steps).exp()).clamp(3.2, 14.0);
+    }
+
+    fn view(self, player_ground: Vec3) -> (Vec3, View) {
+        let center = player_ground + v(if self.side_view { 0.0 } else { 0.86 }, 1.06, 0.0);
+        let view = if self.side_view {
+            View::orthographic(center, self.yaw, self.pitch, self.distance)
+        } else {
+            View::orbit(center, self.yaw, self.pitch, self.distance)
+        };
+        (center, view)
+    }
+}
+
 fn world(x: f64, y: f64, z: f64) -> Vec3 {
     v(
         x as f32 * WORLD_SCALE,
@@ -53,10 +107,15 @@ fn world(x: f64, y: f64, z: f64) -> Vec3 {
     )
 }
 
-pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, motion: MotionCycles, paused: bool) {
+pub fn draw_training(
+    canvas: &mut Canvas<'_>,
+    state: &State,
+    motion: MotionCycles,
+    camera: TrainingCamera,
+    paused: bool,
+) {
     let player = &state.player;
-    let target = world(player.x, ARENA_GROUND_Y, player.z) + v(0.86, 1.06, 0.0);
-    let view = View::orbit(target, -0.75, 0.44, 5.6);
+    let (target, view) = camera.view(world(player.x, ARENA_GROUND_Y, player.z));
     DEPTH.with_borrow_mut(|depth| {
         depth.resize(
             canvas.pixmap.width() as usize * canvas.pixmap.height() as usize,
@@ -84,6 +143,28 @@ pub fn draw_training(canvas: &mut Canvas<'_>, state: &State, motion: MotionCycle
         "方向键 走位 · X 普攻 · C / 空格 跳跃 · Z 上挑 · P 暂停 · F6 重试 · Esc 返回",
     );
     let middle = (VIEW_LEFT + VIEW_WIDTH * 0.5) as f32;
+    let camera_label = if camera.side_view {
+        "2D 侧视 · F7 返回原镜头 · 右键拖动 · 滚轮缩放"
+    } else {
+        "F7 切到 2D 侧视 · 右键拖动 · 滚轮缩放"
+    };
+    canvas.fill_round_rect(
+        middle - 180.0,
+        450.0,
+        360.0,
+        22.0,
+        4.0,
+        Rgba::new(14, 28, 35, 231),
+    );
+    canvas.fill_text(
+        camera_label,
+        middle,
+        466.0,
+        12.0,
+        Rgba::new(222, 235, 232, 255),
+        TextAlign::Center,
+        None,
+    );
     canvas.fill_round_rect(
         middle - 113.0,
         476.0,

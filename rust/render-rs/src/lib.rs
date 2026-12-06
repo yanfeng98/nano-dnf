@@ -221,6 +221,7 @@ pub enum SceneContent<'a> {
     Training {
         state: &'a State,
         motion: training::MotionCycles,
+        camera: training::TrainingCamera,
         paused: bool,
     },
     Dungeon {
@@ -348,9 +349,10 @@ pub fn render_frame(c: &mut Canvas<'_>, sprites: &SpriteStore, frame: &SceneFram
         SceneContent::Training {
             state,
             motion,
+            camera,
             paused,
         } => {
-            training::draw_training(c, state, *motion, *paused);
+            training::draw_training(c, state, *motion, *camera, *paused);
         }
         SceneContent::Dungeon {
             state,

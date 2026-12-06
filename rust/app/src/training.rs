@@ -2,11 +2,13 @@
 
 use crate::session::SessionKey;
 use core_rs::types::State;
-use render_rs::training::MotionCycles;
+use render_rs::training::{MotionCycles, TrainingCamera};
 
 pub struct TrainingRoom {
     pub previous_state: State,
     pub motion: MotionCycles,
+    pub camera: TrainingCamera,
+    camera_drag: Option<(f32, f32)>,
     pending_jump: bool,
 }
 
@@ -15,12 +17,30 @@ impl TrainingRoom {
         Self {
             previous_state,
             motion: MotionCycles::default(),
+            camera: TrainingCamera::default(),
+            camera_drag: None,
             pending_jump: false,
         }
     }
 
     pub fn clear_input(&mut self) {
         self.pending_jump = false;
+        self.end_camera_drag();
+    }
+
+    pub fn start_camera_drag(&mut self, x: f32, y: f32) {
+        self.camera_drag = Some((x, y));
+    }
+
+    pub fn drag_camera(&mut self, x: f32, y: f32) {
+        if let Some((last_x, last_y)) = self.camera_drag {
+            self.camera.orbit(x - last_x, y - last_y);
+            self.camera_drag = Some((x, y));
+        }
+    }
+
+    pub fn end_camera_drag(&mut self) {
+        self.camera_drag = None;
     }
 
     pub fn queue_jump(&mut self, key: SessionKey) {
@@ -40,6 +60,43 @@ mod forest_tests {
     fn press(session: &mut GameSession, key: SessionKey) {
         session.on_key(key, true);
         session.on_key(key, false);
+    }
+
+    #[test]
+    fn forest_camera_controls_work_while_paused_and_survive_retry() {
+        let mut session = GameSession::default_headless();
+        press(&mut session, SessionKey::F7);
+        assert_eq!(session.mode, ScreenMode::Title);
+        press(&mut session, SessionKey::F6);
+        press(&mut session, SessionKey::KeyP);
+        let view = |session: &GameSession| session.training.as_ref().unwrap().camera;
+        let default = view(&session);
+        press(&mut session, SessionKey::F7);
+        let side = view(&session);
+        assert_ne!(side, default);
+        session.on_right_click(320.0, 250.0);
+        session.on_mouse_move(360.0, 270.0);
+        session.on_right_release();
+        let dragged = view(&session);
+        assert_ne!(dragged, side);
+        session.on_mouse_move(400.0, 310.0);
+        assert_eq!(view(&session), dragged);
+        session.on_mouse_wheel(1.0);
+        let zoomed = view(&session);
+        assert_ne!(zoomed, dragged);
+        let time = session.state.time;
+        session.tick(DT);
+        assert_eq!(session.state.time, time);
+        session.on_right_click(400.0, 310.0);
+        session.on_focus_lost();
+        session.on_mouse_move(410.0, 325.0);
+        assert_eq!(view(&session), zoomed);
+        press(&mut session, SessionKey::F6);
+        assert_eq!(view(&session), zoomed);
+        press(&mut session, SessionKey::F7);
+        assert_eq!(view(&session), default);
+        press(&mut session, SessionKey::Escape);
+        assert!(session.training.is_none());
     }
 
     #[test]
