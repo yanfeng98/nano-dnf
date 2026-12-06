@@ -396,14 +396,16 @@ def player_walk(phase, running):
             "upper_arm.L": (6 - 13 * reach, 0, 2),
             "forearm.L": (3 - 7 * max(0, reach), 0, 0),
         })
-        # Extend into the next landing, soften the knee as the foot loads,
-        # then rise above the planted foot while the other leg swings past.
+        # Let the lead heel reach out ahead of the hips. Keep the front knee
+        # open through the transfer while the rear heel is still lifting.
         step_phase = (phase * 2.0) % 1.0
-        landing = 1.0 - ramp(min(step_phase, 1.0 - step_phase), 0.0, 0.17)
+        landing = 1.0 - ramp(min(step_phase, 1.0 - step_phase), 0.0, 0.24)
+        loading = ramp(step_phase, 0.0, 0.12) * (1.0 - ramp(step_phase, 0.15, 0.43))
         midstance = ramp(step_phase, 0.21, 0.48) * (1.0 - ramp(step_phase, 0.65, 0.89))
         rise = (0.0067 if phase % 1.0 < 0.5 else 0.0059) * midstance
-        hip_height = -0.012 - 0.010 * transfer + rise + 0.0045 * landing
-        shift = (0.011 * sin(cycle), 0.0, hip_height)
+        early_support = (0.0070 + 0.0017 * reach) * loading
+        hip_height = -0.012 - 0.010 * transfer + rise + 0.0055 * landing + early_support
+        shift = (0.011 * sin(cycle), 0.009 * landing, hip_height)
         blade = (-10 + 2 * sin(cycle - 0.65), -43 + 2 * sin(cycle - 0.90))
         return angles, shift, blade
 
@@ -499,10 +501,12 @@ def swordsman_steps(rig, phase, stride):
             sole_pivot=sole_pivot, knee_turn=side_sign * 4,
         )
         assert error < 0.008, f"{side} boot beyond leg reach at {phase:.3f}: {error:.4f}"
-        if 0.25 <= t <= 0.31:
+        if t <= 0.065 or 0.25 <= t <= 0.31:
             bpy.context.view_layer.update()
             hip, knee, ankle = (rig.pose.bones[f"{part}.{side}"].head for part in ("thigh", "shin", "foot"))
-            assert (knee - hip).angle(ankle - knee) < radians(11), f"{side} support knee stayed bent"
+            knee_limit = 16 if t <= 0.065 else 11
+            bend = (knee - hip).angle(ankle - knee)
+            assert bend < radians(knee_limit), f"{side} knee stayed bent at {phase:.3f}"
 
 
 def walk_legs(rig, phase, stride, running):
