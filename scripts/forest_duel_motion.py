@@ -26,7 +26,7 @@ def set_pose(rig, angles, shift=(0.0, 0.0, 0.0)):
         bone.location = rest.inverted() @ Vector(shift) if bone.name == "root" else (0, 0, 0)
 
 
-def blade_axis(obj, rig):
+def blade_axes(obj, rig):
     bone = rig.data.bones["sword.R"]
     group = obj.vertex_groups["sword.R"].index
     blade = np.array([
@@ -34,18 +34,31 @@ def blade_axis(obj, rig):
         for vertex in obj.data.vertices
         if any(influence.group == group and influence.weight > 0.95 for influence in vertex.groups)
     ])
-    origin = np.asarray(bone.head_local)
-    direction = blade[np.argmax(np.linalg.norm(blade - origin, axis=1))] - origin
-    return bone.matrix_local.to_quaternion().inverted() @ Vector(direction)
+    points = blade - np.asarray(bone.head_local)
+    direction = points[np.argmax(np.linalg.norm(points, axis=1))]
+    length = np.linalg.norm(direction)
+    along = direction / length
+    depths = points @ along
+    # Fit the cross-section of the blade away from the guard and tip.
+    middle = (depths > 0.58 * length) & (depths < 0.79 * length)
+    across = points[middle] - depths[middle, None] * along
+    _, widths, axes = np.linalg.svd(across - across.mean(axis=0), full_matrices=False)
+    assert widths[0] > 1.5 * widths[1], "sword blade has no clear broad face"
+    face = Vector(np.cross(along, axes[0])).normalized()
+    inverse = bone.matrix_local.to_quaternion().inverted()
+    return inverse @ Vector(direction), inverse @ face
+
+
+def blade_direction(yaw, pitch):
+    yaw, pitch = radians(yaw), radians(pitch)
+    return Vector((sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch)))
 
 
 def aim_blade(rig, axis, yaw, pitch):
     bpy.context.view_layer.update()
     sword = rig.pose.bones["sword.R"]
     transform = sword.matrix.to_quaternion()
-    yaw, pitch = radians(yaw), radians(pitch)
-    target = Vector((sin(yaw) * cos(pitch), -cos(yaw) * cos(pitch), sin(pitch)))
-    correction = (transform @ axis).normalized().rotation_difference(target)
+    correction = (transform @ axis).normalized().rotation_difference(blade_direction(yaw, pitch))
     sword.rotation_quaternion = transform.inverted() @ correction @ transform
 
 
@@ -56,32 +69,47 @@ PALM_CENTRES = {
     "L": Vector((0.219, -0.027, 0.466)),
 }
 GRIP_SEATS = {"R": -0.012, "L": -0.081}
+CARRY_GRIP_SEAT = -0.034
 
 
-def hold_sword(rig, grip, blade_axis, blade_angles):
-    # The arm leads the motion. Seat the sword in the posed palm after aiming it,
-    # so breathing and shoulder sway cannot pull the hilt away from the hand.
-    _, _, arms = grip
-    _, _, hand, _, _, _, palm = arms["R"]
+def hold_sword(rig, grip, blade_axes, blade_angles):
+    # Use the grip's rest orientation to keep the fist and the hilt locked
+    # together. Control blade roll independently of pitch and direction.
+    _, sword_rest, arms = grip
+    arm = arms["R"]
+    upper, lower, hand, _, _, hand_rest, palm = arm
+    axis, face = blade_axes
     sword = rig.pose.bones["sword.R"]
-    original = sword.matrix.to_quaternion()
-    aim_blade(rig, blade_axis, *blade_angles)
-    bpy.context.view_layer.update()
-    rotation = sword.matrix.to_quaternion()
-    direction = (rotation @ blade_axis).normalized()
+    direction = blade_direction(*blade_angles)
+    aim = (sword_rest @ axis).normalized().rotation_difference(direction)
+    natural = aim @ sword_rest
+    normal = natural @ face
+    across = Vector((1, 0, 0))
+    broadside = (across - direction * across.dot(direction)).normalized()
+    if normal.dot(broadside) < 0:
+        broadside.negate()
+    rotation = normal.rotation_difference(broadside) @ natural
 
-    wrist = hand.matrix.to_quaternion()
-    correction = rotation @ original.inverted()
-    hand.rotation_quaternion = hand.rotation_quaternion @ wrist.inverted() @ (
-        Quaternion().slerp(correction, 0.42)
-    ) @ wrist
+    bpy.context.view_layer.update()
+    palm_target = (hand.matrix @ palm) + Vector((0.003, 0.022, -0.014))
+    hand_rotation = rotation @ sword_rest.inverted() @ hand_rest
+    wrist = palm_target - hand_rotation @ palm
+    guide = lower.head - upper.head
+    place_wrist(rig, arm, wrist, hand_rotation, guide)
     bpy.context.view_layer.update()
 
-    origin = (hand.matrix @ palm) - direction * GRIP_SEATS["R"]
+    placed_palm = hand.matrix @ palm
+    assert (placed_palm - palm_target).length < 0.016, "carrying wrist is beyond its reach"
+    origin = placed_palm - direction * CARRY_GRIP_SEAT
     sword.matrix = Matrix.LocRotScale(origin, rotation, Vector((1, 1, 1)))
     bpy.context.view_layer.update()
-    seat = sword.head + (sword.matrix.to_quaternion() @ blade_axis).normalized() * GRIP_SEATS["R"]
-    return ((hand.matrix @ palm) - seat).length
+    seat = sword.head + (sword.matrix.to_quaternion() @ axis).normalized() * CARRY_GRIP_SEAT
+    # Confirm both positional contact and the calibrated relative wrist roll.
+    relative = sword.matrix.to_quaternion().inverted() @ hand.matrix.to_quaternion()
+    neutral = sword_rest.inverted() @ hand_rest
+    assert abs(relative.dot(neutral)) > 0.9999, "carrying hand lost its grip orientation"
+    assert abs((sword.matrix.to_quaternion() @ face).dot(broadside)) > 0.9999
+    return (placed_palm - seat).length
 
 
 def extend_hilt(obj, rig, blade):
@@ -369,7 +397,7 @@ def player_walk(phase, running):
             "forearm.L": (3 - 7 * max(0, reach), 0, 0),
         })
         shift = (0.011 * sin(cycle), 0.0, -0.012 - 0.010 * transfer)
-        blade = (-12 + 3 * sin(cycle - 0.65), -44 + 2.5 * sin(cycle - 0.90))
+        blade = (-10 + 2 * sin(cycle - 0.65), -43 + 2 * sin(cycle - 0.90))
         return angles, shift, blade
 
     swing = cos(phase * tau)
@@ -884,7 +912,7 @@ def player_pose(clip, phase):
         "upper_arm.L": (7, 0, 4),
         "forearm.L": (7 - 1.2 * breath, 0, 0),
         "head": (-1.0 * breath, 0, 2),
-    }), (0, 0, -0.020 + 0.004 * breath), (-13 + breath, -43 + 1.5 * breath)
+    }), (0, 0, -0.020 + 0.004 * breath), (-11 + breath, -42 + 1.5 * breath)
 
 
 

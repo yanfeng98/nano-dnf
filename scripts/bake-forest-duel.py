@@ -112,7 +112,8 @@ def bake(name, source, limit, height, clips):
     decimate(obj, limit)
     player = name == "swordsman"
     rig = obj.find_armature() if player else motion.add_goblin_rig(obj)
-    blade_axis = motion.blade_axis(obj, rig) if player else None
+    blade_axes = motion.blade_axes(obj, rig) if player else (None, None)
+    blade_axis, _ = blade_axes
     if player:
         motion.extend_hilt(obj, rig, blade_axis)
     mesh = obj.data
@@ -158,7 +159,7 @@ def bake(name, source, limit, height, clips):
                 elif pose_name in motion.COMBOS:
                     motion.skill_legs(rig, pose_name, phase)
                 if clip in ("idle", "walk"):
-                    carry_checks.append(motion.hold_sword(rig, grip_setup, blade_axis, blade))
+                    carry_checks.append(motion.hold_sword(rig, grip_setup, blade_axes, blade))
                 else:
                     motion.aim_blade(rig, blade_axis, *blade)
                 if clip in motion.COMBOS:
