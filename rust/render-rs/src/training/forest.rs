@@ -18,7 +18,13 @@ struct Forest {
     hit: Mesh,
 }
 
-pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, motion: MotionCycles) {
+pub(super) fn draw(
+    raster: &mut Rasterizer<'_>,
+    state: &State,
+    target: Vec3,
+    motion: MotionCycles,
+    side_view: bool,
+) {
     static FOREST: OnceLock<Forest> = OnceLock::new();
     let forest = FOREST.get_or_init(build);
     let (swordsman, goblin) = actors();
@@ -60,7 +66,10 @@ pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, mot
         &forest.shadow,
         Pose::at(world(player.x, ARENA_GROUND_Y, player.z), heading),
     );
-    let pose = Pose::at(world(player.x, player.y, player.z), heading);
+    let pose = Pose::at(
+        world(player.x, player.y, player.z),
+        player_model_heading(heading, clip, side_view),
+    );
     let (clip, phase, blend) =
         if matches!(clip, PlayerClip::Idle | PlayerClip::Walk) && player.skill_timer <= 0.0 {
             let (idle, walk, weight) = motion.walking_blend(state.time);
@@ -82,6 +91,16 @@ pub(super) fn draw(raster: &mut Rasterizer<'_>, state: &State, target: Vec3, mot
         blend,
     );
     swordsman.sword_trail(raster, pose, clip, phase);
+}
+
+fn player_model_heading(heading: f32, clip: PlayerClip, side_view: bool) -> f32 {
+    if side_view && matches!(clip, PlayerClip::Idle | PlayerClip::Walk) {
+        // Show the front of the torso in both horizontal directions while
+        // keeping movement, camera orientation and attack headings in world space.
+        heading + 0.41 * heading.sin()
+    } else {
+        heading
+    }
 }
 
 fn build() -> Forest {

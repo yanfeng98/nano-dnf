@@ -122,7 +122,7 @@ pub fn draw_training(
             0.0,
         );
         let mut raster = Rasterizer::new(canvas.pixmap, depth, view);
-        forest::draw(&mut raster, state, target, motion);
+        forest::draw(&mut raster, state, target, motion, camera.side_view);
     });
 
     draw_status(canvas, state);
