@@ -14,7 +14,7 @@
 
 > 🎉 **新地区启航（`v0.0.12`）**：第二地区 **「天空之城（Sky Castle）」** 正式开启！打通西海岸东端「天空之城入口」与天空之城选关页，首批开放第 1 关 **「龙人之塔（Draconian Tower）」**（4×5 12 格 + 5 种龙族敌群 + 领主鲁卡斯 + 四类专属机关），同时 Windows 端 `F6` 现已离线内嵌 6 房完整 3D 幽暗密林试玩。
 >
-> 本项目采用双轨托管：完整源码、3D 素材与全部开发提交托管于本地 Gitea（`origin`），GitHub 仓库（`public` 展示基线）与 [GitHub Releases](https://github.com/yanfeng98/nano-dnf/releases) 同步发布每个版本的便携可执行包与完整更新日志。
+> **关于双远端托管**：由于本项目包含大量原生 2D 精灵、音频与 3D 模型素材，完整仓库体积较大，因此采用双远端分工——完整源码、素材与全部开发提交托管于本地 Gitea（`origin`），GitHub 仓库仅保留轻量的公开展示基线（`public`）与说明文档，并通过 [GitHub Releases](https://github.com/yanfeng98/nano-dnf/releases) 同步发布每个版本的 Windows 便携可执行包与完整更新日志。
 
 ## 关卡实机截图一览（格兰之森 8 大副本 + 天空之城「龙人之塔」）
 
